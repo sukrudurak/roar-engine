@@ -1,0 +1,58 @@
+{
+  "name": "roar.js",
+  "version": "0.1.0",
+  "description": "Roar.js — a friendly web game engine for learners and makers. Built on PixiJS.",
+  "keywords": [
+    "game-engine",
+    "html5",
+    "2d",
+    "pixijs",
+    "education",
+    "games",
+    "roar",
+    "roar-engine"
+  ],
+  "author": "Sukru Durak (https://sukrubejan.com)",
+  "license": "MIT",
+  "homepage": "https://github.com/sukrudurak/roar.js#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sukrudurak/roar.js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sukrudurak/roar.js/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "dev": "vite demo",
+    "demo:build": "vite build demo",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "pixi.js": "^8.0.0"
+  },
+  "devDependencies": {
+    "pixi.js": "^8.23.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0"
+  }
+}

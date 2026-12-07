@@ -1,0 +1,119 @@
+import { Application } from 'pixi.js';
+import { Input } from './Input';
+import type { Scene, SceneClass } from './Scene';
+
+export interface GameOptions {
+  /** Game width in pixels (default 800). */
+  width?: number;
+  /** Game height in pixels (default 600). */
+  height?: number;
+  /** Background colour, e.g. '#1d2b53' or 0x1d2b53. */
+  background?: number | string;
+  /** Where to put the game: an element or a CSS selector (default: document.body). */
+  parent?: HTMLElement | string;
+  /** Scale the game to fit its parent and keep the shape (default true). */
+  fit?: boolean;
+  /** Sharp pixels for pixel-art games (default false). */
+  pixelArt?: boolean;
+}
+
+/**
+ * Game — the heart of Roar.js.
+ *
+ * It creates the canvas, runs the game loop and switches scenes.
+ *
+ * ```js
+ * const game = new Game({ width: 800, height: 600 });
+ * game.start(MyScene);
+ * ```
+ */
+export class Game {
+  readonly width: number;
+  readonly height: number;
+  readonly app = new Application();
+  input!: Input;
+  scene?: Scene;
+  /** Seconds since the game started. */
+  time = 0;
+  /** Pause the game loop. */
+  paused = false;
+
+  private ready: Promise<void>;
+  private parentEl: HTMLElement;
+
+  constructor(private opts: GameOptions = {}) {
+    this.width = opts.width ?? 800;
+    this.height = opts.height ?? 600;
+    const p = opts.parent;
+    this.parentEl = (typeof p === 'string' ? document.querySelector<HTMLElement>(p) : p) ?? document.body;
+    this.ready = this.boot();
+  }
+
+  private async boot(): Promise<void> {
+    await this.app.init({
+      width: this.width,
+      height: this.height,
+      background: this.opts.background ?? '#14141f',
+      antialias: !this.opts.pixelArt,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+    });
+    const canvas = this.app.canvas;
+    canvas.style.display = 'block';
+    if (this.opts.pixelArt) canvas.style.imageRendering = 'pixelated';
+    this.parentEl.appendChild(canvas);
+
+    this.input = new Input(canvas, this.width, this.height);
+
+    if (this.opts.fit !== false) {
+      this.fit();
+      window.addEventListener('resize', () => this.fit());
+    }
+
+    this.app.ticker.add((ticker) => {
+      if (this.paused || !this.scene) {
+        this.input.endFrame();
+        return;
+      }
+      // Cap dt so a slow frame (or a hidden tab) does not break physics.
+      const dt = Math.min(ticker.deltaMS / 1000, 1 / 20);
+      this.time += dt;
+      this.scene.tick(dt);
+      this.input.endFrame();
+    });
+  }
+
+  /** Scale the canvas with CSS so it fits the parent and keeps its shape. */
+  private fit(): void {
+    const canvas = this.app.canvas;
+    const isBody = this.parentEl === document.body;
+    const availW = isBody ? window.innerWidth : this.parentEl.clientWidth;
+    const availH = isBody ? window.innerHeight : this.parentEl.clientHeight || window.innerHeight;
+    const scale = Math.min(availW / this.width, availH / this.height);
+    canvas.style.width = `${Math.floor(this.width * scale)}px`;
+    canvas.style.height = `${Math.floor(this.height * scale)}px`;
+    canvas.style.margin = '0 auto';
+  }
+
+  /** Start the game with its first scene. */
+  async start(first: SceneClass | Scene): Promise<void> {
+    await this.ready;
+    await this.go(first);
+  }
+
+  /** Change to another scene. */
+  async go(next: SceneClass | Scene): Promise<void> {
+    await this.ready;
+    if (this.scene) {
+      this.scene.destroy();
+      this.app.stage.removeChild(this.scene.stage);
+      this.scene.stage.destroy({ children: true });
+    }
+    const scene = typeof next === 'function' ? new next() : next;
+    scene.game = this;
+    this.scene = undefined; // no updates while the new scene is loading
+    this.app.stage.addChild(scene.stage);
+    await scene.create();
+    this.scene = scene;
+  }
+}
