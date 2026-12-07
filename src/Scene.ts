@@ -56,7 +56,7 @@ export class Scene {
 
   // ---------- Adding things ----------
 
-  /** Add an actor (or anything made from a PixiJS display object). */
+  /** Add an actor to this scene. */
   add<T extends Actor>(actor: T): T {
     actor.scene = this;
     this.actors.push(actor);

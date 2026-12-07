@@ -15,7 +15,7 @@ import type { Scene } from './Scene';
 /**
  * Actor — anything that lives in a scene: a player, a coin, a label.
  *
- * It wraps a PixiJS display object and adds movement (vx, vy),
+ * It holds a picture on screen and adds movement (vx, vy),
  * a simple hit box, tags and an optional update() of its own.
  */
 export class Actor {

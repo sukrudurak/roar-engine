@@ -9,4 +9,4 @@ export { Input, type Pointer } from './Input';
 export { Tween, Ease, type EaseFn, type TweenOptions } from './Tween';
 export { rand, randInt, pick, clamp, lerp } from './util';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';

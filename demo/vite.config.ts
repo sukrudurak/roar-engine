@@ -6,12 +6,20 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   base: './',
   resolve: {
-    alias: {
-      'roar-engine': fileURLToPath(new URL('../src/index.ts', import.meta.url)),
-    },
+    alias: [
+      { find: /^roar-engine\/3d$/, replacement: fileURLToPath(new URL('../src/3d.ts', import.meta.url)) },
+      { find: /^roar-engine$/, replacement: fileURLToPath(new URL('../src/index.ts', import.meta.url)) },
+    ],
   },
   build: {
     outDir: '../demo-dist',
     emptyOutDir: true,
+    chunkSizeWarningLimit: 2000,
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        three: fileURLToPath(new URL('./3d.html', import.meta.url)),
+      },
+    },
   },
 });

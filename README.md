@@ -1,12 +1,12 @@
 # 🦁 Roar.js
 
 **A friendly web game engine for learners and makers.**
-Make browser games with a few lines of JavaScript. One package, nothing else to install.
+Make 2D and 3D browser games with a few lines of JavaScript. One package, nothing else to install.
 
 > Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
-> Status: **v0.1 – Phase 0 (early preview)**. Things will change.
+> Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
 
-**▶ Play the demo:** https://sukrudurak.github.io/roar-engine/
+**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
 
 ---
@@ -40,7 +40,51 @@ class Play extends Scene {
 new Game({ width: 800, height: 600 }).start(Play);
 ```
 
-## What is inside (Phase 0)
+## Your first 3D game
+
+Import 3D from `roar-engine/3d` (2D-only games stay small):
+
+```js
+import { Game3D, Scene3D } from 'roar-engine/3d';
+
+class Play extends Scene3D {
+  create() {
+    this.sky('#9fd3ff');
+    this.skyLight();
+    this.sun(10, 20, 10);              // sunlight with shadows
+    this.ground(50);                   // a floor to stand on
+    this.player = this.sphere(0, 1, 0, 0.6, { color: '#3ee6b0', metal: 0.3 });
+    this.player.gravity = true;
+    this.camera.follow(this.player);
+  }
+
+  update(dt) {
+    this.player.vx = this.input.axisX() * 6;
+    this.player.vz = this.input.axisY() * 6;
+    if (this.input.wasPressed('jump') && this.player.onGround) this.player.vy = 9;
+  }
+}
+
+new Game3D().start(Play);
+```
+
+### What 3D can do
+
+| Part | What it does |
+|---|---|
+| `Game3D` | Fills the page (or a fixed size), runs the loop, switches scenes, resizes for phones |
+| Shapes | `box`, `sphere`, `cylinder`, `cone`, `capsule`, `ring`, `panel`, `ground` |
+| Looks | `{ color, texture, repeat, metal, rough, glow, opacity, wireframe, unlit, shadows }` |
+| Models | `await this.model('hero.glb', x, y, z)` and its animations: `actor.play('Run')` |
+| Lights | `ambient`, `skyLight`, `sun` (shadows), `bulb`, `spotlight` |
+| World | `sky(colour)`, `fog()`, `reflections()`, `bloom()` glow effect |
+| Camera | `camera.moveTo`, `lookAt`, `follow(actor)`, `fov`, `shake`, and `orbit()` to drag and look around |
+| Actor3D | `x y z`, `vx vy vz`, rotation in degrees (`rx ry rz`), `spin`, `gravity`, `bounce`, `onGround`, `overlaps`, `distanceTo`, `faceTowards`, `moveForward`, `glow`, `color`, `opacity` |
+| Picking | `this.pick()` = the actor under the mouse or finger, `this.pickGround()` = the spot on the floor |
+| On-screen text | `this.text(x%, y%, 'Score: 0', { align })` with `.set()`, `.show()`, `.hide()` |
+| Also | `after`, `every`, `tween`, `burst` (3D particles), `withTag`, the same `input` as 2D |
+
+## What is inside (2D)
 
 | Part | What it does |
 |---|---|
@@ -73,14 +117,14 @@ npm run dev
 - **Phase 1** Animations, tilemaps, physics (Rapier), sound, cameras, behaviours
 - **Phase 2** Roar Engine editor in the browser (drag and drop)
 - **Phase 3** Event sheets (no-code logic)
-- **Phase 4** 3D mode with Three.js
+- **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
 - **Phase 5–6** Templates, AI helper and export to mobile, desktop and Unity
 
 ## Credits
 
 Roar.js stands on the shoulders of great open-source work. Its fast 2D drawing comes from
-PixiJS, which is built into Roar.js so you only install one package.
-Ideas also come from Construct 3, GDevelop, PlayCanvas, Phaser, Three.js and Babylon.js.
+PixiJS (2D) and its 3D drawing comes from Three.js. Both are built into Roar.js so you only install one package.
+Ideas also come from Construct 3, GDevelop, PlayCanvas, Phaser and Babylon.js.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licences.
 
 ## Licence

@@ -24,6 +24,10 @@ export interface Pointer {
   pressed: boolean;
   /** True once the pointer has been used at least once. */
   active: boolean;
+  /** Position from -1 (left) to 1 (right). Handy for 3D. */
+  nx: number;
+  /** Position from -1 (bottom) to 1 (top). Handy for 3D. */
+  ny: number;
 }
 
 export class Input {
@@ -31,7 +35,7 @@ export class Input {
   private justPressed = new Set<string>();
   private pointerJustPressed = false;
 
-  readonly pointer: Pointer = { x: 0, y: 0, down: false, pressed: false, active: false };
+  readonly pointer: Pointer = { x: 0, y: 0, down: false, pressed: false, active: false, nx: 0, ny: 0 };
 
   constructor(private canvas: HTMLCanvasElement, private gameWidth: number, private gameHeight: number) {
     window.addEventListener('keydown', this.onKeyDown);
@@ -67,6 +71,12 @@ export class Input {
   /** -1, 0 or 1 on the vertical axis (up / down). */
   axisY(): number {
     return (this.isDown('down') ? 1 : 0) - (this.isDown('up') ? 1 : 0);
+  }
+
+  /** @internal Called when the game area changes size. */
+  setSize(width: number, height: number): void {
+    this.gameWidth = width;
+    this.gameHeight = height;
   }
 
   /** Called by the Game after every frame. */
@@ -110,6 +120,8 @@ export class Input {
     const r = this.canvas.getBoundingClientRect();
     this.pointer.x = ((e.clientX - r.left) / r.width) * this.gameWidth;
     this.pointer.y = ((e.clientY - r.top) / r.height) * this.gameHeight;
+    this.pointer.nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    this.pointer.ny = -(((e.clientY - r.top) / r.height) * 2 - 1);
   }
 
   private onPointerDown = (e: PointerEvent) => {
