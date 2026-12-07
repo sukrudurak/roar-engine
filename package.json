@@ -13,13 +13,13 @@
   ],
   "author": "Sukru Durak (https://sukrubejan.com)",
   "license": "MIT",
-  "homepage": "https://github.com/sukrudurak/roar.js#readme",
+  "homepage": "https://github.com/sukrudurak/roar-engine#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sukrudurak/roar.js.git"
+    "url": "git+https://github.com/sukrudurak/roar-engine.git"
   },
   "bugs": {
-    "url": "https://github.com/sukrudurak/roar.js/issues"
+    "url": "https://github.com/sukrudurak/roar-engine/issues"
   },
   "type": "module",
   "main": "./dist/index.cjs",

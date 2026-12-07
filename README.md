@@ -6,8 +6,8 @@ Make browser games with a few lines of JavaScript. One package, nothing else to 
 > Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.1 – Phase 0 (early preview)**. Things will change.
 
-**▶ Play the demo:** https://sukrudurak.github.io/roar.js/
-**📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · also at [github.com/sukrudurak/roar-engine](https://github.com/sukrudurak/roar-engine)
+**▶ Play the demo:** https://sukrudurak.github.io/roar-engine/
+**📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
 
 ---
 
@@ -61,8 +61,8 @@ You can also use real key codes like `KeyE` or `Space`.
 ## Run the demo yourself
 
 ```bash
-git clone https://github.com/sukrudurak/roar.js.git
-cd roar.js
+git clone https://github.com/sukrudurak/roar-engine.git
+cd roar-engine
 npm install
 npm run dev
 ```
