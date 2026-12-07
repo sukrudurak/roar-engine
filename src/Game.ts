@@ -112,6 +112,7 @@ export class Game {
     await this.ready;
     if (this.scene) {
       this.scene.destroy();
+      this.scene.motion.kill();
       this.app.stage.removeChild(this.scene.stage);
       this.scene.stage.destroy({ children: true });
     }

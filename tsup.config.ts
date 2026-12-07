@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/3d.ts'],
+  entry: ['src/index.ts', 'src/3d.ts', 'src/motion.ts'],
   format: ['esm', 'cjs'],
   dts: { compilerOptions: { stripInternal: true } },
   sourcemap: false,

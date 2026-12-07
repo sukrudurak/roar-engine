@@ -3,6 +3,9 @@ import { Actor } from './Actor';
 import type { Game } from './Game';
 import type { Input } from './Input';
 import { Tween, type TweenOptions } from './Tween';
+import type { Playable, Timeline, Targets, AnimVars, TimelineVars } from './motion/Motion';
+import { SceneMotion } from './motion/SceneMotion';
+
 
 interface Timer {
   left: number;
@@ -154,6 +157,47 @@ export class Scene {
     }
   }
 
+  // ---------- Roar Motion (timelines, stagger, keyframes, paths) ----------
+  // The animation code downloads the first time you call one of these.
+
+  /** @internal */
+  readonly motion = new SceneMotion();
+
+  /** Optional: download the animation code before you need it (await this.motionReady()). */
+  async motionReady(): Promise<void> {
+    await this.motion.load();
+  }
+
+  /** Animate to new values, e.g. this.to(coin, { y: 100, duration: 1, ease: 'bounce.out' }). Can be awaited. */
+  to(targets: Targets, vars: AnimVars): Playable {
+    return this.motion.to(targets, vars);
+  }
+
+  /** Animate from these values to where things are now. */
+  from(targets: Targets, vars: AnimVars): Playable {
+    return this.motion.from(targets, vars);
+  }
+
+  /** Animate from one set of values to another. */
+  fromTo(targets: Targets, fromVars: Record<string, any>, toVars: AnimVars): Playable {
+    return this.motion.fromTo(targets, fromVars, toVars);
+  }
+
+  /** Set values instantly. */
+  set(targets: Targets, vars: Record<string, any>): void {
+    this.motion.set(targets, vars);
+  }
+
+  /** A timeline: put animations one after another, or overlapping. */
+  timeline(vars?: TimelineVars): Timeline {
+    return this.motion.timeline(vars);
+  }
+
+  /** Stop animations (all of them, or only one target's). */
+  stopAnimations(target?: object): void {
+    this.motion.kill(target);
+  }
+
   // ---------- Called by the Game ----------
 
   /** @internal */
@@ -161,6 +205,7 @@ export class Scene {
     this.update(dt);
 
     for (const a of [...this.actors]) if (a.alive) a.step(dt);
+    this.motion.tick(dt);
 
     for (const t of this.tweens) t.step(dt);
     this.tweens = this.tweens.filter((t) => !t.done);

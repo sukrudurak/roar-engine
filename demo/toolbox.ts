@@ -135,6 +135,15 @@ class Toolbox extends Scene3D {
     add('controls', 'Move cube', async () => { await this.gizmo(this.cube, 'move'); });
 
     // ---- World ----
+    add('world', 'Dance (timeline)', async () => {
+      const startY = this.balls.map((b) => b.y);
+      const tl = this.timeline({ defaults: { duration: 0.4, ease: 'power2.out' } });
+      tl.to(this.balls, { y: '+=2', ease: 'back.out', stagger: 0.12 })
+        .to(this.balls, { ry: '+=360', duration: 0.8, ease: 'power2.inOut', stagger: 0.12 }, '<0.2')
+        .to(this.cube, { keyframes: [{ y: '+=2', ry: 90 }, { rx: 180 }, { y: '-=2', ry: 0, rx: 360 }], duration: 1.5 }, '<')
+        .to(this.balls, { y: (i: number) => startY[i], ease: 'bounce.out', duration: 0.8, stagger: 0.12 } as any, '>-0.3');
+      await tl;
+    });
     add('world', 'Mirror', async () => { await this.mirror(0, 2.5, -8, 8, 5); });
     add('world', 'Jump hero', () => { if (this.hero.onGround) this.hero.vy = 9; });
     add('world', 'Ding (3D sound)', async () => { const s = await this.sound(dingWav(), { at: this.hero }); s.play(); });

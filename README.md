@@ -6,7 +6,7 @@ Make 2D and 3D browser games with a few lines of JavaScript. One package, nothin
 > Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
 
-**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html)
+**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
 
 ---
@@ -18,6 +18,17 @@ On npm, Roar.js is called **roar-engine**:
 ```bash
 npm install roar-engine
 ```
+
+## Light by design 🪶
+
+Roar.js only downloads what your game actually uses.
+
+| Always included (small) | Downloaded only when you first use it |
+|---|---|
+| 2D: game loop, scenes, shapes, text, input, tweens | Roar Motion (`to`, `from`, `timeline`...) |
+| 3D (`roar-engine/3d`): shapes, lights, camera, shadows, gravity, picking | Every 3D extra: effects, controls, model loaders, real sky, skybox, water, mirror, 3D text, labels, debug, VR, export |
+
+2D games never load the 3D engine, because it lives in `roar-engine/3d`.
 
 ## Your first game (15 lines)
 
@@ -103,6 +114,49 @@ so a simple game stays small and fast. Try them all in the [3D Toolbox](https://
 Built-in and always ready (no download): `terrain(size, heightRule)`, `many(shape, count, place)` for thousands of copies,
 `particles()` for snow, rain, stars and sparks, `billboard(picture)`, `line(points)`.
 
+## Roar Motion — animation made easy (2D and 3D)
+
+Every scene can animate anything: actors, 3D objects, plain objects and even web-page elements.
+
+```js
+// Simple: go somewhere, then wait for it to finish
+await this.to(coin, { y: 100, duration: 1, ease: 'bounce.out' });
+
+// From: start somewhere else and arrive where it is now
+this.from(title, { alpha: 0, y: -50, ease: 'back.out' });
+
+// Many things at once, one after another (stagger)
+this.to(cards, { y: '+=20', stagger: { each: 0.1, from: 'center' }, yoyo: true, repeat: -1 });
+
+// A timeline: put animations in order, overlap them, add labels
+const tl = this.timeline({ defaults: { duration: 0.5, ease: 'power2.out' } });
+tl.to(door, { x: 200 })
+  .to(hero, { x: 300 }, '-=0.2')        // overlap by 0.2 s
+  .label('boom')
+  .to(boss, { scale: 2 }, 'boom+=0.5')  // half a second after the label
+  .call(() => this.shake(10));
+
+tl.pause(); tl.reverse(); tl.progress(0.5); tl.timeScale(0.25); // full control
+```
+
+| Feature | How |
+|---|---|
+| Eases | `'linear'`, `'power1'`–`'power4'`, `'sine'`, `'expo'`, `'circ'`, `'back'`, `'elastic'`, `'bounce'` with `.in`, `.out` or `.inOut`, and `'steps(5)'` |
+| Repeat | `repeat: 3` (or `-1` forever), `yoyo: true`, `repeatDelay` |
+| Relative values | `x: '+=50'`, `y: '-=20'` |
+| A value per target | `x: (i) => i * 40` |
+| Keyframes | `keyframes: [{ y: 100 }, { rotation: 3 }, { y: 0 }]` |
+| Motion path | `path: [{ x: 100, y: 50 }, { x: 200, y: 0 }], autoRotate: true` (works with `x, y, z` in 3D too) |
+| Timeline positions | `'<'` with the previous one · `'>'` after it · `'+=1'` · `'-=0.5'` · `'label'` · `'label+=1'` |
+| Controls | `play`, `pause`, `resume`, `reverse`, `restart`, `seek`, `progress`, `timeScale`, `kill`, `await` |
+| Web pages | `import { animate } from 'roar-engine/motion'` then `animate(element, { x: 100, rotation: 45, opacity: 0.5 })` |
+
+Animations belong to their scene: when the game is paused or the scene changes, they pause or stop too.
+
+**Light by design:** the animation code downloads the first time a scene calls `to()`, `from()`, `fromTo()` or `timeline()`.
+Until it arrives, Roar remembers your calls and plays them a moment later (`from()` jumps to its start values straight away, so nothing flashes).
+Want it ready before the first animation? `await this.motionReady()` in `create()`.
+
 ## What is inside (2D)
 
 | Part | What it does |
@@ -143,7 +197,8 @@ npm run dev
 
 Roar.js stands on the shoulders of great open-source work. Its fast 2D drawing comes from
 PixiJS (2D) and its 3D drawing comes from Three.js. Both are built into Roar.js so you only install one package.
-Ideas also come from Construct 3, GDevelop, PlayCanvas, Phaser and Babylon.js.
+Ideas also come from Construct 3, GDevelop, PlayCanvas, Phaser and Babylon.js. The style of Roar Motion
+(to / from / timelines / stagger) is inspired by GSAP; Roar Motion is its own code under the MIT licence.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licences.
 
 ## Licence

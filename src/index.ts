@@ -8,5 +8,10 @@ export { Actor, type View } from './Actor';
 export { Input, type Pointer } from './Input';
 export { Tween, Ease, type EaseFn, type TweenOptions } from './Tween';
 export { rand, randInt, pick, clamp, lerp } from './util';
+// Roar Motion types (the animation code itself downloads only when first used;
+// for web pages without a game, import { animate } from 'roar-engine/motion').
+export type { Playable, Timeline, AnimVars, TimelineVars, StaggerVars, Position, Targets } from './motion/Motion';
+export type { EaseName } from './motion/eases';
+
 
 export const VERSION = '0.2.0';

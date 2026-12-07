@@ -7,6 +7,7 @@ export default defineConfig({
   base: './',
   resolve: {
     alias: [
+      { find: /^roar-engine\/motion$/, replacement: fileURLToPath(new URL('../src/motion.ts', import.meta.url)) },
       { find: /^roar-engine\/3d$/, replacement: fileURLToPath(new URL('../src/3d.ts', import.meta.url)) },
       { find: /^roar-engine$/, replacement: fileURLToPath(new URL('../src/index.ts', import.meta.url)) },
     ],
@@ -20,6 +21,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         three: fileURLToPath(new URL('./3d.html', import.meta.url)),
         toolbox: fileURLToPath(new URL('./toolbox.html', import.meta.url)),
+        motion: fileURLToPath(new URL('./motion.html', import.meta.url)),
       },
     },
   },

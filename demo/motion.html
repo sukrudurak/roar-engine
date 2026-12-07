@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Roar Motion — animation demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0e0e18; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; }
+    body { display: flex; flex-direction: column; align-items: center; }
+    #bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 8px; z-index: 5; }
+    #bar button { font: 600 13px system-ui, sans-serif; padding: 7px 12px; border-radius: 999px; border: 1px solid #3a3a55;
+      background: #1e1e30; color: #fff; cursor: pointer; }
+    #bar button:hover { border-color: #3ee6b0; }
+    #scrub { width: 180px; accent-color: #3ee6b0; }
+    #badge { position: fixed; right: 12px; top: 10px; padding: 6px 12px; border-radius: 999px; background: #ffd23f; color: #0e0e18;
+      font-weight: 800; font-size: 13px; z-index: 6; }
+    #game { flex: 1; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; }
+    .links { position: fixed; left: 12px; bottom: 10px; font-size: 12px; z-index: 6; }
+    .links a { color: #9fd3ff; margin-right: 10px; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <button id="play">▶ Play</button>
+    <button id="pause">⏸ Pause</button>
+    <button id="reverse">⏪ Reverse</button>
+    <button id="restart">↺ Restart</button>
+    <button id="slow">🐢 Slow-mo</button>
+    <label>Scrub <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" /></label>
+  </div>
+  <div id="badge">Roar Motion</div>
+  <div id="game"></div>
+  <div class="links"><a href="./">2D demo</a><a href="./3d.html">3D game</a><a href="./toolbox.html">3D Toolbox</a></div>
+  <script type="module" src="./motion.ts"></script>
+</body>
+</html>
