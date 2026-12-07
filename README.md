@@ -7,10 +7,13 @@ Make browser games with a few lines of JavaScript. One package, nothing else to 
 > Status: **v0.1 – Phase 0 (early preview)**. Things will change.
 
 **▶ Play the demo:** https://sukrudurak.github.io/roar.js/
+**📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · also at [github.com/sukrudurak/roar-engine](https://github.com/sukrudurak/roar-engine)
 
 ---
 
 ## Install
+
+On npm, Roar.js is called **roar-engine**:
 
 ```bash
 npm install roar-engine
