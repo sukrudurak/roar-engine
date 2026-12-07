@@ -30,6 +30,7 @@ export interface GameOptions {
 export class Game {
   readonly width: number;
   readonly height: number;
+  /** @internal */
   readonly app = new Application();
   input!: Input;
   scene?: Scene;
@@ -81,6 +82,11 @@ export class Game {
       this.scene.tick(dt);
       this.input.endFrame();
     });
+  }
+
+  /** The game's <canvas> element. */
+  get canvas(): HTMLCanvasElement {
+    return this.app.canvas;
   }
 
   /** Scale the canvas with CSS so it fits the parent and keeps its shape. */

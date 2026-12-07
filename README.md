@@ -1,7 +1,7 @@
 # 🦁 Roar.js
 
 **A friendly web game engine for learners and makers.**
-Make browser games with a few lines of JavaScript. Built on [PixiJS](https://pixijs.com).
+Make browser games with a few lines of JavaScript. One package, nothing else to install.
 
 > Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.1 – Phase 0 (early preview)**. Things will change.
@@ -13,7 +13,7 @@ Make browser games with a few lines of JavaScript. Built on [PixiJS](https://pix
 ## Install
 
 ```bash
-npm install roar.js pixi.js
+npm install roar.js
 ```
 
 ## Your first game (15 lines)
@@ -45,7 +45,7 @@ new Game({ width: 800, height: 600 }).start(Play);
 | `Scene` | One screen of your game: `create()` and `update(dt)` |
 | `Actor` | Anything in the game: movement (`vx`, `vy`), tags, `overlaps()`, `keepInside()` |
 | `Input` | Keyboard (`isDown('left')`, `wasPressed('jump')`), mouse and touch (`input.pointer`) |
-| Shapes & text | `this.rect()`, `this.circle()`, `this.text()`, `await this.sprite(url)` |
+| Shapes & text | `this.rect()`, `this.circle()`, `this.text(x, y, 'Hi', { align: 'left' })`, `await this.sprite(url)` |
 | Time | `this.after(2, fn)`, `this.every(1, fn)` |
 | Juice | `this.tween()`, `this.shake()`, `this.burst()` and `Ease` functions |
 | Helpers | `rand`, `randInt`, `pick`, `clamp`, `lerp` |
@@ -72,6 +72,13 @@ npm run dev
 - **Phase 3** Event sheets (no-code logic)
 - **Phase 4** 3D mode with Three.js
 - **Phase 5–6** Templates, AI helper and export to mobile, desktop and Unity
+
+## Credits
+
+Roar.js stands on the shoulders of great open-source work. Its fast 2D drawing comes from
+PixiJS, which is built into Roar.js so you only install one package.
+Ideas also come from Construct 3, GDevelop, PlayCanvas, Phaser, Three.js and Babylon.js.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licences.
 
 ## Licence
 

@@ -1,4 +1,15 @@
-import type { Container } from 'pixi.js';
+/** The picture of an actor on screen (Roar's own type). */
+export interface View {
+  x: number;
+  y: number;
+  rotation: number;
+  alpha: number;
+  visible: boolean;
+  readonly width: number;
+  readonly height: number;
+  scale: { x: number; y: number; set(x: number, y?: number): void };
+  destroy(): void;
+}
 import type { Scene } from './Scene';
 
 /**
@@ -22,7 +33,7 @@ export class Actor {
 
   scene!: Scene;
 
-  constructor(public readonly view: Container, private hitW?: number, private hitH?: number) {}
+  constructor(public readonly view: View, private hitW?: number, private hitH?: number) {}
 
   get x() { return this.view.x; }
   set x(v: number) { this.view.x = v; }
@@ -34,6 +45,9 @@ export class Actor {
 
   get rotation() { return this.view.rotation; }
   set rotation(v: number) { this.view.rotation = v; }
+
+  get visible() { return this.view.visible; }
+  set visible(v: boolean) { this.view.visible = v; }
 
   get alpha() { return this.view.alpha; }
   set alpha(v: number) { this.view.alpha = v; }

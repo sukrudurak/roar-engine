@@ -3,8 +3,7 @@
  * Move with arrow keys / A-D, or drag your finger on a phone.
  * Catch coins, avoid the red bombs. You have 3 lives.
  */
-import { Game, Scene, Actor, Ease, rand, clamp } from 'roar.js';
-import type { Text } from 'pixi.js';
+import { Game, Scene, Actor, Ease, rand, clamp, type TextActor } from 'roar.js';
 
 const W = 480;
 const H = 800;
@@ -45,8 +44,8 @@ class Title extends Scene {
 // ---------------- Main game ----------------
 class Play extends Scene {
   player!: Actor;
-  scoreLabel!: ReturnType<Scene['text']>;
-  livesLabel!: ReturnType<Scene['text']>;
+  scoreLabel!: TextActor;
+  livesLabel!: TextActor;
   score = 0;
   lives = 3;
   speed = 220; // falling speed, grows over time
@@ -57,10 +56,8 @@ class Play extends Scene {
 
     this.player = this.rect(W / 2, H - 80, 90, 22, COLOURS.player, 11).hitbox(90, 22);
 
-    this.scoreLabel = this.text(20, 30, 'Score: 0', { fontSize: 24, fontWeight: '700' });
-    (this.scoreLabel.view as Text).anchor.set(0, 0.5); // left aligned
-    this.livesLabel = this.text(W - 20, 30, '♥♥♥', { fontSize: 26, fill: COLOURS.bomb });
-    (this.livesLabel.view as Text).anchor.set(1, 0.5); // right aligned
+    this.scoreLabel = this.text(20, 30, 'Score: 0', { fontSize: 24, fontWeight: '700', align: 'left' });
+    this.livesLabel = this.text(W - 20, 30, '♥♥♥', { fontSize: 26, fill: COLOURS.bomb, align: 'right' });
 
     this.every(0.7, () => this.spawn());
     this.every(5, () => (this.speed += 25));

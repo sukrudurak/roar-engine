@@ -1,4 +1,4 @@
-import { Assets, Container, Graphics, Sprite, Text, type TextStyleOptions } from 'pixi.js';
+import { Assets, Container, Graphics, Sprite, Text } from 'pixi.js';
 import { Actor } from './Actor';
 import type { Game } from './Game';
 import type { Input } from './Input';
@@ -16,8 +16,22 @@ interface Timer {
  *
  * Extend it and fill in create() and update(dt).
  */
+/** Text style for scene.text(). */
+export interface TextStyle {
+  fontSize?: number;
+  fontFamily?: string;
+  fontWeight?: 'normal' | 'bold' | '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900';
+  fill?: number | string;
+  letterSpacing?: number;
+  /** Where x points to: 'left', 'center' (default) or 'right'. */
+  align?: 'left' | 'center' | 'right';
+}
+
+export type TextActor = Actor & { set(v: string | number): void };
+
 export class Scene {
   game!: Game;
+  /** @internal */
   readonly stage = new Container();
   private actors: Actor[] = [];
   private tweens: Tween[] = [];
@@ -46,7 +60,7 @@ export class Scene {
   add<T extends Actor>(actor: T): T {
     actor.scene = this;
     this.actors.push(actor);
-    this.stage.addChild(actor.view);
+    this.stage.addChild(actor.view as Container);
     return actor;
   }
 
@@ -68,14 +82,15 @@ export class Scene {
   }
 
   /** A text label, centred on x, y. */
-  text(x: number, y: number, value: string, style: TextStyleOptions = {}): Actor & { set(v: string | number): void } {
+  text(x: number, y: number, value: string, style: TextStyle = {}): TextActor {
+    const { align = 'center', ...rest } = style;
     const t = new Text({
       text: value,
-      style: { fontFamily: 'system-ui, sans-serif', fontSize: 24, fill: 0xffffff, ...style },
+      style: { fontFamily: 'system-ui, sans-serif', fontSize: 24, fill: 0xffffff, ...rest },
     });
-    t.anchor.set(0.5);
+    t.anchor.set(align === 'left' ? 0 : align === 'right' ? 1 : 0.5, 0.5);
     t.position.set(x, y);
-    const actor = this.add(new Actor(t)) as Actor & { set(v: string | number): void };
+    const actor = this.add(new Actor(t)) as TextActor;
     actor.set = (v) => { t.text = String(v); };
     return actor;
   }
