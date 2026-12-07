@@ -10,7 +10,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "baseUrl": ".",
-    "paths": { "roar.js": ["./src/index.ts"] }
+    "paths": { "roar-engine": ["./src/index.ts"] }
   },
   "include": ["src", "demo/main.ts"]
 }

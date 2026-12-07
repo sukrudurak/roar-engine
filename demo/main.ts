@@ -3,7 +3,7 @@
  * Move with arrow keys / A-D, or drag your finger on a phone.
  * Catch coins, avoid the red bombs. You have 3 lives.
  */
-import { Game, Scene, Actor, Ease, rand, clamp, type TextActor } from 'roar.js';
+import { Game, Scene, Actor, Ease, rand, clamp, type TextActor } from 'roar-engine';
 
 const W = 480;
 const H = 800;

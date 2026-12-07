@@ -13,13 +13,13 @@ Make browser games with a few lines of JavaScript. One package, nothing else to 
 ## Install
 
 ```bash
-npm install roar.js
+npm install roar-engine
 ```
 
 ## Your first game (15 lines)
 
 ```js
-import { Game, Scene } from 'roar.js';
+import { Game, Scene } from 'roar-engine';
 
 class Play extends Scene {
   create() {
