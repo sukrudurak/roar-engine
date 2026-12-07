@@ -6,7 +6,7 @@ Make 2D and 3D browser games with a few lines of JavaScript. One package, nothin
 > Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
 
-**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html)
+**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
 
 ---
@@ -83,6 +83,25 @@ new Game3D().start(Play);
 | Picking | `this.pick()` = the actor under the mouse or finger, `this.pickGround()` = the spot on the floor |
 | On-screen text | `this.text(x%, y%, 'Score: 0', { align })` with `.set()`, `.show()`, `.hide()` |
 | Also | `after`, `every`, `tween`, `burst` (3D particles), `withTag`, the same `input` as 2D |
+
+### Extra 3D features — downloaded only when you use them
+
+These live in their own small files. A game downloads a feature **the first time it calls it**,
+so a simple game stays small and fast. Try them all in the [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html).
+
+| Group | Methods |
+|---|---|
+| ✨ Screen effects | `this.effect(name, options)` and `this.effectOff(name)` with `bloom` (glow), `outline`, `focus` (blur), `ao` (soft shade), `film`, `glitch`, `pixel`, `trail`, `smooth`, `halftone`, `dots`, `vignette`, `sepia`, `rgbShift` |
+| 🎮 Controls | `orbit()`, `fly()`, `firstPerson()`, `drag(actors)`, `gizmo(actor)` (move / rotate / scale arrows) — each returns `{ stop() }` |
+| 📦 Models | `model(url)` opens `.glb`, `.gltf` (also compressed), `.fbx`, `.obj` (+ `.mtl`), `.stl`, `.ply`; `copy(actor)` clones animated models |
+| 🌅 Sky and water | `realSky({ sunHeight, sunTurn, clouds })`, `skybox(url)` for `.hdr` / `.exr` / panorama pictures, `water()`, `mirror()`, `reflections()` |
+| 🔤 Text | `text3d('Hello', x, y, z)` real 3D letters, `label(actor, 'Name')` name tags that follow actors |
+| 🔊 Sound | `sound(url, { at: actor, loop })` — 3D sound gets quieter far away |
+| 🛠️ Tools | `debug()` (FPS, grid, axes), `vr()` (Enter VR button), `exportModel()` (download the world as `.glb` for Blender or Unity) |
+| 🧑‍🎓 Advanced | `await this.advanced()` gives the full original 3D toolkit for students who are ready for it |
+
+Built-in and always ready (no download): `terrain(size, heightRule)`, `many(shape, count, place)` for thousands of copies,
+`particles()` for snow, rain, stars and sparks, `billboard(picture)`, `line(points)`.
 
 ## What is inside (2D)
 

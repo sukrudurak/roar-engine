@@ -8,9 +8,10 @@
     "skipLibCheck": true,
     "esModuleInterop": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "noEmit": true,
     "baseUrl": ".",
     "paths": { "roar-engine": ["./src/index.ts"], "roar-engine/3d": ["./src/3d.ts"] }
   },
-  "include": ["src", "demo/main.ts", "demo/main3d.ts"]
+  "include": ["src", "demo/main.ts", "demo/main3d.ts", "demo/toolbox.ts"]
 }

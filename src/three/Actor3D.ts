@@ -42,7 +42,8 @@ export class Actor3D {
 
   private _radius?: number;
   private mixer?: AnimationMixer;
-  private clips: AnimationClip[] = [];
+  /** @internal */
+  clips: AnimationClip[] = [];
   private current?: AnimationAction;
 
   /** @internal */

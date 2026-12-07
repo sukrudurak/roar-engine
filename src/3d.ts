@@ -3,7 +3,18 @@
  * https://github.com/sukrudurak/roar-engine
  */
 export { Game3D, type Game3DOptions } from './three/Game3D';
-export { Scene3D, type Scene3DClass, type Look, type HudStyle, type HudText } from './three/Scene3D';
+export {
+  Scene3D,
+  type Scene3DClass,
+  type Look,
+  type HudStyle,
+  type HudText,
+  type Sound,
+  type Handle,
+  type EffectName,
+  type EffectOptions,
+  type ParticleOptions,
+} from './three/Scene3D';
 export { Actor3D, type Vec3 } from './three/Actor3D';
 export { Camera3D, type FollowOptions } from './three/Camera3D';
 export { Input, type Pointer } from './Input';
