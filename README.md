@@ -194,6 +194,7 @@ npm run dev
 - **Phase 5–6** Templates, AI helper and export to mobile, desktop and Unity
 - **Phase 7** 🦴 Roar Rig: automatic rigging, skin weights, retargeting and validation — see [the plan](docs/ROAR-RIG-PLAN.md)
 - **Phase 8** ⚡ WebGPU for 2D and 3D, with automatic WebGL 2 fallback — see [the plan](docs/WEBGPU-PLAN.md)
+- **Phase 9 (idea, last)** 🪄 Roar Create: upload a T-pose image and get a rigged 3D character — see [the idea](docs/ROAR-CREATE-PLAN.md)
 
 ## Credits
 
