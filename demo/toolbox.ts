@@ -7,6 +7,13 @@ import { Game3D, Scene3D, Actor3D, rand, type EffectName, type Handle } from 'ro
 const loadedEl = document.getElementById('loaded')!;
 const note = (msg: string) => { loadedEl.textContent = msg; };
 
+/** Features still being rebuilt for Roar's own 3D renderer. */
+const SOON = new Set([
+  'Outline', 'Focus blur', 'Soft shade', 'Film grain', 'Glitch', 'Pixel art', 'Motion trail', 'Smooth edges',
+  'Comic dots', 'Dot screen', 'Vignette', 'Old photo', 'RGB shift', 'Fly', 'First person', 'Drag balls',
+  'Move cube', 'Mirror', 'Download .glb', 'VR button',
+]);
+
 /** A short "ding" sound made in code (so the demo needs no sound files). */
 function dingWav(): string {
   const rate = 22050, secs = 0.4, n = Math.floor(rate * secs);
@@ -73,7 +80,7 @@ class Toolbox extends Scene3D {
     await this.label(this.hero, 'Hero 🦁');
 
     this.cube = this.box(3, hill(3, 2) + 0.6, 2, 1.2, { color: '#7b61ff', metal: 0.3, rough: 0.3 });
-    await this.label(this.cube, 'Drag the arrows', { fontSize: 12 });
+    await this.label(this.cube, 'Cube', { fontSize: 12 });
 
     for (let i = 0; i < 3; i++) {
       const b = this.sphere(-1 + i * 1.2, hill(0, 5) + 0.5, 5, 0.45, { color: ['#ff4d6d', '#ffd23f', '#3ee6b0'][i], metal: 0.6, rough: 0.2, glow: ['#ff4d6d', '#ffd23f', '#3ee6b0'][i], glowStrength: 1.5 });
@@ -96,7 +103,9 @@ class Toolbox extends Scene3D {
       const b = document.createElement('button');
       b.textContent = label;
       b.dataset.feature = label;
+      if (SOON.has(label)) { b.classList.add('soon'); b.title = 'Coming soon in Roar\'s own renderer'; }
       b.onclick = async () => {
+        if (SOON.has(label)) { note(`${label} is coming soon in Roar's own renderer.`); return; }
         note(`Loading ${label}…`);
         try { await fn(b); note(`${label} ✓`); } catch (e) { note(`${label}: ${(e as Error).message}`); }
       };

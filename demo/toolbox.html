@@ -14,6 +14,8 @@
     #panel button { font: 600 12px system-ui, sans-serif; margin: 2px; padding: 6px 9px; border-radius: 999px;
       border: 1px solid #3a3a55; background: #1e1e30; color: #fff; cursor: pointer; }
     #panel button.on { background: #3ee6b0; color: #0e0e18; border-color: #3ee6b0; }
+    #panel button.soon { opacity: 0.45; border-style: dashed; }
+    #panel button.soon::after { content: " · soon"; font-weight: 400; }
     #loaded { font-size: 11px; color: #ffd23f; min-height: 16px; }
     .links a { color: #9fd3ff; font-size: 12px; margin-right: 8px; }
     @media (max-width: 600px) { #panel { top: auto; height: 42%; width: auto; right: 8px; } }
@@ -22,7 +24,7 @@
 <body>
   <div id="panel">
     <h1>🦁 3D Toolbox</h1>
-    <p>Each button downloads its feature <b>only when you press it</b>.</p>
+    <p>Each button downloads its feature <b>only when you press it</b>. Faded buttons are coming soon to Roar's own renderer.</p>
     <div id="loaded"></div>
     <h2>Effects</h2><div id="effects"></div>
     <h2>Controls</h2><div id="controls"></div>

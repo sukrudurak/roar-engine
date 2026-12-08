@@ -1,0 +1,1052 @@
+import { Vec3, DEG, mat4, quat, colorToLinear } from '../engine3d/math';
+import {
+  AmbientLight,
+  DirectionalLight,
+  Geometry,
+  HemisphereLight,
+  InstancedMesh,
+  Line,
+  LineMaterial,
+  Mesh,
+  Node3D,
+  PointLight,
+  Points,
+  PointsMaterial,
+  Scene,
+  SpotLight,
+  Sprite,
+  SpriteMaterial,
+  StandardMaterial,
+  Texture,
+  shapes,
+} from '../engine3d/scene';
+import { cameraRay, raycast } from '../engine3d/pick';
+import { Actor3D, type Vec3Like } from './Actor3D';
+import { Camera3D } from './Camera3D';
+import type { Game3D } from './Game3D';
+import type { Input } from '../Input';
+import { Tween, type TweenOptions } from '../Tween';
+import type { Playable, Timeline, Targets, AnimVars, TimelineVars } from '../motion/Motion';
+import { SceneMotion } from '../motion/SceneMotion';
+
+/** How a shape looks. */
+export interface Look {
+  /** Main colour, e.g. '#3ee6b0' or 0x3ee6b0. */
+  color?: number | string;
+  /** A picture to wrap on the shape (png/jpg URL). */
+  texture?: string;
+  /** Repeat the picture this many times (good for floors). */
+  repeat?: number;
+  /** 0 = plastic, 1 = metal. */
+  metal?: number;
+  /** 0 = shiny mirror, 1 = matte. */
+  rough?: number;
+  /** Make it glow with this colour. */
+  glow?: number | string;
+  /** How strong the glow is (default 1). */
+  glowStrength?: number;
+  /** See-through amount: 1 = solid, 0 = invisible. */
+  opacity?: number;
+  /** Only draw the lines of the shape. */
+  wireframe?: boolean;
+  /** Ignore lights (always full colour, like a cartoon). */
+  unlit?: boolean;
+  /** Cast and receive shadows (default true). */
+  shadows?: boolean;
+}
+
+export interface HudStyle {
+  fontSize?: number;
+  color?: string;
+  fontWeight?: string | number;
+  fontFamily?: string;
+  align?: 'left' | 'center' | 'right';
+  /** Background colour behind the text (labels only). */
+  background?: string;
+}
+
+/** A piece of text drawn on top of the 3D view (score, lives, titles). */
+export interface HudText {
+  set(value: string | number): void;
+  show(): void;
+  hide(): void;
+  remove(): void;
+}
+
+/** A sound you can play, stop and change. */
+export interface Sound {
+  play(): void;
+  stop(): void;
+  /** 0 = silent, 1 = normal. */
+  volume(v: number): void;
+}
+
+/** Something you can switch off again (controls, debug tools...). */
+export interface Handle {
+  stop(): void;
+}
+
+/** Effects you can switch on with scene.effect(name). */
+export type EffectName =
+  | 'bloom'
+  | 'outline'
+  | 'focus'
+  | 'ao'
+  | 'film'
+  | 'glitch'
+  | 'pixel'
+  | 'trail'
+  | 'smooth'
+  | 'halftone'
+  | 'dots'
+  | 'vignette'
+  | 'sepia'
+  | 'rgbShift';
+
+/** Settings for scene.effect(). Each effect uses the ones that make sense for it. */
+export interface EffectOptions {
+  /** bloom, film, trail, vignette, sepia, rgbShift: how strong. */
+  strength?: number;
+  /** bloom: how far the glow spreads. */
+  radius?: number;
+  /** bloom: how bright something must be to glow (0–1). */
+  threshold?: number;
+  /** outline: which actors get an outline. */
+  actors?: Actor3D[];
+  /** outline: line colour. */
+  color?: number | string;
+  /** focus: distance that is sharp. */
+  focus?: number;
+  /** focus: how blurry the rest is. */
+  blur?: number;
+  /** pixel: size of the pixels. */
+  size?: number;
+  /** film: black and white. */
+  grey?: boolean;
+}
+
+/** Options for particles(). */
+export interface ParticleOptions {
+  count?: number;
+  color?: number | string;
+  /** Size of each dot. */
+  size?: number;
+  /** Size of the box the particles live in. */
+  area?: Vec3Like;
+  /** Centre of that box. */
+  centre?: Vec3Like;
+  /** Movement in units per second (snow: { x: 0, y: -1, z: 0 }). */
+  speed?: Vec3Like;
+  /** Glow and add up (good for stars, sparks, fire). */
+  glow?: boolean;
+}
+
+interface Timer {
+  left: number;
+  every: number;
+  fn: () => void;
+  repeat: boolean;
+}
+
+const told = new Set<string>();
+/** Say once that a feature is not ready yet in Roar's own renderer. */
+function comingSoon(what: string): void {
+  if (told.has(what)) return;
+  told.add(what);
+  console.info(`[Roar.js] ${what} is coming soon in Roar's own renderer. Your game keeps running without it.`);
+}
+
+let orbitModule: Promise<typeof import('../engine3d/orbit')> | undefined;
+let gltfModule: Promise<typeof import('../engine3d/gltf')> | undefined;
+let engineModule: Promise<typeof import('../engine3d/index')> | undefined;
+
+/**
+ * Scene3D — one screen of a 3D game.
+ *
+ * Extend it and fill in create() and update(dt).
+ * Extra features (models, controls...) download only the first time you use them.
+ */
+export class Scene3D {
+  game!: Game3D;
+  /** @internal */
+  readonly world = new Scene();
+  /** The camera that looks at the world. */
+  camera!: Camera3D;
+  /** Pull towards the ground for actors with gravity (units/second²). */
+  gravityStrength = -25;
+  /** The height of the flat floor made by ground(). null = no floor. */
+  groundY: number | null = null;
+
+  private groundFn?: (x: number, z: number) => number;
+  private actors: Actor3D[] = [];
+  private tweens: Tween[] = [];
+  private timers: Timer[] = [];
+  private huds: HTMLElement[] = [];
+  private textures = new Map<string, Texture>();
+  private owned = new Set<Geometry>();
+  private audio?: AudioContext;
+  private sounds: { stop(): void }[] = [];
+  private cleanups: (() => void)[] = [];
+
+  /** Runs once when the scene starts. Can be async (for loading models). */
+  create(): void | Promise<void> {}
+
+  /** Runs every frame. dt = seconds since the last frame. */
+  update(_dt: number): void {}
+
+  /** Runs when you leave the scene. */
+  destroy(): void {}
+
+  get input(): Input { return this.game.input; }
+
+  // =====================================================
+  // Shapes
+  // =====================================================
+
+  /** A box. Size is width, height, depth. */
+  box(x: number, y: number, z: number, size: Vec3Like | number = 1, look: Look = {}): Actor3D {
+    const s = typeof size === 'number' ? { x: size, y: size, z: size } : size;
+    return this.shape(shapes.box(s.x, s.y, s.z), x, y, z, look);
+  }
+
+  /** A ball. */
+  sphere(x: number, y: number, z: number, radius = 0.5, look: Look = {}): Actor3D {
+    return this.shape(shapes.sphere(radius, 32, 16), x, y, z, look).hitRadius(radius);
+  }
+
+  /** A tube / pillar. */
+  cylinder(x: number, y: number, z: number, radius = 0.5, height = 1, look: Look = {}): Actor3D {
+    return this.shape(shapes.cylinder(radius, radius, height, 32), x, y, z, look);
+  }
+
+  /** A cone (party hat, tree top, spike). */
+  cone(x: number, y: number, z: number, radius = 0.5, height = 1, look: Look = {}): Actor3D {
+    return this.shape(shapes.cylinder(0, radius, height, 32), x, y, z, look);
+  }
+
+  /** A pill shape — great for simple characters. */
+  capsule(x: number, y: number, z: number, radius = 0.4, height = 1, look: Look = {}): Actor3D {
+    return this.shape(shapes.capsule(radius, height, 8, 16), x, y, z, look);
+  }
+
+  /** A ring / doughnut. */
+  ring(x: number, y: number, z: number, radius = 0.6, thickness = 0.15, look: Look = {}): Actor3D {
+    return this.shape(shapes.torus(radius, thickness, 16, 48), x, y, z, look);
+  }
+
+  /** A flat floor. Actors with gravity land on it. */
+  ground(size = 50, look: Look = {}): Actor3D {
+    const a = this.shape(shapes.plane(size, size), 0, 0, 0, { color: '#3a7d44', rough: 0.9, ...look });
+    a.rx = -90;
+    a.shadows(false, true);
+    this.groundY = 0;
+    this.groundFn = undefined;
+    return a;
+  }
+
+  /**
+   * Hills and valleys. height(x, z) returns how high the land is at that spot.
+   * Actors with gravity walk on it.
+   */
+  terrain(size: number, height: (x: number, z: number) => number, look: Look = {}, detail = 128): Actor3D {
+    const geo = shapes.plane(size, size, detail, detail).rotateX(-Math.PI / 2);
+    const p = geo.position;
+    for (let i = 0; i < p.length; i += 3) p[i + 1] = height(p[i], p[i + 2]);
+    geo.computeNormals();
+    geo.computeBounds();
+    const a = this.shape(geo, 0, 0, 0, { color: '#4c9a52', rough: 0.95, ...look });
+    a.shadows(false, true);
+    this.groundFn = height;
+    this.groundY = 0;
+    return a;
+  }
+
+  /** How high the floor is at a spot (flat ground or terrain). */
+  groundAt(x: number, z: number): number | null {
+    if (this.groundFn) return this.groundFn(x, z);
+    return this.groundY;
+  }
+
+  /** A flat picture or sign standing up. */
+  panel(x: number, y: number, z: number, width = 1, height = 1, look: Look = {}): Actor3D {
+    return this.shape(shapes.plane(width, height), x, y, z, look);
+  }
+
+  /** A picture that always faces the camera (trees in the distance, icons, 2D characters in 3D). */
+  billboard(url: string, x: number, y: number, z: number, scale = 1): Actor3D {
+    const mat = new SpriteMaterial();
+    mat.map = this.texture(url, 1);
+    const s = new Sprite(mat);
+    s.position.set(x, y, z);
+    s.scale.set(scale, scale, 1);
+    return this.add(new Actor3D(s));
+  }
+
+  /** A line through some points (paths, laser beams, drawings). */
+  line(points: Vec3Like[], color: number | string = '#ffffff'): Actor3D {
+    const geo = new Geometry(new Float32Array(points.flatMap((p) => [p.x, p.y, p.z])));
+    this.owned.add(geo);
+    const mat = new LineMaterial();
+    mat.color = colorToLinear(color);
+    return this.add(new Actor3D(new Line(geo, mat)));
+  }
+
+  /**
+   * Lots of copies of one shape, drawn super fast (forests, crowds, coins, stars).
+   * place(i) says where copy number i goes.
+   */
+  many(
+    kind: 'box' | 'sphere' | 'cone' | 'cylinder' | 'capsule' | 'ring',
+    count: number,
+    place: (i: number) => { x: number; y: number; z: number; scale?: number; ry?: number; color?: number | string },
+    look: Look = {},
+  ): Actor3D {
+    const geos = {
+      box: () => shapes.box(1, 1, 1),
+      sphere: () => shapes.sphere(0.5, 16, 12),
+      cone: () => shapes.cylinder(0, 0.5, 1, 16),
+      cylinder: () => shapes.cylinder(0.5, 0.5, 1, 16),
+      capsule: () => shapes.capsule(0.3, 0.6, 4, 12),
+      ring: () => shapes.torus(0.5, 0.15, 12, 32),
+    };
+    const geo = geos[kind]();
+    this.owned.add(geo);
+    const mesh = new InstancedMesh(geo, this.material(look), count);
+    const m = mat4.create();
+    const q = quat.create();
+    const up = new Vec3(0, 1, 0);
+    for (let i = 0; i < count; i++) {
+      const p = place(i);
+      const s = p.scale ?? 1;
+      quat.fromAxisAngle(q, up, (p.ry ?? 0) * DEG);
+      mat4.compose(m, new Vec3(p.x, p.y, p.z), q, new Vec3(s, s, s));
+      mesh.setMatrixAt(i, m);
+      if (p.color !== undefined) mesh.setColorAt(i, p.color);
+    }
+    mesh.castShadow = mesh.receiveShadow = look.shadows !== false;
+    return this.add(new Actor3D(mesh));
+  }
+
+  /** Floating dots: snow, rain, stars, dust, sparks. */
+  particles(opts: ParticleOptions = {}): Actor3D {
+    const count = opts.count ?? 1000;
+    const area = opts.area ?? { x: 40, y: 20, z: 40 };
+    const c = opts.centre ?? { x: 0, y: area.y / 2, z: 0 };
+    const speed = opts.speed ?? { x: 0, y: -1, z: 0 };
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = c.x + (Math.random() - 0.5) * area.x;
+      arr[i * 3 + 1] = c.y + (Math.random() - 0.5) * area.y;
+      arr[i * 3 + 2] = c.z + (Math.random() - 0.5) * area.z;
+    }
+    const geo = new Geometry(arr);
+    this.owned.add(geo);
+    const mat = new PointsMaterial();
+    mat.color = colorToLinear(opts.color ?? '#ffffff');
+    mat.size = opts.size ?? 0.1;
+    mat.additive = !!opts.glow;
+    const actor = this.add(new Actor3D(new Points(geo, mat)));
+    const wrap = (v: number, mid: number, size: number) => {
+      const lo = mid - size / 2;
+      return ((((v - lo) % size) + size) % size) + lo;
+    };
+    actor.onUpdate = (dt) => {
+      for (let i = 0; i < count; i++) {
+        const k = i * 3;
+        arr[k] = wrap(arr[k] + speed.x * dt, c.x, area.x);
+        arr[k + 1] = wrap(arr[k + 1] + speed.y * dt, c.y, area.y);
+        arr[k + 2] = wrap(arr[k + 2] + speed.z * dt, c.z, area.z);
+      }
+      geo.version++;
+    };
+    return actor;
+  }
+
+  // =====================================================
+  // Models (the loader downloads only when used)
+  // =====================================================
+
+  /**
+   * Load a 3D model. Use await.
+   * Works with .glb and .gltf files.
+   */
+  async model(
+    url: string,
+    x = 0,
+    y = 0,
+    z = 0,
+    opts: { scale?: number; shadows?: boolean; materials?: string; look?: Look } = {},
+  ): Promise<Actor3D> {
+    const ext = url.split('?')[0].split('.').pop()!.toLowerCase();
+    let root: Node3D;
+    let clips: import('../engine3d/animation').Clip[] = [];
+    if (ext === 'glb' || ext === 'gltf') {
+      gltfModule ??= import('../engine3d/gltf');
+      const loaded = await (await gltfModule).loadGLTF(url);
+      root = loaded.scene;
+      clips = loaded.clips;
+    } else {
+      comingSoon(`Loading .${ext} models`);
+      root = new Node3D();
+    }
+    root.position.set(x, y, z);
+    if (opts.scale) root.scale.setScalar(opts.scale);
+    const actor = this.add(new Actor3D(root, clips));
+    actor.shadows(opts.shadows !== false, opts.shadows !== false);
+    return actor;
+  }
+
+  /** Make a copy of an actor (works with animated models too). Use await. */
+  async copy(actor: Actor3D, x = actor.x, y = actor.y, z = actor.z): Promise<Actor3D> {
+    gltfModule ??= import('../engine3d/gltf');
+    const { cloneTree } = await gltfModule;
+    const { scene, clips } = cloneTree(actor.obj, actor.clips);
+    scene.position.set(x, y, z);
+    return this.add(new Actor3D(scene, clips));
+  }
+
+  /** Put several actors together so they move as one. */
+  group(x = 0, y = 0, z = 0, ...children: Actor3D[]): Actor3D {
+    const g = new Node3D();
+    g.position.set(x, y, z);
+    const actor = this.add(new Actor3D(g));
+    for (const c of children) {
+      const i = this.actors.indexOf(c);
+      if (i >= 0) this.actors.splice(i, 1);
+      g.add(c.obj);
+    }
+    return actor;
+  }
+
+  // =====================================================
+  // Lights, sky and atmosphere
+  // =====================================================
+
+  /** Soft light from everywhere. */
+  ambient(color: number | string = '#ffffff', strength = 0.4): void {
+    this.world.add(new AmbientLight(color, strength));
+  }
+
+  /** Sky-and-ground light: nice soft outdoor lighting. */
+  skyLight(sky: number | string = '#bfe3ff', groundColor: number | string = '#3a5a40', strength = 0.8): void {
+    this.world.add(new HemisphereLight(sky, groundColor, strength));
+  }
+
+  /** Sunlight from a direction, with shadows. */
+  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number } = {}): Actor3D {
+    const light = new DirectionalLight(opts.color ?? '#ffffff', opts.strength ?? 2);
+    light.position.set(x, y, z);
+    if (opts.shadows !== false) {
+      light.castShadow = true;
+      light.shadow.area = opts.area ?? 25;
+    }
+    this.world.add(light.target);
+    return this.add(new Actor3D(light));
+  }
+
+  /** A light bulb that shines in all directions. */
+  bulb(x: number, y: number, z: number, opts: { color?: number | string; strength?: number; range?: number; shadows?: boolean } = {}): Actor3D {
+    const light = new PointLight(opts.color ?? '#ffffff', opts.strength ?? 20, opts.range ?? 20);
+    light.position.set(x, y, z);
+    if (opts.shadows) comingSoon('Shadows from bulbs');
+    return this.add(new Actor3D(light));
+  }
+
+  /** A torch / stage light pointing at a spot. */
+  spotlight(x: number, y: number, z: number, target: Vec3Like = { x: 0, y: 0, z: 0 }, opts: { color?: number | string; strength?: number; angle?: number; shadows?: boolean } = {}): Actor3D {
+    const light = new SpotLight(opts.color ?? '#ffffff', opts.strength ?? 50);
+    light.position.set(x, y, z);
+    light.angle = (opts.angle ?? 30) * DEG;
+    light.penumbra = 0.4;
+    light.target.position.set(target.x, target.y, target.z);
+    this.world.add(light.target);
+    return this.add(new Actor3D(light));
+  }
+
+  /** Background colour of the world. */
+  sky(color: number | string): void {
+    this.world.background = colorToLinear(color);
+  }
+
+  /** Mist that hides things far away. */
+  fog(color: number | string = '#cfe8ff', near = 20, far = 80): void {
+    this.world.fog = { color: colorToLinear(color), near, far };
+  }
+
+  /** Soft reflections on shiny and metal things. */
+  async reflections(strength = 1): Promise<void> {
+    this.world.envStrength = strength;
+  }
+
+  /** A 360° picture as the sky. (Coming soon: keeps the current sky for now.) */
+  async skybox(_url: string, _opts: { light?: boolean; background?: boolean } = {}): Promise<void> {
+    comingSoon('skybox()');
+  }
+
+  /**
+   * A realistic sky with a sun and clouds.
+   * (Coming soon: shows a clear blue sky for now.)
+   */
+  async realSky(_opts: { sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number } = {}): Promise<Actor3D> {
+    comingSoon('realSky()');
+    if (!this.world.background) this.sky('#8ec5ff');
+    return this.add(new Actor3D(new Node3D()));
+  }
+
+  /** A mirror. (Coming soon: a shiny metal panel for now.) */
+  async mirror(x: number, y: number, z: number, width = 4, height = 3, color: number | string = '#c8d0d8'): Promise<Actor3D> {
+    comingSoon('Real mirrors');
+    return this.panel(x, y, z, width, height, { color, metal: 1, rough: 0.05 });
+  }
+
+  /** A lake or sea. (Coming soon: moving waves; a calm see-through surface for now.) */
+  async water(size = 100, opts: { color?: number | string; y?: number; waves?: number } = {}): Promise<Actor3D> {
+    comingSoon('Water with waves and reflections');
+    const w = this.shape(shapes.plane(size, size), 0, opts.y ?? 0, 0, { color: opts.color ?? '#0b3d5c', rough: 0.1, opacity: 0.85, shadows: false });
+    w.rx = -90;
+    w.shadows(false, true);
+    return w;
+  }
+
+  // =====================================================
+  // Effects
+  // =====================================================
+
+  /** Bright things glow and bleed light (needs a glow colour on shapes). */
+  bloom(strength = 0.8, radius = 0.4, threshold = 0.85): void {
+    this.effect('bloom', { strength, radius, threshold });
+  }
+
+  /**
+   * Switch on a screen effect. Call again to change it, or effectOff(name) to remove it.
+   * Ready now: bloom. Coming soon: outline · focus · ao · film · glitch · pixel · trail ·
+   * smooth · halftone · dots · vignette · sepia · rgbShift
+   */
+  effect(name: EffectName, opts: EffectOptions = {}): void {
+    if (name === 'bloom') {
+      if (this.game.scene && this.game.scene !== this) return;
+      this.game.renderer.glow = { strength: opts.strength ?? 0.8, radius: opts.radius ?? 0.4, threshold: opts.threshold ?? 0.85 };
+      return;
+    }
+    comingSoon(`The "${name}" effect`);
+  }
+
+  /** Switch an effect off again. */
+  effectOff(name: EffectName): void {
+    if (name === 'bloom') this.game.renderer.glow = null;
+  }
+
+  /** The effects that are switched on right now. */
+  get effects(): string[] {
+    return this.game.renderer.glow ? ['bloom'] : [];
+  }
+
+  // =====================================================
+  // Camera and controls
+  // =====================================================
+
+  /** Let the player drag to spin the camera around and scroll to zoom. */
+  async orbit(target: Vec3Like = { x: 0, y: 0, z: 0 }): Promise<Handle> {
+    orbitModule ??= import('../engine3d/orbit');
+    const { OrbitControls } = await orbitModule;
+    this.camera.orbitControls?.dispose();
+    const c = new OrbitControls(this.camera.cam, this.game.canvas);
+    c.target.set(target.x, target.y, target.z);
+    this.camera.orbitControls = c;
+    const stop = () => { c.dispose(); if (this.camera.orbitControls === c) this.camera.orbitControls = undefined; };
+    this.cleanups.push(stop);
+    return { stop };
+  }
+
+  /** First-person view with mouse look and WASD. (Coming soon.) */
+  async firstPerson(_opts: { speed?: number; eyeHeight?: number } = {}): Promise<Handle> {
+    comingSoon('firstPerson()');
+    return { stop() {} };
+  }
+
+  /** Fly freely like a drone. (Coming soon.) */
+  async fly(_opts: { speed?: number } = {}): Promise<Handle> {
+    comingSoon('fly()');
+    return { stop() {} };
+  }
+
+  /** Let the player drag actors around with the mouse or finger. (Coming soon.) */
+  async drag(_actors: Actor3D[], _opts: { onDrag?: (a: Actor3D) => void; onDrop?: (a: Actor3D) => void } = {}): Promise<Handle> {
+    comingSoon('drag()');
+    return { stop() {} };
+  }
+
+  /** Arrows to move / rotate / scale an actor, like in a game editor. (Coming soon.) */
+  async gizmo(_actor: Actor3D, _mode: 'move' | 'rotate' | 'scale' = 'move'): Promise<Handle & { mode(m: 'move' | 'rotate' | 'scale'): void }> {
+    comingSoon('gizmo()');
+    return { stop() {}, mode() {} };
+  }
+
+  /** Shake the camera. */
+  shake(power = 0.3, seconds = 0.25): void {
+    this.camera.shake(power, seconds);
+  }
+
+  // =====================================================
+  // Picking (what is under the mouse / finger?)
+  // =====================================================
+
+  /** The actor under the mouse or finger, or null. */
+  pick(tag?: string): Actor3D | null {
+    const p = this.input.pointer;
+    this.world.updateWorld();
+    const hits = raycast(this.world, cameraRay(this.camera.cam, p.nx, p.ny));
+    for (const h of hits) {
+      let o: Node3D | null = h.node;
+      while (o && !o.userData.actor) o = o.parent;
+      const a = o?.userData.actor as Actor3D | undefined;
+      if (a && a.alive && (!tag || a.is(tag))) return a;
+    }
+    return null;
+  }
+
+  /** The point on the ground under the mouse or finger, or null. */
+  pickGround(): Vec3Like | null {
+    if (this.groundY === null) return null;
+    const p = this.input.pointer;
+    const r = cameraRay(this.camera.cam, p.nx, p.ny);
+    if (Math.abs(r.dir.y) < 1e-6) return null;
+    const t = (this.groundY - r.origin.y) / r.dir.y;
+    if (t < 0) return null;
+    return { x: r.origin.x + r.dir.x * t, y: this.groundY, z: r.origin.z + r.dir.z * t };
+  }
+
+  // =====================================================
+  // Text: on screen, labels and 3D letters
+  // =====================================================
+
+  /** Text on top of the 3D view. x and y are in % of the screen (0–100). */
+  text(x: number, y: number, value: string, style: HudStyle = {}): HudText {
+    const el = this.makeTextEl(value, style);
+    const align = style.align ?? 'center';
+    const shift = align === 'left' ? '0' : align === 'right' ? '-100%' : '-50%';
+    Object.assign(el.style, { position: 'absolute', left: `${x}%`, top: `${y}%`, transform: `translate(${shift}, -50%)` });
+    this.game.hud.appendChild(el);
+    this.huds.push(el);
+    return {
+      set: (v) => { el.textContent = String(v); },
+      show: () => { el.style.display = ''; },
+      hide: () => { el.style.display = 'none'; },
+      remove: () => el.remove(),
+    };
+  }
+
+  /** A name tag that floats above an actor and follows it. */
+  async label(actor: Actor3D, value: string, style: HudStyle = {}, height?: number): Promise<HudText> {
+    const el = this.makeTextEl(value, { fontSize: 14, background: 'rgba(20,20,31,0.7)', ...style });
+    Object.assign(el.style, { position: 'absolute', left: '0', top: '0', padding: '2px 8px', borderRadius: '999px', zIndex: '1' });
+    this.game.wrap.appendChild(el);
+    const lift = height ?? actor.radius * 1.3 + 0.3;
+    let shown = true;
+    const vp = mat4.create();
+    const place = () => {
+      const cam = this.camera.cam;
+      const pos = actor.obj.worldPosition();
+      pos.y += lift;
+      mat4.multiply(vp, cam.projection, cam.view);
+      const w = vp[3] * pos.x + vp[7] * pos.y + vp[11] * pos.z + vp[15];
+      const ndc = pos.applyMat4(vp);
+      const onScreen = shown && actor.alive && actor.obj.visible && w > 0 && Math.abs(ndc.x) <= 1.2 && Math.abs(ndc.y) <= 1.2;
+      el.style.display = onScreen ? '' : 'none';
+      if (!onScreen) return;
+      const rect = this.game.canvas.getBoundingClientRect();
+      const sx = ((ndc.x + 1) / 2) * rect.width;
+      const sy = ((1 - ndc.y) / 2) * rect.height;
+      el.style.transform = `translate(-50%, -50%) translate(${sx}px, ${sy}px)`;
+    };
+    this.game.afterRender.add(place);
+    const remove = () => { this.game.afterRender.delete(place); el.remove(); };
+    this.cleanups.push(remove);
+    return {
+      set: (v) => { el.textContent = String(v); },
+      show: () => { shown = true; },
+      hide: () => { shown = false; },
+      remove,
+    };
+  }
+
+  /** Real 3D letters. (Coming soon: returns an empty actor for now.) */
+  async text3d(_value: string, x: number, y: number, z: number, _opts: Look & { size?: number; depth?: number } = {}): Promise<Actor3D> {
+    comingSoon('text3d()');
+    const n = new Node3D();
+    n.position.set(x, y, z);
+    return this.add(new Actor3D(n));
+  }
+
+  // =====================================================
+  // Sound (3D sound gets quieter far away)
+  // =====================================================
+
+  /**
+   * Load a sound. If you give an actor, the sound comes from that actor in 3D.
+   * Browsers only play sound after the player clicks or taps once.
+   */
+  async sound(url: string, opts: { at?: Actor3D; loop?: boolean; volume?: number; range?: number; autoplay?: boolean } = {}): Promise<Sound> {
+    const ctx = (this.audio ??= new AudioContext());
+    const res = await fetch(url);
+    const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    const gain = ctx.createGain();
+    gain.gain.value = opts.volume ?? 1;
+    let out: AudioNode = gain;
+    if (opts.at) {
+      const panner = ctx.createPanner();
+      panner.panningModel = 'HRTF';
+      panner.distanceModel = 'inverse';
+      panner.refDistance = opts.range ?? 5;
+      gain.connect(panner);
+      out = panner;
+      const at = opts.at;
+      const follow = () => {
+        const p = at.obj.worldPosition();
+        panner.positionX.value = p.x;
+        panner.positionY.value = p.y;
+        panner.positionZ.value = p.z;
+      };
+      this.game.afterRender.add(follow);
+      this.cleanups.push(() => this.game.afterRender.delete(follow));
+      this.followListener();
+    }
+    out.connect(ctx.destination);
+    let src: AudioBufferSourceNode | null = null;
+    const stop = () => { try { src?.stop(); } catch { /* not started */ } src = null; };
+    const play = () => {
+      stop();
+      if (ctx.state === 'suspended') void ctx.resume();
+      src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = !!opts.loop;
+      src.connect(gain);
+      src.start();
+    };
+    this.sounds.push({ stop });
+    const handle: Sound = { play, stop, volume: (v) => { gain.gain.value = v; } };
+    if (opts.autoplay) handle.play();
+    return handle;
+  }
+
+  private listening = false;
+  private followListener(): void {
+    if (this.listening || !this.audio) return;
+    this.listening = true;
+    const l = this.audio.listener;
+    const fwd = new Vec3();
+    const step = () => {
+      const cam = this.camera.cam;
+      const p = cam.worldPosition();
+      const m = cam.worldMatrix;
+      fwd.set(-m[8], -m[9], -m[10]).normalize();
+      if (l.positionX) {
+        l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z;
+        l.forwardX.value = fwd.x; l.forwardY.value = fwd.y; l.forwardZ.value = fwd.z;
+        l.upX.value = m[4]; l.upY.value = m[5]; l.upZ.value = m[6];
+      }
+    };
+    this.game.afterRender.add(step);
+    this.cleanups.push(() => this.game.afterRender.delete(step));
+  }
+
+  // =====================================================
+  // Tools
+  // =====================================================
+
+  /** Helpers while building: FPS meter, floor grid and x/y/z arrows. */
+  async debug(opts: { fps?: boolean; grid?: boolean; axes?: boolean } = {}): Promise<Handle> {
+    const extras: Node3D[] = [];
+    const lines = (pts: number[], color: string) => {
+      const geo = new Geometry(new Float32Array(pts));
+      this.owned.add(geo);
+      const mat = new LineMaterial();
+      mat.color = colorToLinear(color);
+      const l = new Line(geo, mat, true);
+      extras.push(l);
+      this.world.add(l);
+    };
+    if (opts.grid !== false) {
+      const minor: number[] = [], major: number[] = [];
+      for (let i = -25; i <= 25; i++) {
+        const list = i === 0 ? major : minor;
+        list.push(i, 0, -25, i, 0, 25, -25, 0, i, 25, 0, i);
+      }
+      lines(minor, '#444444');
+      lines(major, '#888888');
+    }
+    if (opts.axes !== false) {
+      lines([0, 0.01, 0, 3, 0.01, 0], '#ff3b3b');
+      lines([0, 0.01, 0, 0, 3, 0], '#3bff6b');
+      lines([0, 0.01, 0, 0, 0.01, 3], '#3b8bff');
+    }
+    let fpsEl: HTMLDivElement | undefined;
+    let tick: (() => void) | undefined;
+    if (opts.fps !== false) {
+      fpsEl = document.createElement('div');
+      Object.assign(fpsEl.style, {
+        position: 'absolute', right: '0', top: '0', zIndex: '3', padding: '4px 8px',
+        font: '12px monospace', color: '#3ee6b0', background: 'rgba(0,0,0,0.6)', pointerEvents: 'none',
+      });
+      this.game.wrap.appendChild(fpsEl);
+      let frames = 0, last = performance.now();
+      const el = fpsEl;
+      tick = () => {
+        frames++;
+        const now = performance.now();
+        if (now - last >= 500) {
+          el.textContent = `${Math.round((frames * 1000) / (now - last))} FPS · ${this.game.renderer.info.drawCalls} draws`;
+          frames = 0;
+          last = now;
+        }
+      };
+      this.game.afterRender.add(tick);
+    }
+    const stop = () => {
+      extras.forEach((e) => e.removeFromParent());
+      fpsEl?.remove();
+      if (tick) this.game.afterRender.delete(tick);
+    };
+    this.cleanups.push(stop);
+    return { stop };
+  }
+
+  /** Adds an "Enter VR" button for VR headsets. (Coming soon.) */
+  async vr(): Promise<void> {
+    comingSoon('vr()');
+  }
+
+  /** Download the whole 3D world as a .glb file. (Coming soon.) */
+  async exportModel(_fileName = 'roar-scene.glb'): Promise<void> {
+    comingSoon('exportModel()');
+  }
+
+  /**
+   * For advanced students: Roar's own 3D engine pieces (nodes, meshes, materials, lights).
+   * Use add(obj) to turn any object you make into a Roar actor.
+   */
+  async advanced(): Promise<{ engine: any; world: any; camera: any; renderer: any; add: (obj: any) => Actor3D }> {
+    engineModule ??= import('../engine3d/index');
+    const engine = await engineModule;
+    return {
+      engine,
+      world: this.world,
+      camera: this.camera.cam,
+      renderer: this.game.renderer,
+      add: (obj: any) => this.add(new Actor3D(obj)),
+    };
+  }
+
+  // =====================================================
+  // Actors, time and effects
+  // =====================================================
+
+  /** @internal */
+  add(actor: Actor3D): Actor3D {
+    actor.scene = this;
+    this.actors.push(actor);
+    this.world.add(actor.obj);
+    return actor;
+  }
+
+  /** Remove an actor from the scene. */
+  remove(actor: Actor3D): void {
+    actor.alive = false;
+    const i = this.actors.indexOf(actor);
+    if (i >= 0) this.actors.splice(i, 1);
+    actor.obj.removeFromParent();
+    actor.obj.traverse((n) => {
+      const geo = (n as any).geometry as Geometry | undefined;
+      if (geo && this.owned.has(geo)) {
+        this.owned.delete(geo);
+        this.game.renderer.disposeGeometry(geo);
+      }
+    });
+  }
+
+  /** All actors with a tag, for example withTag('gem'). */
+  withTag(tag: string): Actor3D[] {
+    return this.actors.filter((a) => a.alive && a.is(tag));
+  }
+
+  /** Run fn after some seconds. */
+  after(seconds: number, fn: () => void): void {
+    this.timers.push({ left: seconds, every: seconds, fn, repeat: false });
+  }
+
+  /** Run fn again and again, every few seconds. */
+  every(seconds: number, fn: () => void): void {
+    this.timers.push({ left: seconds, every: seconds, fn, repeat: true });
+  }
+
+  /** Smoothly change numbers, e.g. tween(gem, { y: 3, scale: 0 }, 0.4). */
+  tween(target: object, to: Record<string, number>, seconds: number, opts?: TweenOptions): Tween {
+    const tw = new Tween(target as Record<string, any>, to, seconds, opts);
+    this.tweens.push(tw);
+    return tw;
+  }
+
+  /** A quick burst of little glowing balls. */
+  burst(x: number, y: number, z: number, color: number | string = '#ffffff', count = 14): void {
+    for (let i = 0; i < count; i++) {
+      const p = this.sphere(x, y, z, 0.08 + Math.random() * 0.06, { color, glow: color, glowStrength: 2, shadows: false });
+      const a = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 4;
+      p.vx = Math.cos(a) * speed;
+      p.vz = Math.sin(a) * speed;
+      p.vy = 2 + Math.random() * 5;
+      p.gravity = true;
+      this.tween(p, { scale: 0.01 }, 0.7, { onDone: () => p.destroy() });
+    }
+  }
+
+  // ---------- Roar Motion (timelines, stagger, keyframes, paths) ----------
+  // The animation code downloads the first time you call one of these.
+
+  /** @internal */
+  readonly motion = new SceneMotion();
+
+  /** Optional: download the animation code before you need it (await this.motionReady()). */
+  async motionReady(): Promise<void> {
+    await this.motion.load();
+  }
+
+  /** Animate to new values, e.g. this.to(coin, { y: 100, duration: 1, ease: 'bounce.out' }). Can be awaited. */
+  to(targets: Targets, vars: AnimVars): Playable {
+    return this.motion.to(targets, vars);
+  }
+
+  /** Animate from these values to where things are now. */
+  from(targets: Targets, vars: AnimVars): Playable {
+    return this.motion.from(targets, vars);
+  }
+
+  /** Animate from one set of values to another. */
+  fromTo(targets: Targets, fromVars: Record<string, any>, toVars: AnimVars): Playable {
+    return this.motion.fromTo(targets, fromVars, toVars);
+  }
+
+  /** Set values instantly. */
+  set(targets: Targets, vars: Record<string, any>): void {
+    this.motion.set(targets, vars);
+  }
+
+  /** A timeline: put animations one after another, or overlapping. */
+  timeline(vars?: TimelineVars): Timeline {
+    return this.motion.timeline(vars);
+  }
+
+  /** Stop animations (all of them, or only one target's). */
+  stopAnimations(target?: object): void {
+    this.motion.kill(target);
+  }
+
+  // =====================================================
+  // Internal
+  // =====================================================
+
+  private makeTextEl(value: string, style: HudStyle): HTMLDivElement {
+    const el = document.createElement('div');
+    Object.assign(el.style, {
+      color: style.color ?? '#ffffff',
+      fontSize: `${style.fontSize ?? 24}px`,
+      fontWeight: String(style.fontWeight ?? 700),
+      fontFamily: style.fontFamily ?? 'system-ui, sans-serif',
+      textShadow: '0 2px 6px rgba(0,0,0,0.45)',
+      background: style.background ?? 'transparent',
+      pointerEvents: 'none',
+      whiteSpace: 'nowrap',
+      userSelect: 'none',
+    } as Partial<CSSStyleDeclaration>);
+    el.textContent = value;
+    return el;
+  }
+
+  private shape(geo: Geometry, x: number, y: number, z: number, look: Look): Actor3D {
+    this.owned.add(geo);
+    const mesh = new Mesh(geo, this.material(look));
+    mesh.position.set(x, y, z);
+    const shadows = look.shadows !== false;
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+    return this.add(new Actor3D(mesh));
+  }
+
+  private material(look: Look): StandardMaterial {
+    const m = new StandardMaterial();
+    m.setColor(look.color ?? '#ffffff');
+    if (look.texture) m.map = this.texture(look.texture, look.repeat ?? 1);
+    m.opacity = look.opacity ?? 1;
+    m.transparent = m.opacity < 1;
+    m.wireframe = !!look.wireframe;
+    if (look.unlit) {
+      m.unlit = true;
+      return m;
+    }
+    m.metalness = look.metal ?? 0;
+    m.roughness = look.rough ?? 0.6;
+    if (look.glow !== undefined) {
+      m.setEmissive(look.glow);
+      m.emissiveIntensity = look.glowStrength ?? 1;
+    }
+    return m;
+  }
+
+  private texture(url: string, repeat: number): Texture {
+    const key = `${url}|${repeat}`;
+    let t = this.textures.get(key);
+    if (!t) {
+      t = Texture.fromUrl(url);
+      t.wrap = 'repeat';
+      t.repeat = [repeat, repeat];
+      this.textures.set(key, t);
+    }
+    return t;
+  }
+
+  /** @internal */
+  setup(game: Game3D): void {
+    this.game = game;
+    this.camera = new Camera3D(game.width / game.height);
+  }
+
+  /** @internal */
+  tick(dt: number): void {
+    this.update(dt);
+    for (const a of [...this.actors]) if (a.alive) a.step(dt, this.gravityStrength, a.gravity ? this.groundAt(a.x, a.z) : null);
+    this.motion.tick(dt);
+    for (const t of this.tweens) t.step(dt);
+    this.tweens = this.tweens.filter((t) => !t.done);
+    for (const t of [...this.timers]) {
+      t.left -= dt;
+      if (t.left <= 0) {
+        t.fn();
+        if (t.repeat) t.left += t.every;
+        else this.timers.splice(this.timers.indexOf(t), 1);
+      }
+    }
+    this.camera.update(dt);
+  }
+
+  /** @internal */
+  teardown(): void {
+    this.destroy();
+    this.motion.kill();
+    this.huds.forEach((h) => h.remove());
+    this.cleanups.forEach((fn) => { try { fn(); } catch { /* already gone */ } });
+    this.camera.orbitControls?.dispose();
+    this.sounds.forEach((s) => s.stop());
+    void this.audio?.close();
+    const r = this.game.renderer;
+    this.world.traverse((n) => {
+      const geo = (n as any).geometry as Geometry | undefined;
+      if (geo) r.disposeGeometry(geo);
+    });
+    for (const a of [...this.actors]) this.remove(a);
+    this.owned.forEach((g) => r.disposeGeometry(g));
+    this.owned.clear();
+    this.textures.forEach((t) => r.disposeTexture(t));
+  }
+}
+
+export type Scene3DClass = new () => Scene3D;

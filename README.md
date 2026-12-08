@@ -26,7 +26,7 @@ Roar.js only downloads what your game actually uses.
 | Always included (small) | Downloaded only when you first use it |
 |---|---|
 | 2D: game loop, scenes, shapes, text, input, tweens | Roar Motion (`to`, `from`, `timeline`...) |
-| 3D (`roar-engine/3d`): shapes, lights, camera, shadows, gravity, picking | Every 3D extra: effects, controls, model loaders, real sky, skybox, water, mirror, 3D text, labels, debug, VR, export |
+| 3D (`roar-engine/3d`): Roar's own renderer, shapes, lights, camera, shadows, glow, gravity, picking | 3D extras: the model loader, orbit controls, the advanced toolkit |
 
 2D games never load the 3D engine, because it lives in `roar-engine/3d`.
 
@@ -95,21 +95,29 @@ new Game3D().start(Play);
 | On-screen text | `this.text(x%, y%, 'Score: 0', { align })` with `.set()`, `.show()`, `.hide()` |
 | Also | `after`, `every`, `tween`, `burst` (3D particles), `withTag`, the same `input` as 2D |
 
-### Extra 3D features — downloaded only when you use them
+### Roar's own 3D renderer
 
-These live in their own small files. A game downloads a feature **the first time it calls it**,
-so a simple game stays small and fast. Try them all in the [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html).
+Roar.js 3D draws everything with **its own renderer** (WebGL 2), written for Roar. There is no other 3D library inside.
+It gives you lit materials (metal and roughness), soft shadows, sky light, fog, glow, picture textures,
+thousands of copies in one go, particles, billboards, `.glb` / `.gltf` models with their animations and smooth cross-fades.
 
-| Group | Methods |
-|---|---|
-| ✨ Screen effects | `this.effect(name, options)` and `this.effectOff(name)` with `bloom` (glow), `outline`, `focus` (blur), `ao` (soft shade), `film`, `glitch`, `pixel`, `trail`, `smooth`, `halftone`, `dots`, `vignette`, `sepia`, `rgbShift` |
-| 🎮 Controls | `orbit()`, `fly()`, `firstPerson()`, `drag(actors)`, `gizmo(actor)` (move / rotate / scale arrows) — each returns `{ stop() }` |
-| 📦 Models | `model(url)` opens `.glb`, `.gltf` (also compressed), `.fbx`, `.obj` (+ `.mtl`), `.stl`, `.ply`; `copy(actor)` clones animated models |
-| 🌅 Sky and water | `realSky({ sunHeight, sunTurn, clouds })`, `skybox(url)` for `.hdr` / `.exr` / panorama pictures, `water()`, `mirror()`, `reflections()` |
-| 🔤 Text | `text3d('Hello', x, y, z)` real 3D letters, `label(actor, 'Name')` name tags that follow actors |
-| 🔊 Sound | `sound(url, { at: actor, loop })` — 3D sound gets quieter far away |
-| 🛠️ Tools | `debug()` (FPS, grid, axes), `vr()` (Enter VR button), `exportModel()` (download the world as `.glb` for Blender or Unity) |
-| 🧑‍🎓 Advanced | `await this.advanced()` gives the full original 3D toolkit for students who are ready for it |
+### Extra 3D features
+
+A game downloads the bigger extras **the first time it calls them**, so a simple game stays small and fast.
+Try them in the [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html).
+
+| Group | Ready now | Coming soon to Roar's renderer |
+|---|---|---|
+| ✨ Screen effects | `bloom()` or `effect('bloom')` (glow) | `outline`, `focus`, `ao`, `film`, `glitch`, `pixel`, `trail`, `smooth`, `halftone`, `dots`, `vignette`, `sepia`, `rgbShift` |
+| 🎮 Controls | `orbit()` (drag to spin, scroll or pinch to zoom) — returns `{ stop() }` | `fly()`, `firstPerson()`, `drag(actors)`, `gizmo(actor)` |
+| 📦 Models | `model(url)` opens `.glb` and `.gltf` (with animations and skins); `copy(actor)` clones animated models | compressed `.glb`, `.fbx`, `.obj`, `.stl`, `.ply` |
+| 🌅 Sky and light | `sky()`, `fog()`, `skyLight()`, `sun()`, `bulb()`, `spotlight()`, `reflections()` | `realSky()`, `skybox()`, real `water()` waves, real `mirror()` |
+| 🔤 Text | `text(x, y, 'Score')` on screen, `label(actor, 'Name')` name tags that follow actors | `text3d()` 3D letters |
+| 🔊 Sound | `sound(url, { at: actor, loop })` — 3D sound gets quieter far away | |
+| 🛠️ Tools | `debug()` (FPS, grid, axes), `advanced()` (Roar's own engine pieces for students who are ready) | `vr()`, `exportModel()` |
+
+Coming-soon methods already exist, so games keep running: they show a short note in the console and do nothing harmful
+(`water()` and `mirror()` give a simple surface for now).
 
 Built-in and always ready (no download): `terrain(size, heightRule)`, `many(shape, count, place)` for thousands of copies,
 `particles()` for snow, rain, stars and sparks, `billboard(picture)`, `line(points)`.
@@ -199,8 +207,10 @@ npm run dev
 ## Credits
 
 Roar.js stands on the shoulders of great open-source work. Its fast 2D drawing comes from
-PixiJS (2D) and its 3D drawing comes from Three.js. Both are built into Roar.js so you only install one package.
-Ideas also come from Construct 3, GDevelop, PlayCanvas, Phaser and Babylon.js. The style of Roar Motion
+PixiJS, built into Roar.js so you only install one package. The 3D renderer is Roar's own code;
+it learned a lot from Three.js and Babylon.js, and uses well-known published methods: the ACES filmic
+curve fit by Stephen Hill, Brian Karis's split-sum reflection approximation and the Möller–Trumbore ray test.
+Ideas also come from Construct 3, GDevelop, PlayCanvas and Phaser. The style of Roar Motion
 (to / from / timelines / stagger) is inspired by GSAP; Roar Motion is its own code under the MIT licence.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licences.
 

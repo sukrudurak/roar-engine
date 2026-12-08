@@ -23,7 +23,7 @@ Every asset is validated before export.
 - [ ] Keep original textures, materials and geometry
 - [ ] Face, finger, tail and wing bones
 - [ ] IK and FK controls where useful
-- [ ] Three.js preview of skeletons and animations
+- [ ] Preview of skeletons and animations in Roar's own renderer
 - [ ] Self-contained animated GLB export
 - [ ] Optimisation with glTF Transform
 - [ ] Validation: broken geometry, bone rotations, missing textures, invalid weights, animation deformation
@@ -44,7 +44,7 @@ Every asset is validated before export.
 | Trimesh, NumPy, SciPy | Anatomy analysis, weight maths, stretch tests |
 | Khronos glTF Validator | Official GLB check |
 | glTF Transform (CLI) | Optimise: dedup, prune, weld, resample, textures |
-| Three.js (in Roar) | SkinnedMesh, SkeletonHelper, CCDIKSolver, AnimationMixer, SkeletonUtils, GLTFExporter, FBXLoader |
+| Roar's own renderer | Skinned meshes, bone preview, animation player with cross-fades, model copies (IK solver and GLB export to be built) |
 
 ## Pipeline
 

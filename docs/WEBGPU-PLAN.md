@@ -2,7 +2,7 @@
 
 **Status:** planned (agreed 7 December 2026). Not built yet.
 
-Today every Roar game runs on **WebGL 2**: 2D through PixiJS v8 (WebGL mode) and 3D through the Three.js WebGL renderer.
+Today every Roar game runs on **WebGL 2**: 2D through PixiJS v8 (WebGL mode) and 3D through Roar's own WebGL 2 renderer.
 
 ## Goal
 
@@ -25,7 +25,7 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
 - [ ] Test every 2D feature and demo on both paths
 
 ### 2. 3D core
-- [ ] `renderer` option on `Game3D` using the Three.js WebGPU renderer (it falls back to WebGL 2 automatically)
+- [ ] `renderer` option on `Game3D` using a WebGPU back end for Roar's own renderer (falls back to WebGL 2 automatically)
 - [ ] Shapes, lights, shadows, camera, models, animations and Roar Motion work on both paths
 - [ ] WebGPU code downloaded only when the browser supports it
 

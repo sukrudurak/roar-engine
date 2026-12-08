@@ -1,0 +1,472 @@
+/**
+ * Roar 3D shaders (GLSL ES 3.00 for WebGL 2). Written for Roar.js.
+ * @internal
+ */
+
+export const MAX_DIR = 3;
+export const MAX_POINT = 8;
+export const MAX_SPOT = 4;
+
+const COMMON = /* glsl */ `
+#define PI 3.141592653589793
+vec3 linearToSRGB(vec3 c) {
+  c = max(c, 0.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+// Filmic tone curve (ACES fit by Stephen Hill), so bright light rolls off softly.
+vec3 toneMap(vec3 color, float exposure) {
+  color *= exposure / 0.6;
+  const mat3 inM = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+  const mat3 outM = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+  color = inM * color;
+  vec3 a = color * (color + 0.0245786) - 0.000090537;
+  vec3 b = color * (0.983729 * color + 0.4329510) + 0.238081;
+  color = outM * (a / b);
+  return clamp(color, 0.0, 1.0);
+}
+`;
+
+// =====================================================================
+// Standard (lit) material
+// =====================================================================
+
+export const STANDARD_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec4 aColor;
+layout(location = 4) in vec4 aJoints;
+layout(location = 5) in vec4 aWeights;
+layout(location = 6) in mat4 aInstance;      // uses locations 6, 7, 8, 9
+layout(location = 10) in vec3 aInstanceColor;
+
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform mat3 uNormalMat;
+uniform vec2 uUvRepeat;
+uniform mat4 uShadowMat;
+uniform float uShadowNormalBias;
+#ifdef SKINNED
+uniform highp sampler2D uBones;
+mat4 boneMatrix(float i) {
+  int b = int(i);
+  return mat4(texelFetch(uBones, ivec2(0, b), 0), texelFetch(uBones, ivec2(1, b), 0),
+              texelFetch(uBones, ivec2(2, b), 0), texelFetch(uBones, ivec2(3, b), 0));
+}
+#endif
+
+out vec3 vWorldPos;
+out vec3 vNormal;
+out vec2 vUv;
+out vec4 vColor;
+out vec4 vShadowPos;
+out float vViewDepth;
+
+void main() {
+  vec4 pos = vec4(aPosition, 1.0);
+  vec3 nor = aNormal;
+#ifdef SKINNED
+  mat4 skin = aWeights.x * boneMatrix(aJoints.x) + aWeights.y * boneMatrix(aJoints.y)
+            + aWeights.z * boneMatrix(aJoints.z) + aWeights.w * boneMatrix(aJoints.w);
+  pos = skin * pos;
+  nor = mat3(skin) * nor;
+#endif
+  mat4 model = uModel;
+  mat3 normalMat = uNormalMat;
+#ifdef INSTANCED
+  model = uModel * aInstance;
+  normalMat = transpose(inverse(mat3(model)));
+#endif
+  vec4 world = model * pos;
+  vWorldPos = world.xyz;
+  vNormal = normalize(normalMat * nor);
+  vUv = aUv * uUvRepeat;
+  vColor = vec4(1.0);
+#ifdef VERTEX_COLORS
+  vColor = aColor;
+#endif
+#ifdef INSTANCED
+  vColor.rgb *= aInstanceColor;
+#endif
+  vShadowPos = uShadowMat * vec4(world.xyz + vNormal * uShadowNormalBias, 1.0);
+  vec4 viewPos = uView * world;
+  vViewDepth = -viewPos.z;
+  gl_Position = uProj * viewPos;
+}
+`;
+
+export const STANDARD_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2DShadow;
+${COMMON}
+in vec3 vWorldPos;
+in vec3 vNormal;
+in vec2 vUv;
+in vec4 vColor;
+in vec4 vShadowPos;
+in float vViewDepth;
+out vec4 outColor;
+
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uMetalness;
+uniform float uRoughness;
+uniform vec3 uEmissive;
+uniform float uAlphaCutoff;
+uniform sampler2D uMap;
+uniform vec3 uCameraPos;
+uniform float uExposure;
+
+uniform int uNumDir;
+uniform vec3 uDirDir[${MAX_DIR}];
+uniform vec3 uDirColor[${MAX_DIR}];
+uniform int uNumPoint;
+uniform vec3 uPointPos[${MAX_POINT}];
+uniform vec3 uPointColor[${MAX_POINT}];
+uniform float uPointRange[${MAX_POINT}];
+uniform int uNumSpot;
+uniform vec3 uSpotPos[${MAX_SPOT}];
+uniform vec3 uSpotDir[${MAX_SPOT}];
+uniform vec3 uSpotColor[${MAX_SPOT}];
+uniform float uSpotRange[${MAX_SPOT}];
+uniform vec2 uSpotCone[${MAX_SPOT}];
+uniform vec3 uHemiSky;
+uniform vec3 uHemiGround;
+uniform vec3 uAmbient;
+uniform float uEnvStrength;
+
+uniform int uShadowLight;
+uniform sampler2DShadow uShadowMap;
+uniform vec2 uShadowTexel;
+uniform float uShadowBias;
+
+uniform vec3 uFogColor;
+uniform vec2 uFogRange;
+
+float distanceFade(float d, float range) {
+  if (range <= 0.0) return 1.0;
+  float r = clamp(1.0 - pow(d / range, 4.0), 0.0, 1.0);
+  return r * r;
+}
+
+float shadowAmount() {
+  vec3 p = vShadowPos.xyz / vShadowPos.w * 0.5 + 0.5;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  float lit = 0.0;
+  for (int x = -1; x <= 1; x++)
+    for (int y = -1; y <= 1; y++)
+      lit += texture(uShadowMap, vec3(p.xy + vec2(x, y) * uShadowTexel, p.z + uShadowBias));
+  return lit / 9.0;
+}
+
+// Light that bounces off the surface (microfacet model).
+vec3 surfaceLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 diffuse, vec3 f0, float a) {
+  float NoL = max(dot(N, L), 0.0);
+  if (NoL <= 0.0) return vec3(0.0);
+  vec3 H = normalize(L + V);
+  float NoV = max(dot(N, V), 1e-4);
+  float NoH = max(dot(N, H), 0.0);
+  float VoH = max(dot(V, H), 0.0);
+  float a2 = a * a;
+  float d = NoH * NoH * (a2 - 1.0) + 1.0;
+  float D = a2 / (PI * d * d);
+  float vis = 0.5 / (NoL * sqrt(NoV * NoV * (1.0 - a2) + a2) + NoV * sqrt(NoL * NoL * (1.0 - a2) + a2));
+  vec3 F = f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
+  return radiance * NoL * (diffuse / PI + D * vis * F);
+}
+
+void main() {
+  vec4 base = vec4(uColor, uOpacity) * vColor;
+#ifdef USE_MAP
+  base *= texture(uMap, vUv);
+#endif
+  if (base.a < uAlphaCutoff) discard;
+
+#ifdef UNLIT
+  vec3 color = base.rgb;
+#else
+  vec3 N = normalize(vNormal);
+  if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(uCameraPos - vWorldPos);
+  float rough = clamp(uRoughness, 0.04, 1.0);
+  float a = rough * rough;
+  vec3 diffuse = base.rgb * (1.0 - uMetalness);
+  vec3 f0 = mix(vec3(0.04), base.rgb, uMetalness);
+
+  vec3 color = vec3(0.0);
+  for (int i = 0; i < ${MAX_DIR}; i++) {
+    if (i >= uNumDir) break;
+    vec3 rad = uDirColor[i];
+    if (i == uShadowLight) rad *= shadowAmount();
+    color += surfaceLight(N, V, uDirDir[i], rad, diffuse, f0, a);
+  }
+  for (int i = 0; i < ${MAX_POINT}; i++) {
+    if (i >= uNumPoint) break;
+    vec3 toL = uPointPos[i] - vWorldPos;
+    float d = length(toL);
+    vec3 rad = uPointColor[i] * distanceFade(d, uPointRange[i]) / max(d * d, 0.01);
+    color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a);
+  }
+  for (int i = 0; i < ${MAX_SPOT}; i++) {
+    if (i >= uNumSpot) break;
+    vec3 toL = uSpotPos[i] - vWorldPos;
+    float d = length(toL);
+    vec3 L = toL / d;
+    float cone = smoothstep(uSpotCone[i].x, uSpotCone[i].y, dot(-L, uSpotDir[i]));
+    vec3 rad = uSpotColor[i] * cone * distanceFade(d, uSpotRange[i]) / max(d * d, 0.01);
+    color += surfaceLight(N, V, L, rad, diffuse, f0, a);
+  }
+
+  // Soft light from the sky above and the ground below.
+  vec3 irradiance = mix(uHemiGround, uHemiSky, N.y * 0.5 + 0.5) + uAmbient;
+  color += irradiance * diffuse / PI;
+
+  // Simple "room" reflections: a soft bright surround.
+  if (uEnvStrength > 0.0) {
+    float NoV = max(dot(N, V), 1e-4);
+    vec3 R = reflect(-V, N);
+    // A bright room around the scene: light from every side, a little more from above.
+    vec3 env = vec3(0.9 + 0.8 * clamp(R.y * 0.5 + 0.5, 0.0, 1.0)) * uEnvStrength;
+    vec3 envDiffuse = vec3(1.35 + 0.4 * (N.y * 0.5 + 0.5)) * uEnvStrength;
+    // Approximate split-sum reflection (Karis, mobile).
+    vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+    vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = rough * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw;
+    color += env * (f0 * ab.x + ab.y) + envDiffuse * diffuse;
+  }
+#endif
+
+  color += uEmissive;
+
+#ifdef FOG
+  float fogDist = vViewDepth;
+  color = mix(color, uFogColor, smoothstep(uFogRange.x, uFogRange.y, fogDist));
+#endif
+
+#ifdef HDR_OUTPUT
+  outColor = vec4(color, base.a);
+#else
+  outColor = vec4(linearToSRGB(toneMap(color, uExposure)), base.a);
+#endif
+}
+`;
+
+// =====================================================================
+// Shadow depth
+// =====================================================================
+
+export const DEPTH_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+layout(location = 4) in vec4 aJoints;
+layout(location = 5) in vec4 aWeights;
+layout(location = 6) in mat4 aInstance;
+uniform mat4 uModel;
+uniform mat4 uLightViewProj;
+#ifdef SKINNED
+uniform highp sampler2D uBones;
+mat4 boneMatrix(float i) {
+  int b = int(i);
+  return mat4(texelFetch(uBones, ivec2(0, b), 0), texelFetch(uBones, ivec2(1, b), 0),
+              texelFetch(uBones, ivec2(2, b), 0), texelFetch(uBones, ivec2(3, b), 0));
+}
+#endif
+void main() {
+  vec4 pos = vec4(aPosition, 1.0);
+#ifdef SKINNED
+  pos = (aWeights.x * boneMatrix(aJoints.x) + aWeights.y * boneMatrix(aJoints.y)
+       + aWeights.z * boneMatrix(aJoints.z) + aWeights.w * boneMatrix(aJoints.w)) * pos;
+#endif
+  mat4 model = uModel;
+#ifdef INSTANCED
+  model = uModel * aInstance;
+#endif
+  gl_Position = uLightViewProj * model * pos;
+}
+`;
+
+export const DEPTH_FS = /* glsl */ `
+precision mediump float;
+void main() {}
+`;
+
+// =====================================================================
+// Points (snow, stars, sparks)
+// =====================================================================
+
+export const POINTS_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform float uSize;
+uniform float uScale;
+void main() {
+  vec4 mv = uView * uModel * vec4(aPosition, 1.0);
+  gl_PointSize = uSize * (uScale / max(-mv.z, 0.001));
+  gl_Position = uProj * mv;
+}
+`;
+
+export const POINTS_FS = /* glsl */ `
+precision mediump float;
+${COMMON}
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uExposure;
+out vec4 outColor;
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  float d = length(c);
+  if (d > 0.5) discard;
+  float alpha = uOpacity * smoothstep(0.5, 0.35, d);
+#ifdef HDR_OUTPUT
+  outColor = vec4(uColor, alpha);
+#else
+  outColor = vec4(linearToSRGB(toneMap(uColor, uExposure)), alpha);
+#endif
+}
+`;
+
+// =====================================================================
+// Sprites (pictures that always face the camera)
+// =====================================================================
+
+export const SPRITE_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+layout(location = 2) in vec2 aUv;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform vec2 uSize;
+out vec2 vUv;
+void main() {
+  vec4 centre = uView * uModel * vec4(0.0, 0.0, 0.0, 1.0);
+  centre.xy += aPosition.xy * uSize;
+  vUv = aUv;
+  gl_Position = uProj * centre;
+}
+`;
+
+export const SPRITE_FS = /* glsl */ `
+precision mediump float;
+${COMMON}
+in vec2 vUv;
+uniform sampler2D uMap;
+uniform int uHasMap;
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uExposure;
+out vec4 outColor;
+void main() {
+  vec4 c = vec4(uColor, uOpacity);
+  if (uHasMap == 1) c *= texture(uMap, vUv);
+  if (c.a < 0.01) discard;
+#ifdef HDR_OUTPUT
+  outColor = c;
+#else
+  outColor = vec4(linearToSRGB(toneMap(c.rgb, uExposure)), c.a);
+#endif
+}
+`;
+
+// =====================================================================
+// Lines
+// =====================================================================
+
+export const LINE_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+void main() { gl_Position = uProj * uView * uModel * vec4(aPosition, 1.0); }
+`;
+
+export const LINE_FS = /* glsl */ `
+precision mediump float;
+${COMMON}
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uExposure;
+out vec4 outColor;
+void main() {
+#ifdef HDR_OUTPUT
+  outColor = vec4(uColor, uOpacity);
+#else
+  outColor = vec4(linearToSRGB(toneMap(uColor, uExposure)), uOpacity);
+#endif
+}
+`;
+
+// =====================================================================
+// Full-screen passes (glow effect)
+// =====================================================================
+
+export const QUAD_VS = /* glsl */ `
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+/** Keep only the bright parts. */
+export const BRIGHT_FS = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform float uThreshold;
+out vec4 outColor;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float k = smoothstep(uThreshold, uThreshold + 0.01, l);
+  outColor = vec4(c * k, 1.0);
+}
+`;
+
+/** Gaussian blur in one direction. */
+export const BLUR_FS = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+out vec4 outColor;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb * 0.2270270270;
+  c += texture(uTex, vUv + uDir * 1.3846153846).rgb * 0.3162162162;
+  c += texture(uTex, vUv - uDir * 1.3846153846).rgb * 0.3162162162;
+  c += texture(uTex, vUv + uDir * 3.2307692308).rgb * 0.0702702703;
+  c += texture(uTex, vUv - uDir * 3.2307692308).rgb * 0.0702702703;
+  outColor = vec4(c, 1.0);
+}
+`;
+
+/** Scene + glow levels → tone map → screen. */
+export const COMPOSITE_FS = /* glsl */ `
+precision highp float;
+${COMMON}
+in vec2 vUv;
+uniform sampler2D uScene;
+uniform sampler2D uGlow0;
+uniform sampler2D uGlow1;
+uniform sampler2D uGlow2;
+uniform sampler2D uGlow3;
+uniform sampler2D uGlow4;
+uniform float uStrength;
+uniform float uRadius;
+uniform float uExposure;
+uniform int uGlowOn;
+out vec4 outColor;
+float mixW(float f) { return mix(f, 1.2 - f, uRadius); }
+void main() {
+  vec3 c = texture(uScene, vUv).rgb;
+  if (uGlowOn == 1) {
+    vec3 g = mixW(1.0) * texture(uGlow0, vUv).rgb + mixW(0.8) * texture(uGlow1, vUv).rgb
+           + mixW(0.6) * texture(uGlow2, vUv).rgb + mixW(0.4) * texture(uGlow3, vUv).rgb
+           + mixW(0.2) * texture(uGlow4, vUv).rgb;
+    c += g * uStrength;
+  }
+  outColor = vec4(linearToSRGB(toneMap(c, uExposure)), 1.0);
+}
+`;

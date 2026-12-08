@@ -1,6 +1,6 @@
-import { PerspectiveCamera, Vector3 } from 'three';
-import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Actor3D, Vec3 } from './Actor3D';
+import { Vec3 } from '../engine3d/math';
+import { Camera } from '../engine3d/scene';
+import type { Actor3D, Vec3Like } from './Actor3D';
 
 export interface FollowOptions {
   /** How far behind the target (default 8). */
@@ -13,24 +13,32 @@ export interface FollowOptions {
   behind?: boolean;
 }
 
+/** @internal Something that can drive the camera (e.g. orbit controls). */
+export interface CameraDriver {
+  enabled: boolean;
+  target: Vec3;
+  update(dt: number): void;
+  dispose(): void;
+}
+
 /**
  * Camera3D — the eye that looks at your 3D world.
  */
 export class Camera3D {
   /** @internal */
-  readonly cam: PerspectiveCamera;
+  readonly cam: Camera;
   /** @internal */
-  orbitControls?: OrbitControls;
+  orbitControls?: CameraDriver;
 
   private target?: Actor3D;
   private followOpts: Required<FollowOptions> = { distance: 8, height: 4, smooth: 0.1, behind: false };
   private shakeTime = 0;
   private shakePower = 0;
-  private lookPoint = new Vector3();
+  private lookPoint = new Vec3();
 
   /** @internal */
   constructor(aspect: number) {
-    this.cam = new PerspectiveCamera(60, aspect, 0.1, 2000);
+    this.cam = new Camera(aspect);
     this.cam.position.set(0, 6, 12);
     this.cam.lookAt(0, 0, 0);
   }
@@ -44,23 +52,22 @@ export class Camera3D {
 
   /** Field of view in degrees (how wide the camera sees). Default 60. */
   get fov() { return this.cam.fov; }
-  set fov(v: number) {
-    this.cam.fov = v;
-    this.cam.updateProjectionMatrix();
-  }
+  set fov(v: number) { this.cam.fov = v; }
 
   /** Put the camera somewhere. */
   moveTo(x: number, y: number, z: number): this {
     this.cam.position.set(x, y, z);
+    this.cam.updateWorld();
     return this;
   }
 
   /** Point the camera at an actor or a position. */
-  lookAt(target: Actor3D | Vec3 | number, y = 0, z = 0): this {
+  lookAt(target: Actor3D | Vec3Like | number, y = 0, z = 0): this {
     if (typeof target === 'number') this.lookPoint.set(target, y, z);
     else if ('obj' in target) this.lookPoint.copy(target.obj.position);
     else this.lookPoint.set(target.x, target.y, target.z);
-    this.cam.lookAt(this.lookPoint);
+    this.cam.updateWorld();
+    this.cam.lookAt(this.lookPoint.x, this.lookPoint.y, this.lookPoint.z);
     this.orbitControls?.target.copy(this.lookPoint);
     return this;
   }
@@ -91,17 +98,14 @@ export class Camera3D {
     if (t && t.alive) {
       const o = this.followOpts;
       const angle = o.behind ? t.obj.rotation.y : 0;
-      const want = new Vector3(
-        t.x - Math.sin(angle) * o.distance,
-        t.y + o.height,
-        t.z - Math.cos(angle) * o.distance,
-      );
+      const want = new Vec3(t.x - Math.sin(angle) * o.distance, t.y + o.height, t.z - Math.cos(angle) * o.distance);
       const k = 1 - Math.pow(1 - Math.min(Math.max(o.smooth, 0), 1), dt * 60);
       this.cam.position.lerp(want, k);
-      this.lookPoint.lerp(t.obj.position, k);
-      this.cam.lookAt(this.lookPoint);
+      this.lookPoint.lerp(t.obj.position as Vec3, k);
+      this.cam.updateWorld();
+      this.cam.lookAt(this.lookPoint.x, this.lookPoint.y, this.lookPoint.z);
     }
-    this.orbitControls?.update();
+    this.orbitControls?.update(dt);
     if (this.shakeTime > 0) {
       this.shakeTime -= dt;
       const p = this.shakePower;

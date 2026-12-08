@@ -7,8 +7,8 @@ export default defineConfig({
   sourcemap: false,
   clean: true,
   target: 'es2020',
-  // The renderer is built INTO Roar.js, so users install only one package.
-  noExternal: ['pixi.js', /^three/],
+  // The 2D renderer is built INTO Roar.js, so users install only one package.
+  noExternal: ['pixi.js'],
   splitting: true,
   minify: true,
 });
