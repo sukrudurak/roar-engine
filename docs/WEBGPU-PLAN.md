@@ -7,7 +7,7 @@ Today every Roar game runs on **WebGL 2**: 2D through PixiJS v8 (WebGL mode) and
 ## Goal
 
 Every Roar game, 2D and 3D, uses **WebGPU** when the browser has it, and falls back to **WebGL 2** automatically when it does not.
-The same game code works on both. Students never need to know which one is running.
+The same game code works on both. Game makers never need to know which one is running.
 
 ```js
 new Game({ renderer: 'auto' });    // 'auto' (default) · 'webgpu' · 'webgl'
@@ -40,5 +40,5 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
 
 ## Note
 
-WebGPU is faster mainly for big scenes with many objects. For most student games WebGL 2 is already enough,
+WebGPU is faster mainly for big scenes with many objects. For most small games WebGL 2 is already enough,
 so the 3D part is valuable but not urgent.

@@ -1,17 +1,24 @@
 {
   "name": "roar-engine",
   "version": "0.2.0",
-  "description": "Roar.js — a friendly web game engine for learners and makers. 2D and 3D.",
+  "description": "Roar.js \u2014 a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
   "keywords": [
     "2d",
     "3d",
+    "ai",
+    "ai-agents",
+    "browser-games",
     "education",
     "game-engine",
     "games",
     "html5",
+    "javascript",
     "roar",
     "roar-engine",
-    "webgl"
+    "typescript",
+    "vibe-coding",
+    "webgl",
+    "webgl2"
   ],
   "author": "Sukru Durak (https://sukrubejan.com)",
   "license": "MIT",

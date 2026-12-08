@@ -4,7 +4,7 @@
 
 ## Idea
 
-1. A student uploads a **T-pose image** of a character
+1. A user uploads a **T-pose image** of a character
 2. An AI image-to-3D model turns it into a **textured 3D model** (GLB)
 3. **Roar Rig** adds the skeleton and skin weights automatically
 4. The character arrives in Roar Engine **ready to animate**

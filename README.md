@@ -1,7 +1,10 @@
 # 🦁 Roar.js
 
-**A friendly web game engine for learners and makers.**
+**A friendly web game engine for everyone.**
 Make 2D and 3D browser games with a few lines of JavaScript. One package, nothing else to install.
+
+**Who it is for:** developers, hobbyists and vibe coders, AI code agents and the tools they drive,
+teachers and students. Short, plain method names make it quick to write by hand and easy for an AI to get right.
 
 > Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
@@ -114,7 +117,7 @@ Try them in the [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.ht
 | 🌅 Sky and light | `sky()`, `fog()`, `skyLight()`, `sun()`, `bulb()`, `spotlight()`, `reflections()` | `realSky()`, `skybox()`, real `water()` waves, real `mirror()` |
 | 🔤 Text | `text(x, y, 'Score')` on screen, `label(actor, 'Name')` name tags that follow actors | `text3d()` 3D letters |
 | 🔊 Sound | `sound(url, { at: actor, loop })` — 3D sound gets quieter far away | |
-| 🛠️ Tools | `debug()` (FPS, grid, axes), `advanced()` (Roar's own engine pieces for students who are ready) | `vr()`, `exportModel()` |
+| 🛠️ Tools | `debug()` (FPS, grid, axes), `advanced()` (Roar's own engine pieces for full control) | `vr()`, `exportModel()` |
 
 Coming-soon methods already exist, so games keep running: they show a short note in the console and do nothing harmful
 (`water()` and `mirror()` give a simple surface for now).
