@@ -3,7 +3,7 @@
  * Roar.js scripts, then press Play. Saves itself in the browser; Save downloads a .roar.json file.
  */
 import { useEffect, useRef, useState } from 'react';
-import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen } from 'lucide-react';
+import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen, Share2 } from 'lucide-react';
 import { checkProject } from 'roar-engine';
 import { useEditor, newId, uniqueName } from './store';
 import { SceneView } from './SceneView';
@@ -12,11 +12,13 @@ import { Inspector } from './Inspector';
 import { AssetsPanel } from './assets';
 import { PlayOverlay } from './Play';
 import { EventSheet } from './EventSheet';
+import { ExportDialog } from './Export';
 
 export function App() {
   const ed = useEditor();
   const [playing, setPlaying] = useState(false);
   const [tab, setTab] = useState<'scene' | 'events'>('scene');
+  const [exporting, setExporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Keyboard shortcuts (not while typing in a box).
@@ -91,6 +93,7 @@ export function App() {
         <button onClick={ed.redo} disabled={!ed.canRedo} title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
         <span className="sep" />
         <button className="play-btn" onClick={() => setPlaying(true)} title="Play this scene (Ctrl+Enter)" data-testid="play"><Play size={16} /> Play</button>
+        <button onClick={() => setExporting(true)} title="Make a playable web game, app or HTML file" data-testid="export"><Share2 size={16} /> Export</button>
         <span className="grow" />
         <span className="saved">{ed.savedAt ? 'Saved in this browser ✓' : ''}</span>
         <a className="docs" href="https://github.com/sukrudurak/roar-engine#readme" target="_blank" rel="noreferrer"><BookOpen size={16} /> Docs</a>
@@ -108,6 +111,7 @@ export function App() {
         </section>
         <Inspector ed={ed} />
       </main>
+      {exporting && <ExportDialog project={project} onClose={() => setExporting(false)} />}
     </div>
   );
 }

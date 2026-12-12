@@ -52,6 +52,7 @@ Build games in the browser, nothing to install: [open the editor](https://sukrud
 - **Events tab (no code):** rows like *When Player touches #coin → Destroy #coin, Add 1 to score*. Game-wide variables, picking like Construct, sums such as `score + 1`, `{score}` in text.
 - **Scenes:** several scenes, a start scene, camera follow and zoom, scene scripts.
 - **Play / Stop** runs the real engine inside the editor; script mistakes appear in a console strip.
+- **Export:** a web game `.zip` (itch.io, any website, offline), an **installable phone app (PWA)**, one HTML file, or embed code — see [exporting](docs/EXPORT.md).
 - **Undo / redo**, keyboard shortcuts (Delete, Ctrl+D, arrows, Ctrl+S, Ctrl+Enter), **autosave** in your browser, **Save / Open** `.roar.json` files.
 
 One project file holds the whole game: see [the project format](docs/PROJECT-FORMAT.md). Run it on any page with `playProject(project)`.
@@ -260,7 +261,8 @@ npm run dev
 - **Phase 3** ✅ Event sheets (no-code logic) in the editor
 - **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
 - **Phase 4b** 🎬 Roar Cinematic: film-look 3D (lens effects, volumetric sky, golden light, camera shots) — see [the plan](docs/CINEMATIC-PLAN.md)
-- **Phase 5–6** Templates, AI helper and export to mobile, desktop and Unity
+- **Phase 6** (started) ✅ Web, PWA and single-file export — next: Android/iPhone projects, desktop apps, SCORM, Unity starter
+- **Phase 5** Templates and an AI helper
 - **Phase 7** 🦴 Roar Rig: automatic rigging, skin weights, retargeting and validation — see [the plan](docs/ROAR-RIG-PLAN.md)
 - **Phase 8** ⚡ WebGPU for 2D and 3D, with automatic WebGL 2 fallback — see [the plan](docs/WEBGPU-PLAN.md)
 - **Phase 9 (idea, last)** 🪄 Roar Create: upload a T-pose image and get a rigged 3D character — see [the idea](docs/ROAR-CREATE-PLAN.md)

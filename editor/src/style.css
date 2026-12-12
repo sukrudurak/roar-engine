@@ -170,3 +170,20 @@ button.icon { padding: 2px; background: transparent; border-color: transparent; 
 .ev-add { font-size: 12px; padding: 3px 6px; background: transparent; border-style: dashed; color: var(--muted); }
 .ev-tools { display: flex; flex-direction: column; gap: 2px; }
 .ev-new { margin: 4px 0 10px; border-style: dashed; }
+
+/* Export dialog */
+.modal-back { position: fixed; inset: 0; z-index: 50; background: rgba(5, 6, 12, 0.7); display: grid; place-items: center; padding: 20px; }
+.modal { width: min(640px, 100%); max-height: 90vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: 0 20px 60px #0008; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 15px; }
+.export-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.export-kinds button { flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; font-weight: 700; }
+.export-kinds button small { font-weight: 400; color: var(--muted); }
+.export-kinds button.on { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
+.inside { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.inside ul { list-style: none; padding: 0; margin: 8px 0; }
+.inside li { display: flex; justify-content: space-between; padding: 2px 0; }
+.inside li span { color: var(--muted); }
+.embed-code { width: 100%; font: 12px ui-monospace, Consolas, monospace; margin: 8px 0; }
+.modal-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.error-text { color: #ff8f80; }
+.small-print { margin-top: 12px; font-size: 11px; }

@@ -1,7 +1,7 @@
 {
   "name": "roar-engine",
   "version": "0.2.0",
-  "description": "Roar.js \u2014 a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
+  "description": "Roar.js — a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
   "keywords": [
     "2d",
     "3d",
@@ -61,11 +61,11 @@
   "scripts": {
     "build": "tsup",
     "dev": "vite demo",
-    "demo:build": "vite build demo && vite build editor",
+    "demo:build": "vite build demo && node editor/build-player.mjs && vite build editor",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
     "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs",
-    "editor": "vite editor",
+    "editor": "node editor/build-player.mjs && vite editor",
     "check": "tsc --noEmit && tsc -p editor/tsconfig.json"
   },
   "devDependencies": {
@@ -73,6 +73,8 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "esbuild": "^0.27.7",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.90.0",
     "pixi.js": "^8.23.0",
     "react": "^19.3.1",
