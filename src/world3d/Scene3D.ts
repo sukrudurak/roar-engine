@@ -1448,7 +1448,9 @@ export class Scene3D {
    * On devices without VR the button says so. Glow and screen effects are off inside the headset.
    */
   async vr(): Promise<void> {
-    const { addVRButton } = await import('./xr');
+    const { addVRButton, vrSupported } = await import('./xr');
+    // VR runs on WebGL 2: on a headset a WebGPU game switches over before the button appears.
+    if (this.game.rendererName === 'webgpu' && (await vrSupported())) await this.game.useWebGl();
     const btn = await addVRButton(this.game, this.game.hud);
     this.cleanups.push(() => btn.remove());
   }

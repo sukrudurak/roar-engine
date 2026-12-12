@@ -17,16 +17,17 @@ export interface Game3DOptions {
   /** Smooth edges (default true). */
   antialias?: boolean;
   /**
-   * Graphics system: 'webgl' (default, every feature), 'webgpu' (WebGPU when the browser has it, else WebGL 2;
-   * stage 1: shapes, models, lights, shadows and fog — effects, the painted sky, water, mirrors and particles still
-   * need WebGL) or 'auto' (the same as 'webgpu' for now). See game.rendererName.
+   * Graphics system: 'auto' (default: WebGPU when the browser runs it on a real graphics card, else WebGL 2),
+   * 'webgpu' (WebGPU whenever the browser has it, else WebGL 2) or 'webgl' (always WebGL 2).
+   * Every feature works on both; a game that calls scene.vr() switches to WebGL on VR headsets.
+   * See game.rendererName.
    */
   renderer?: 'auto' | 'webgpu' | 'webgl';
 }
 
 /**
  * Game3D — the heart of a Roar.js 3D game.
- * It draws with Roar's own 3D renderer (WebGL 2).
+ * It draws with Roar's own 3D renderer (WebGPU where the browser has it, else WebGL 2).
  *
  * ```js
  * import { Game3D, Scene3D } from 'roar-engine/3d';
@@ -87,7 +88,7 @@ export class Game3D {
     this.resize();
     window.addEventListener('resize', () => this.resize());
 
-    if (opts.renderer === 'webgpu' || opts.renderer === 'auto') this.gpuReady = this.useWebGpu();
+    if (opts.renderer !== 'webgl') this.gpuReady = this.useWebGpu(opts.renderer === 'webgpu');
 
     const loop = (t: number) => {
       this.frame(t);
@@ -102,9 +103,9 @@ export class Game3D {
   get rendererName(): 'webgpu' | 'webgl' { return this.gpu ? 'webgpu' : 'webgl'; }
 
   /** Swap in the WebGPU renderer when the browser can run it (its code downloads only then). */
-  private async useWebGpu(): Promise<void> {
+  private async useWebGpu(allowSoftware: boolean): Promise<void> {
     const { makeGpuRenderer } = await import('../engine3d/gpu/GpuRenderer');
-    const gpu = await makeGpuRenderer();
+    const gpu = await makeGpuRenderer(undefined, { allowSoftware });
     if (!gpu) return;
     const old = this.renderer;
     gpu.setPixelRatio(old.getPixelRatio());
@@ -118,6 +119,35 @@ export class Game3D {
     this.input = new Input(gpu.canvas, this.width, this.height);
     this.resize();
     old.domElement.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
+  /**
+   * @internal Go back to WebGL 2 (VR headsets need it). The scene, its glow and screen effects carry over;
+   * pictures and shapes are sent to the graphics card again as they are drawn.
+   */
+  async useWebGl(): Promise<void> {
+    if (!this.gpu) return;
+    const gpu = this.renderer as unknown as { canvas: HTMLCanvasElement; destroy(): void; fx?: unknown; glow: Renderer['glow']; post: Renderer['post'] };
+    const gl = new Renderer({ antialias: this.opts.antialias !== false });
+    gl.setPixelRatio(this.renderer.getPixelRatio());
+    gl.shadows = this.renderer.shadows;
+    gl.clearColor = [...this.renderer.clearColor] as [number, number, number];
+    gl.fx = gpu.fx as Renderer['fx'];
+    gl.glow = gpu.glow;
+    for (const [k, v] of gpu.post) gl.post.set(k, v);
+    if (gl.post.size) {
+      const { PostChain } = await import('../engine3d/post');
+      gl.postChain = new PostChain(gl.postHost());
+    }
+    gl.time = this.renderer.time;
+    gl.domElement.style.display = 'block';
+    this.wrap.replaceChild(gl.domElement, gpu.canvas);
+    this.renderer = gl;
+    this.gpu = false;
+    this.input.destroy();
+    this.input = new Input(gl.domElement, this.width, this.height);
+    this.resize();
+    gpu.destroy();
   }
 
   /** The game's <canvas> element. */

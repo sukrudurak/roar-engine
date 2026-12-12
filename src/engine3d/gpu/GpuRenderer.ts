@@ -578,6 +578,11 @@ export class GpuRenderer {
   private useEnv = false;
   private cloudShadow = false;
   private wanted: ((img: ImageData) => void)[] = [];
+  /** @internal Free the graphics card memory (when the game goes back to WebGL). */
+  destroy(): void {
+    this.device.destroy();
+  }
+
   /** @internal The next picture drawn, read back from the GPU (for tests and film frames). */
   capture(): Promise<ImageData> {
     return new Promise((ok) => this.wanted.push(ok));
@@ -1217,9 +1222,12 @@ export class GpuRenderer {
 }
 
 /** Make a WebGPU renderer, or null when WebGPU cannot be used here. */
-export async function makeGpuRenderer(canvas?: HTMLCanvasElement): Promise<GpuRenderer | null> {
+export async function makeGpuRenderer(canvas?: HTMLCanvasElement, opts: { allowSoftware?: boolean } = {}): Promise<GpuRenderer | null> {
   const adapter = await webgpuAdapter();
   if (!adapter) return null;
+  // A WebGPU drawn by the processor alone is slower than WebGL, so 'auto' only takes a real graphics card.
+  const a = adapter as GPUAdapter & { isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean } };
+  if (!opts.allowSoftware && (a.info?.isFallbackAdapter || a.isFallbackAdapter)) return null;
   try {
     const device = await adapter.requestDevice();
     return new GpuRenderer(device, canvas);

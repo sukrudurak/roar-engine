@@ -1,6 +1,6 @@
 # ⚡ WebGPU with automatic WebGL 2 fallback (plan)
 
-**Status:** 2D done; 3D stages 1–4 done (12 December 2026) — opt in with `new Game3D({ renderer: 'webgpu' })`.
+**Status:** 2D and 3D done (12 December 2026). WebGPU is the default for both (`'auto'`), with WebGL 2 as the fallback.
 
 Today every Roar game runs on **WebGL 2**: 2D through PixiJS v8 (WebGL mode) and 3D through Roar's own WebGL 2 renderer.
 
@@ -27,7 +27,7 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
       compares it with the WebGL picture. The WebGPU drawing code is its own chunk, fetched only when WebGPU is used.
 
 ### 2. 3D core
-- [x] `renderer` option on `Game3D` (`'webgl'` default, `'webgpu'`, `'auto'`); `game.rendererName`. With no WebGPU the
+- [x] `renderer` option on `Game3D` (`'auto'` default, `'webgpu'`, `'webgl'`); `game.rendererName`. With no WebGPU the
       same game quietly uses WebGL 2
 - [x] `src/engine3d/gpu/` (lazy): WGSL ports of the standard shader (same lighting maths), shadow depth, lines and
       mipmaps; shapes, textures, vertex colours, many copies, skinned characters, sun / bulb / spot / sky / room light,
@@ -48,7 +48,10 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
 - [x] Stage 6: 3D clouds (`volumeClouds`, a ray marched through 3D noise with light towards the sun) and cloud
       shadows (`cloudShadows`) — within 1.6–2.8 of 255 of WebGL. The cloud-shadow noise no longer uses `sin()`, so
       the shadow pattern is the same on every graphics card (before, each driver rounded it differently)
-- [ ] Still WebGL only (skipped with a console note in WebGPU mode): VR
+- [x] Stage 7: `'auto'` is the default for 3D. It takes WebGPU only on a real graphics card: a WebGPU drawn by the
+      processor alone (a "fallback adapter") is slower than WebGL, so 'auto' uses WebGL there ('webgpu' still forces it)
+- [x] VR stays on WebGL 2 (few headsets run WebXR with WebGPU yet): on a VR headset `scene.vr()` switches the game
+      back to WebGL first, keeping glow and screen effects (checked: the switched game matches a WebGL game, 2.3 of 255)
 
 ### 3. 3D extras (rebuild in the new "node" style, one by one, still lazy)
 - [x] Screen effects (`effect()`): bloom, outline, focus, ao, film, glitch, pixel, trail, smooth, halftone, dots, vignette, sepia, rgbShift and the rest
