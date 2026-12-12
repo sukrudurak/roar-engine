@@ -12,7 +12,8 @@ Make 2D and 3D browser games with a few lines of JavaScript. One package, nothin
 **Who it is for:** developers, hobbyists and vibe coders, AI code agents and the tools they drive,
 teachers and students. Short, plain method names make it quick to write by hand and easy for an AI to get right.
 
-> Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
+> **Roar.js on Roar Engine is like C# on Unity:** you write your game's code with Roar.js, and Roar Engine is the full engine you build it in
+> (its browser editor arrives in Phase 2). Part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
 
 **▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [2D Platformer](https://sukrudurak.github.io/roar-engine/platformer.html) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
