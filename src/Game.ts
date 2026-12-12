@@ -16,7 +16,7 @@ export interface GameOptions {
   /** Sharp pixels for pixel-art games (default false). */
   pixelArt?: boolean;
   /**
-   * Which graphics system to draw with: 'auto' (default) uses WebGPU when the browser has it and WebGL 2 otherwise;
+   * Which graphics system to draw with: 'auto' (default) uses WebGPU from a real graphics card and WebGL otherwise;
    * 'webgpu' prefers WebGPU (still falls back); 'webgl' always uses WebGL. See game.rendererName for the one in use.
    */
   renderer?: 'auto' | 'webgpu' | 'webgl';
@@ -63,7 +63,22 @@ export class Game {
     this.ready = this.boot();
   }
 
+  /** 'auto' takes WebGPU only from a real graphics card: WebGPU drawn by the processor alone is slower than WebGL. */
+  private async pickRenderer(): Promise<'webgl' | 'webgpu'> {
+    if (this.opts.renderer === 'webgl') return 'webgl';
+    if (this.opts.renderer === 'webgpu') return 'webgpu';
+    const gpu = (navigator as Navigator & { gpu?: { requestAdapter(o?: object): Promise<any> } }).gpu;
+    if (!gpu) return 'webgl';
+    try {
+      const a = (await gpu.requestAdapter({ powerPreference: 'high-performance' })) as { isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean } } | null;
+      return a && !(a.info?.isFallbackAdapter || a.isFallbackAdapter) ? 'webgpu' : 'webgl';
+    } catch {
+      return 'webgl';
+    }
+  }
+
   private async boot(): Promise<void> {
+    const preference = await this.pickRenderer();
     await this.app.init({
       width: this.width,
       height: this.height,
@@ -71,8 +86,8 @@ export class Game {
       antialias: !this.opts.pixelArt,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
-      // WebGPU first when allowed; the drawing code for the other one is downloaded only if needed.
-      preference: this.opts.renderer === 'webgl' ? 'webgl' : 'webgpu',
+      // The drawing code for the other one is downloaded only if needed.
+      preference,
     });
     const canvas = this.app.canvas;
     canvas.style.display = 'block';
