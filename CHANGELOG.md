@@ -8,6 +8,8 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - The AI helper forgets your key when you close the tab, unless you tick "Remember the key on this computer";
   new **Forget key** button
 - [Privacy page](docs/PRIVACY.md), security policy, contributing guide and code of conduct
+- **3D games export** as a web game (.zip, installable app), one HTML file, games websites, phone and desktop apps
+  and Moodle (SCORM); `game.muted` for 3D games
 
 ## 0.3.1 — 12 December 2026 · 3D games in the editor
 

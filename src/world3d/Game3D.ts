@@ -43,6 +43,15 @@ export class Game3D {
   time = 0;
   paused = false;
 
+  private quiet = false;
+  /** Silence every sound (games websites do this during an advert). */
+  get muted(): boolean { return this.quiet; }
+  set muted(on: boolean) {
+    this.quiet = on;
+    const ctx = (this.scene as unknown as { audio?: AudioContext } | undefined)?.audio;
+    if (ctx) void (on ? ctx.suspend() : ctx.resume());
+  }
+
   /** @internal (the WebGPU renderer takes the same place when it is used) */
   renderer: Renderer;
   /** @internal */

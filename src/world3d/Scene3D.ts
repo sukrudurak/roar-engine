@@ -1319,6 +1319,7 @@ export class Scene3D {
    */
   async sound(url: string, opts: { at?: Actor3D; loop?: boolean; volume?: number; range?: number; autoplay?: boolean } = {}): Promise<Sound> {
     const ctx = (this.audio ??= new AudioContext());
+    if (this.game.muted) void ctx.suspend();
     const res = await fetch(url);
     const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
     const gain = ctx.createGain();

@@ -1,10 +1,12 @@
 /**
  * Builds the Roar player that exported games use, into editor/public/player/.
- * Two versions: roar-player.js (small, no physics) and roar-player-physics.js (with physics).
+ * 2D: roar-player.js (small, no physics) and roar-player-physics.js (with physics).
+ * 3D: roar-player-3d.js and roar-player-3d-physics.js.
  * Run before building the editor: node editor/build-player.mjs
  */
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { wasmBytesEsbuild } from '../scripts/wasm-bytes.mjs';
 
 const out = new URL('./public/player/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -21,15 +23,34 @@ const noPhysics = {
   },
 };
 
-for (const [file, plugins] of [['roar-player.js', [noPhysics]], ['roar-player-physics.js', []]]) {
+// The 3D player without 3D physics (about 1.6 MB compressed less).
+const noPhysics3D = {
+  name: 'no-physics-3d',
+  setup(b) {
+    b.onResolve({ filter: /\/physics3d$/ }, () => ({ path: 'no-physics-3d', namespace: 'roar' }));
+    b.onLoad({ filter: /.*/, namespace: 'roar' }, () => ({
+      contents: `export async function makePhysics3D() { throw new Error('[Roar.js] This export has no 3D physics. Export again: the editor adds physics when an object uses it.'); }`,
+      loader: 'js',
+    }));
+  },
+};
+
+for (const [file, plugins, entry] of [
+  ['roar-player.js', [noPhysics], 'player.ts'],
+  ['roar-player-physics.js', [], 'player.ts'],
+  ['roar-player-3d.js', [noPhysics3D, wasmBytesEsbuild], 'player3d.ts'],
+  ['roar-player-3d-physics.js', [wasmBytesEsbuild], 'player3d.ts'],
+]) {
   await build({
-    entryPoints: [new URL('./player/player.ts', import.meta.url).pathname],
+    entryPoints: [new URL(`./player/${entry}`, import.meta.url).pathname],
     bundle: true,
     format: 'iife',
     minify: true,
     target: 'es2020',
     legalComments: 'none',
     outfile: out + file,
+    // The Draco decoder mentions node:fs for Node only; browsers never reach it.
+    external: ['node:fs'],
     plugins,
     logLevel: 'warning',
   });

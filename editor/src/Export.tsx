@@ -25,7 +25,10 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** Keep "</script" inside a script from ending it early. */
 const safeScript = (s: string) => s.replace(/<\/script/gi, '<\\/script');
 
-const usesPhysics = (p: RoarProject) => p.scenes.some((s) => s.objects.some((o) => o.physics));
+const usesPhysics = (p: RoarProject) => p.scenes.some((s) => s.objects.some((o) => (p.game.mode === '3d' ? o.body : o.physics)));
+const is3D = (p: RoarProject) => p.game.mode === '3d';
+/** Which player file plays this project. */
+const playerFile = (p: RoarProject) => `roar-player${is3D(p) ? '-3d' : ''}${usesPhysics(p) ? '-physics' : ''}.js`;
 
 /** A simple app icon: the game's colour with its first letter. */
 async function makeIcon(p: RoarProject, size: number): Promise<Uint8Array> {
@@ -107,21 +110,6 @@ FILES
 }
 
 export function ExportDialog({ project, onClose }: { project: RoarProject; onClose: () => void }) {
-  if (project.game.mode === '3d') {
-    return (
-      <div className="modal-back" onClick={onClose}>
-        <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="export-3d">
-          <div className="modal-head"><b>Export</b><button className="icon" onClick={onClose} title="Close">×</button></div>
-          <p className="hint">Exporting 3D games (web, phone and desktop) is coming in the next update. Until then, press <b>Save</b>
-            to keep the project file, and play it with <code>playProject3D</code> from <code>roar-engine/3d</code>.</p>
-        </div>
-      </div>
-    );
-  }
-  return <ExportDialog2D project={project} onClose={onClose} />;
-}
-
-function ExportDialog2D({ project, onClose }: { project: RoarProject; onClose: () => void }) {
   const [kind, setKind] = useState<Kind>('zip');
   const [pwa, setPwa] = useState(true);
   const [player, setPlayer] = useState<string | null>(null);
@@ -134,11 +122,11 @@ function ExportDialog2D({ project, onClose }: { project: RoarProject; onClose: (
   const projectJs = useMemo(() => `/* ${project.name} — made with Roar Engine */\nwindow.ROAR_PROJECT = ${JSON.stringify(project)};\n`, [project]);
 
   useEffect(() => {
-    const file = physics ? 'roar-player-physics.js' : 'roar-player.js';
+    const file = playerFile(project);
     Promise.all([fetch(`./player/${file}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText)))), fetch('./player/LICENSES.txt').then((r) => r.text())])
       .then(([p, l]) => { setPlayer(p); setLicences(l); })
       .catch(() => setError('The Roar player could not be loaded. Check your internet connection and try again.'));
-  }, [physics]);
+  }, [physics, project.game.mode]);
 
   const htmlSize = player ? player.length + projectJs.length + 2000 : 0;
   const zipList: [string, number][] = player
@@ -201,7 +189,7 @@ function ExportDialog2D({ project, onClose }: { project: RoarProject; onClose: (
           <button className={kind === 'mobile' ? 'on' : ''} onClick={() => setKind('mobile')} data-testid="kind-mobile"><TabletSmartphone size={18} /> Phone app<small>Android and iPhone, with a guide</small></button>
           <button className={kind === 'desktop' ? 'on' : ''} onClick={() => setKind('desktop')} data-testid="kind-desktop"><Monitor size={18} /> Desktop app<small>Windows, Mac and Linux</small></button>
           <button className={kind === 'scorm' ? 'on' : ''} onClick={() => setKind('scorm')} data-testid="kind-scorm"><GraduationCap size={18} /> Moodle (SCORM)<small>scores to the gradebook</small></button>
-          <button className={kind === 'unity' ? 'on' : ''} onClick={() => setKind('unity')} data-testid="kind-unity"><Boxes size={18} /> Unity starter<small>from Roar.js to C#</small></button>
+          {!is3D(project) && <button className={kind === 'unity' ? 'on' : ''} onClick={() => setKind('unity')} data-testid="kind-unity"><Boxes size={18} /> Unity starter<small>from Roar.js to C#</small></button>}
           <button className={kind === 'embed' ? 'on' : ''} onClick={() => setKind('embed')} data-testid="kind-embed"><Code2 size={18} /> Embed code<small>put it on another page</small></button>
         </div>
 
@@ -213,7 +201,7 @@ function ExportDialog2D({ project, onClose }: { project: RoarProject; onClose: (
             <div className="inside">
               <b>What is inside?</b>
               <ul>{zipList.map(([f, n]) => <li key={f}><code>{name}/{f}</code><span>{f.endsWith('.png') || f === 'index.html' || f === 'README.txt' || f.endsWith('webmanifest') || f === 'sw.js' ? '' : kb(n)}</span></li>)}</ul>
-              <p className="hint">Only game files for a web browser: no programs that install themselves on a computer. {physics ? 'Includes the physics engine because your game uses physics.' : 'No physics in this game, so the player stays small.'}</p>
+              <p className="hint">Only game files for a web browser: no programs that install themselves on a computer. {is3D(project) ? 'A 3D game: the player is the Roar 3D engine. ' : ''}{physics ? 'Includes the physics engine because your game uses physics.' : 'No physics in this game, so the player stays small.'}</p>
             </div>
           </>
         )}

@@ -13,10 +13,14 @@ Exports contain only game files for a web browser: no programs that install them
 | **Moodle (SCORM)** | a SCORM 1.2 package (`imsmanifest.xml` at the top) that also speaks SCORM 2004 | a Moodle activity that sends the score and completion to the gradebook |
 | **Embed code** | an `<iframe>` for your hosted game | putting the game inside a school site, blog or portfolio |
 
+**3D games** export in every way above except the Unity starter (which is 2D for now): the editor puts the Roar 3D
+player in `roar-player.js` for you.
+
 ## Size
 
 The player without physics is about 650 KB (about 200 KB when a web server compresses it).
 Games that use physics get the full player with the physics engine (about 4 MB, 1.5 MB compressed) — the editor chooses for you.
+The 3D player is about 740 KB, or about 5 MB with 3D physics.
 
 ## Put it online (free)
 
