@@ -7,8 +7,8 @@ export default defineConfig({
   sourcemap: false,
   clean: true,
   target: 'es2020',
-  // The 2D renderer is built INTO Roar.js, so users install only one package.
-  noExternal: ['pixi.js'],
+  // The 2D renderer and the physics engine are built INTO Roar.js, so users install only one package.
+  noExternal: ['pixi.js', '@dimforge/rapier2d-compat'],
   splitting: true,
   minify: true,
 });

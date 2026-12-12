@@ -23,6 +23,7 @@ export default defineConfig({
         toolbox: fileURLToPath(new URL('./toolbox.html', import.meta.url)),
         motion: fileURLToPath(new URL('./motion.html', import.meta.url)),
         platformer: fileURLToPath(new URL('./platformer.html', import.meta.url)),
+        physics: fileURLToPath(new URL('./physics.html', import.meta.url)),
       },
     },
   },

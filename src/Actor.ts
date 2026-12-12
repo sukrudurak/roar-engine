@@ -11,6 +11,7 @@ export interface View {
   destroy(): void;
 }
 import type { Scene } from './Scene';
+import type { PhysicsBody, PhysicsBodyOptions } from './types2d';
 
 /** Ready-made behaviours you can give an actor with actor.behave(name). */
 export type BehaviourName = 'platformer' | 'eightDirection' | 'bullet' | 'wrap' | 'fade';
@@ -50,6 +51,10 @@ export class Actor {
   alive = true;
   /** Your own logic for this actor, called every frame. */
   onUpdate?(dt: number, self: this): void;
+  /** Called when this actor's physics body bumps into another actor (or a wall: null). */
+  onHit?(other: Actor | null): void;
+  /** @internal The shape used by physics. */
+  shapeKind: 'box' | 'circle' = 'box';
   /** True while standing on something (set by the platformer behaviour). */
   onGround = false;
   /** @internal */
@@ -106,6 +111,19 @@ export class Actor {
    */
   async behave(name: BehaviourName, options: Record<string, any> = {}): Promise<Behaviour> {
     return this.scene.addBehaviour(this, name, options);
+  }
+
+  /**
+   * Give the actor real physics: it falls, bounces, slides and stacks (downloads the first time).
+   *
+   * ```js
+   * await ball.physics({ bounce: 0.8 });
+   * await floor.physics({ type: 'static' });
+   * ```
+   */
+  async physics(options: PhysicsBodyOptions = {}): Promise<PhysicsBody> {
+    const world = await this.scene.physics();
+    return (world as any).add(this, options);
   }
 
   /** Keep the actor in the same place on the screen when the camera moves (scores, buttons, lives). */

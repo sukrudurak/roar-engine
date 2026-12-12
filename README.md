@@ -16,7 +16,7 @@ teachers and students. Short, plain method names make it quick to write by hand 
 > (its browser editor arrives in Phase 2). Part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
 
-**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [2D Platformer](https://sukrudurak.github.io/roar-engine/platformer.html) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
+**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [2D Platformer](https://sukrudurak.github.io/roar-engine/platformer.html) · [Physics Playground](https://sukrudurak.github.io/roar-engine/physics.html) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
 
 ---
@@ -35,7 +35,7 @@ Roar.js only downloads what your game actually uses.
 
 | Always included (small) | Downloaded only when you first use it |
 |---|---|
-| 2D: game loop, scenes, shapes, text, input, tweens, camera | Roar Motion (`to`, `from`, `timeline`...), sprite sheets, tile maps, sound, behaviours |
+| 2D: game loop, scenes, shapes, text, input, tweens, camera | Roar Motion (`to`, `from`, `timeline`...), sprite sheets, tile maps, sound, behaviours, physics |
 | 3D (`roar-engine/3d`): Roar's own renderer, shapes, lights, camera, shadows, glow, gravity, picking | 3D extras: the model loader, orbit controls, the advanced toolkit |
 
 2D games never load the 3D engine, because it lives in `roar-engine/3d`.
@@ -218,6 +218,8 @@ coin.play();
 | `await this.tilemap(...)` | Rows of text, numbers or a [Tiled](https://www.mapeditor.org/) `.json` map; `find('C')`, `tileAt`, `setTile`, `isSolidAt`, `cellAt`, `objects`; no picture? use `colors: { '#': '#5a3' }` |
 | `await actor.behave(name, options)` | `platformer` (double jump, ledge forgiveness, short hops), `eightDirection`, `bullet`, `wrap`, `fade`. Solid tiles and actors tagged `'solid'` block them. `behaviour.enabled`, `behaviour.options`, `behaviour.stop()` |
 | `await this.sound(url, { loop, volume })` | `play({ volume, rate })`, `stop()`, `volume(v)` |
+| `await actor.physics({ type, bounce, friction, density, fixedRotation, sensor, fast })` | Real physics: falls, bounces, slides and stacks. `'dynamic'` (default), `'static'` (walls) or `'kinematic'` (lifts your code moves). Solid tiles become walls. `onHit(other)`, `push(x, y)`, `setVelocity()`, `spin()`. Set `actor.x` or `actor.vx` as normal and physics follows |
+| `await this.physics({ gravity })` | The physics world: `gravity`, `paused`, `debug()` to see every shape. About 1.3 MB (compressed), downloaded only by games that use physics |
 | `input.setKey('left', true)` | Press keys from your own on-screen touch buttons |
 
 ### Friendly key names
@@ -237,7 +239,7 @@ npm run dev
 ## Roadmap
 
 - **Phase 0** ✅ Game loop, scenes, shapes, input, tweens, demo game
-- **Phase 1** ✅ Sprite-sheet animations, tile maps, sound, camera, behaviours — next: real physics (Rapier)
+- **Phase 1** ✅ Sprite-sheet animations, tile maps, sound, camera, behaviours, real 2D physics
 - **Phase 2** Roar Engine editor in the browser (drag and drop)
 - **Phase 3** Event sheets (no-code logic)
 - **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
@@ -250,7 +252,7 @@ npm run dev
 ## Credits
 
 Roar.js stands on the shoulders of great open-source work. Its fast 2D drawing comes from
-PixiJS, built into Roar.js so you only install one package. The 3D renderer is Roar's own code;
+PixiJS and its 2D physics from Rapier, both built into Roar.js so you only install one package. The 3D renderer is Roar's own code;
 it learned a lot from Three.js and Babylon.js, and uses well-known published methods: the ACES filmic
 curve fit by Stephen Hill, Brian Karis's split-sum reflection approximation and the Möller–Trumbore ray test.
 Ideas also come from Construct 3, GDevelop, PlayCanvas and Phaser. The style of Roar Motion

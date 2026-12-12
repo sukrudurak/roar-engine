@@ -99,3 +99,57 @@ export interface TileMap {
   /** Remove the map. */
   destroy(): void;
 }
+
+export interface PhysicsOptions {
+  /** Pull down in pixels per second² (default 980). Use 0 for space or top-down games. */
+  gravity?: number;
+  /** Pixels in one physics metre (default 50). Bigger = things feel lighter. */
+  scale?: number;
+}
+
+/** The physics world of a scene. */
+export interface PhysicsWorld {
+  /** Pull down in pixels per second². */
+  gravity: number;
+  /** Stop and start the physics. */
+  paused: boolean;
+  /** Draw the outline of every physics shape (handy while building). */
+  debug(on?: boolean): void;
+}
+
+export interface PhysicsBodyOptions {
+  /** 'dynamic' falls and bounces (default), 'static' never moves (floors, walls), 'kinematic' moves only when your code moves it (lifts, platforms). */
+  type?: 'dynamic' | 'static' | 'kinematic';
+  /** 'box' or 'circle'. Default: circles for this.circle(), boxes for everything else. */
+  shape?: 'box' | 'circle';
+  /** 0 = no bounce, 1 = super bouncy (default 0.2). */
+  bounce?: number;
+  /** 0 = ice, 1 = rubber (default 0.5). */
+  friction?: number;
+  /** Heavier things push lighter things (default 1). */
+  density?: number;
+  /** Never tip over or spin (good for players). */
+  fixedRotation?: boolean;
+  /** Feels hits (onHit) but nothing bumps into it (coins, goals, trigger zones). */
+  sensor?: boolean;
+  /** For very fast things, so they never pass through walls. */
+  fast?: boolean;
+  /** 0 = floats, 1 = normal, 2 = falls twice as fast. */
+  gravityScale?: number;
+  /** Slows movement down, like air or water (default 0). */
+  damping?: number;
+}
+
+/** A physics body on an actor. Change actor.x, actor.y, actor.vx or actor.vy as normal; physics follows. */
+export interface PhysicsBody {
+  readonly type: 'dynamic' | 'static' | 'kinematic';
+  /** Speed in pixels per second. */
+  readonly velocity: { x: number; y: number };
+  setVelocity(x: number, y: number): void;
+  /** A kick: adds this much speed (pixels per second), e.g. push(0, -500) to jump. */
+  push(x: number, y: number): void;
+  /** Spin in degrees per second. */
+  spin(degreesPerSecond: number): void;
+  /** Take the actor out of physics again. */
+  remove(): void;
+}

@@ -22,6 +22,7 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 | 2026-12-12 | firstPerson(), fly() and drag() on our own renderer | f3e946f | ![](img/2026-12-12-first-person-controls.jpg) ![](img/2026-12-12-drag-controls.jpg) |
 | 2026-12-12 | Brand: Roar.js and Roar Engine logos, lion icon | fff4ee7 | [brand/](../../brand/) |
 | 2026-12-12 | **Phase 1** — 2D camera, sprite sheets, tile maps, sound, behaviours; *Lion Leap* platformer with our own pixel art and sounds | 172b043 | ![](img/2026-12-12-platformer-own-pixel-art.jpg) ![](img/2026-12-12-phase1-platformer-jump.jpg) ![](img/2026-12-12-phase1-platformer-win.jpg) |
+| 2026-12-12 | **Phase 1 complete** — real 2D physics (Rapier built in, downloaded only when used): falling, bouncing, stacking, see-saw, moving lift, solid tiles become walls; *Physics Playground* demo | PHYS | ![](img/2026-12-12-phase1-physics-playground.jpg) ![](img/2026-12-12-phase1-physics-outlines.jpg) |
 
 ## Numbers worth showing in the clip
 
@@ -29,6 +30,7 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 - Gem Garden colours match the Three.js version within a few values (checked by script).
 - Automatic tests: 18 (Motion) → 26 (with 2D behaviours, collisions and camera).
 - Every extra downloads only when a game first uses it (checked by watching network requests).
+- 2D core stays small; physics (about 1.3 MB compressed) downloads only for games that call `physics()`.
 
 ## For the clip (to do at release)
 

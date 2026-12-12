@@ -1,7 +1,7 @@
 import { Assets, Container, Graphics, Sprite, Text } from 'pixi.js';
 import { Actor, type Behaviour, type BehaviourName } from './Actor';
 import { Camera2D } from './Camera2D';
-import type { AnimatedActor, SheetOptions, Sound, TileMap, TileMapOptions } from './types2d';
+import type { AnimatedActor, PhysicsOptions, PhysicsWorld, SheetOptions, Sound, TileMap, TileMapOptions } from './types2d';
 import type { Game } from './Game';
 import type { Input } from './Input';
 import { Tween, type TweenOptions } from './Tween';
@@ -13,6 +13,7 @@ let sheetModule: Promise<typeof import('./two/sheet')> | undefined;
 let soundModule: Promise<typeof import('./two/sound')> | undefined;
 let mapModule: Promise<typeof import('./two/tilemap')> | undefined;
 let behaviourModule: Promise<typeof import('./two/behaviours')> | undefined;
+let physicsModule: Promise<typeof import('./two/physics')> | undefined;
 
 
 interface Timer {
@@ -55,6 +56,8 @@ export class Scene {
   private timers: Timer[] = [];
   private sounds: { dispose(): void }[] = [];
   private _camera?: Camera2D;
+  private physicsWorld?: Promise<PhysicsWorld & { step(dt: number): void; remove(a: Actor): void; addMap(m: TileMap): void; removeMap(m: TileMap): void; dispose(): void }>;
+  private physicsLive?: Awaited<NonNullable<Scene['physicsWorld']>>;
 
   constructor() {
     this.stage.addChild(this.world, this.screen);
@@ -111,7 +114,9 @@ export class Scene {
   circle(x: number, y: number, r: number, color: number | string = 0xffffff): Actor {
     const g = new Graphics().circle(0, 0, r).fill(color);
     g.position.set(x, y);
-    return this.add(new Actor(g, r * 2, r * 2));
+    const a = this.add(new Actor(g, r * 2, r * 2));
+    a.shapeKind = 'circle';
+    return a;
   }
 
   /** A text label, centred on x, y. */
@@ -189,11 +194,18 @@ export class Scene {
     const map = typeof source === 'string' ? await mod.loadTiled(source, pixelArt, at) : await mod.makeTileMap(source, pixelArt);
     this.world.addChildAt(map.view, 0);
     this.maps.push(map);
+    this.physicsLive?.addMap(map);
     const destroy = map.destroy.bind(map);
     map.destroy = () => {
       const i = this.maps.indexOf(map);
       if (i >= 0) this.maps.splice(i, 1);
+      this.physicsLive?.removeMap(map);
       destroy();
+    };
+    const setTile = map.setTile.bind(map);
+    map.setTile = (col, row, what) => {
+      setTile(col, row, what);
+      this.physicsLive?.addMap(map);
     };
     // Big levels: keep the camera inside the map.
     if (!this.camera.hasBounds && (map.width > this.width || map.height > this.height)) this.camera.bounds(map.x, map.y, map.width, map.height);
@@ -204,6 +216,25 @@ export class Scene {
   isSolidAt(x: number, y: number): boolean {
     if (this.maps.some((m) => m.isSolidAt(x, y))) return true;
     return this.withTag('solid').some((a) => Math.abs(a.x - x) * 2 < a.width && Math.abs(a.y - y) * 2 < a.height);
+  }
+
+  /**
+   * Switch on real physics for this scene (downloads the first time, about 1 MB).
+   * Solid tiles become walls. actor.physics() calls this for you.
+   *
+   * ```js
+   * const physics = await this.physics({ gravity: 980 });
+   * physics.debug(); // see every shape
+   * ```
+   */
+  physics(opts: PhysicsOptions = {}): Promise<PhysicsWorld> {
+    if (!this.physicsWorld) {
+      physicsModule ??= import('./two/physics');
+      this.physicsWorld = physicsModule.then((m) => m.makePhysics(this, opts)).then((w) => (this.physicsLive = w));
+    } else if (opts.gravity !== undefined) {
+      void this.physicsWorld.then((w) => { w.gravity = opts.gravity!; });
+    }
+    return this.physicsWorld;
   }
 
   /** @internal Used by actor.behave(). */
@@ -222,6 +253,7 @@ export class Scene {
     actor.alive = false;
     const i = this.actors.indexOf(actor);
     if (i >= 0) this.actors.splice(i, 1);
+    this.physicsLive?.remove(actor);
     actor.keepLastPlace();
     actor.view.destroy();
   }
@@ -315,6 +347,7 @@ export class Scene {
     this.update(dt);
 
     for (const a of [...this.actors]) if (a.alive) a.step(dt);
+    this.physicsLive?.step(dt);
     this.motion.tick(dt);
 
     for (const t of this.tweens) t.step(dt);
@@ -341,6 +374,8 @@ export class Scene {
     this.motion.kill();
     this.sounds.forEach((s) => s.dispose());
     this.sounds = [];
+    this.physicsLive?.dispose();
+    this.physicsLive = undefined;
   }
 }
 

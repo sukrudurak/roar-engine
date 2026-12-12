@@ -13,5 +13,5 @@
     "baseUrl": ".",
     "paths": { "roar-engine": ["./src/index.ts"], "roar-engine/3d": ["./src/3d.ts"], "roar-engine/motion": ["./src/motion.ts"] }
   },
-  "include": ["src", "demo/main.ts", "demo/main3d.ts", "demo/toolbox.ts", "demo/motion.ts", "demo/platformer.ts"]
+  "include": ["src", "demo/main.ts", "demo/main3d.ts", "demo/toolbox.ts", "demo/motion.ts", "demo/platformer.ts", "demo/physics.ts"]
 }

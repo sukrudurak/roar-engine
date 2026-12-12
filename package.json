@@ -1,7 +1,7 @@
 {
   "name": "roar-engine",
   "version": "0.2.0",
-  "description": "Roar.js \u2014 a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
+  "description": "Roar.js — a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
   "keywords": [
     "2d",
     "3d",
@@ -67,6 +67,7 @@
     "test": "esbuild tests/motion.test.ts tests/two.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs"
   },
   "devDependencies": {
+    "@dimforge/rapier2d-compat": "^0.21.0",
     "pixi.js": "^8.23.0",
     "tsup": "^8.5.0",
     "typescript": "^5.9.0",
