@@ -69,7 +69,7 @@ async function run(name, launcher, contextOpts, base) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // Anything a page's security policy blocks is a mistake too.
-  page.on('console', (m) => { if (/Content.Security.Policy|Refused to/i.test(m.text()) && !m.text().includes('example.com')) errors.push(`blocked: ${m.text().slice(0, 160)}`); });
+  page.on('console', (m) => { if (/Content.Security.Policy|Refused to/i.test(m.text()) && !/\bhttps:\/\/example\.com\/x\b/.test(m.text())) errors.push(`blocked: ${m.text().slice(0, 160)}`); });
   try {
     for (const [path, title] of [['/', /Roar/], ['/api/', /Roar/], ['/privacy.html', /Privacy/], ['/check.html', /Device check/]]) {
       const r = await page.goto(base + path);

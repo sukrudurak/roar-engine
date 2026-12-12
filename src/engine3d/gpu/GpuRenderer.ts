@@ -33,7 +33,8 @@ interface Lists {
 }
 
 const said = new Set<string>();
-function note(what: string): void {
+/** Say once that something is not drawn by WebGPU yet. */
+export function note(what: string): void {
   if (said.has(what)) return;
   said.add(what);
   console.info(`[Roar.js] ${what} is drawn only with WebGL for now. Use new Game3D({ renderer: 'webgl' }) if your game needs it.`);

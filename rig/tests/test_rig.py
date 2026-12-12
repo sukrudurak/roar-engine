@@ -2,6 +2,11 @@
 Run: python rig/tests/test_rig.py   (needs bpy; makes the characters first if they are missing)"""
 import json, os, subprocess, sys, tempfile
 
+
+def read_json(path):
+    with open(path) as f:
+        return json.load(f)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RIG = os.path.join(HERE, '..', 'roar_rig.py')
 MODELS = os.path.join(HERE, 'models')
@@ -20,7 +25,7 @@ def main():
         for name, exp in EXPECT.items():
             rep = os.path.join(out, name + '.json')
             subprocess.run([sys.executable, RIG, 'auto', os.path.join(MODELS, name + '.glb'), '-o', os.path.join(out, name + '.glb'), '--report', rep], check=True, capture_output=True)
-            r = json.load(open(rep))
+            r = read_json(rep)
             checks = [('validation ok', r['ok']), ('pose found', r['pose'] == exp['pose']), ('three animations', r['animations'] == ['Idle', 'Walk', 'Wave']),
                       ('no stretch warnings', not r['warnings'])]
             for joint in ('left_wrist', 'left_knee', 'left_ankle', 'neck'):
@@ -33,7 +38,7 @@ def main():
         # --height: an image-to-3D model is about 1 m tall; Roar Rig scales it to game size first.
         rep = os.path.join(out, 'tall.json')
         subprocess.run([sys.executable, RIG, 'auto', os.path.join(MODELS, 't-pose-hero.glb'), '-o', os.path.join(out, 'tall.glb'), '--report', rep, '--height', '2.4'], check=True, capture_output=True)
-        r = json.load(open(rep))
+        r = read_json(rep)
         for label, ok in [('validation ok', r['ok']), (f"height 2.4 m (got {r['height']})", abs(r['height'] - 2.4) < 0.01)]:
             print(('ok   ' if ok else 'FAIL ') + f'--height: {label}')
             fails += not ok
@@ -47,7 +52,7 @@ def main():
             subprocess.run([sys.executable, '-c', code], check=True, capture_output=True)
             rep = os.path.join(out, f'turned{deg}.json')
             subprocess.run([sys.executable, RIG, 'auto', src, '-o', os.path.join(out, f'turned{deg}-rigged.glb'), '--report', rep], check=True, capture_output=True)
-            r = json.load(open(rep))
+            r = read_json(rep)
             got, want = r['joints']['left_wrist'], EXPECT['t-pose-hero']['left_wrist']
             d = sum((a - b) ** 2 for a, b in zip(got, want)) ** 0.5
             for label, ok in [('validation ok', r['ok']), ('no warnings', not r['warnings']), (f'left wrist back in place (off by {d:.3f})', d < TOL)]:

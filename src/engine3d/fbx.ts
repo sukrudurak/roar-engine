@@ -86,7 +86,7 @@ async function readTree(data: ArrayBuffer): Promise<FbxNode> {
     const node: FbxNode = { name, props, children: [] };
     while (p < end) {
       const [c, next] = readNode(p);
-      if (!c) { p = next; break; }
+      if (!c) break;
       node.children.push(c);
       p = next;
     }

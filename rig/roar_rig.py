@@ -16,7 +16,7 @@ import argparse, json, math, os, sys, time
 import bpy
 import bmesh
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Quaternion, Vector
 
 P = 'mixamorig:'
 
@@ -238,7 +238,6 @@ def analyse(pts, warnings):
             raise SystemExit('Could not follow the arms. Roar Rig needs arms held away from the body (T-pose or A-pose).')
         path = path[::-1]
         path = np.array(path)
-        tip = path[-1]
         tip = np.array([tip_pt[0], path[-1][1], path[-1][2]])
         # Joint lengths along the path.
         seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])

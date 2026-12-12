@@ -15,6 +15,10 @@ on:
       - '.github/workflows/desktop-app-check.yml'
   workflow_dispatch:
 
+# Read-only: these checks only build and upload test apps.
+permissions:
+  contents: read
+
 jobs:
   make:
     runs-on: ubuntu-latest

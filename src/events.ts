@@ -136,7 +136,21 @@ export function evaluate(v: Value, vars: Record<string, Value>, self?: Actor): V
 
 /** "Score: {score}" → "Score: 7" */
 export function fillText(text: string, vars: Record<string, Value>, self?: Actor): string {
-  return text.replace(/\{([^}]+)\}/g, (_, expr) => String(evaluate(expr, vars, self)));
+  // One pass from left to right (no regular expression, so long text cannot slow it down).
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('{', i);
+    const close = open < 0 ? -1 : text.indexOf('}', open + 1);
+    if (open < 0 || close < 0) { out += text.slice(i); break; }
+    out += text.slice(i, open);
+    const inner = text.slice(open + 1, close);
+    const nested = inner.lastIndexOf('{');
+    if (nested >= 0) { out += text.slice(open, open + 1 + nested); out += inner.length - nested - 1 > 0 ? String(evaluate(inner.slice(nested + 1), vars, self)) : '{}'; }
+    else out += inner.length ? String(evaluate(inner, vars, self)) : '{}';
+    i = close + 1;
+  }
+  return out;
 }
 
 const overlap = (a: Actor, b: Actor) => a !== b && a.alive && b.alive && a.overlaps(b);

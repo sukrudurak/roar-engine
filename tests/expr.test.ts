@@ -50,3 +50,16 @@ test('the calculator remembers at most 500 sums', () => {
   for (let i = 0; i < 1200; i++) evaluateExpr(`score + ${i}`, vars);
   assert.ok(cacheSize() <= 500);
 });
+
+test('text with {sums} is filled in one pass, and odd braces stay as they are', () => {
+  assert.equal(fillText('Score: {score} / {lives}', vars), 'Score: 7 / 3');
+  assert.equal(fillText('{score + 1} coins', vars), '8 coins');
+  assert.equal(fillText('no sums here', vars), 'no sums here');
+  assert.equal(fillText('half {open', vars), 'half {open');
+  assert.equal(fillText('empty {} braces', vars), 'empty {} braces');
+  assert.equal(fillText('a {b {score}', vars), 'a {b 7');
+  const t0 = performance.now();
+  fillText('{'.repeat(50000), vars);
+  fillText(`${'{a'.repeat(20000)}}`, vars);
+  assert.ok(performance.now() - t0 < 200, 'long odd text is still quick');
+});

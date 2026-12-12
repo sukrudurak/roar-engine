@@ -6,6 +6,12 @@
 
 # Roar.js
 
+[![Tests](https://github.com/sukrudurak/roar-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/sukrudurak/roar-engine/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/sukrudurak/roar-engine/actions/workflows/codeql.yml/badge.svg)](https://github.com/sukrudurak/roar-engine/actions/workflows/codeql.yml)
+[![Deploy](https://github.com/sukrudurak/roar-engine/actions/workflows/pages.yml/badge.svg)](https://github.com/sukrudurak/roar-engine/actions/workflows/pages.yml)
+[![npm](https://img.shields.io/npm/v/roar-engine)](https://www.npmjs.com/package/roar-engine)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+
 **A friendly web game engine for everyone.**
 Make 2D and 3D browser games with a few lines of JavaScript. One package, nothing else to install.
 
@@ -273,6 +279,14 @@ npm run dev
 - **Phase 7** 🦴 Roar Rig — stage 1 ✅ automatic humanoid rigging (`python rig/roar_rig.py auto hero.glb -o hero-rigged.glb`, Mixamo bone names, Idle/Walk/Wave, `actor.showSkeleton()`; [demo](https://sukrudurak.github.io/roar-engine/rig.html), [how](rig/README.md)); next: fingers, IK, retargeting, creatures
 - **Phase 8** ⚡ WebGPU with automatic WebGL 2 fallback — 2D ✅ (`new Game({ renderer: 'auto' })`, `game.rendererName`); 3D ✅ (WebGPU by default, `'webgl'` to opt out: shapes, models, characters, lights, shadows, bulb shadows, fog, painted sky, water, mirrors, fire, particles, sprites, glow, all screen effects, 3D clouds and cloud shadows; VR switches to WebGL on headsets) — see [the plan](docs/WEBGPU-PLAN.md)
 - **Phase 9** 🪄 Roar Create — stage 1 ✅ a T-pose picture becomes a 3D model (free TRELLIS by Microsoft, called from your browser; TRELLIS.2 with a PRO token), Roar Rig adds the bones on your computer (`--height 1.8`), and it plays Idle, Walk and Wave ([try it](https://sukrudurak.github.io/roar-engine/create.html), [plan](docs/ROAR-CREATE-PLAN.md))
+
+## Quality and support
+
+- **Tested on every change** in Chromium, Firefox, WebKit (Safari's engine) and an iPhone profile, plus 80 unit tests,
+  a size budget and a security audit. See the [quality report](docs/QUALITY.md).
+- **Measured speed:** [PERFORMANCE.md](docs/PERFORMANCE.md) · check any device at the [device check](https://sukrudurak.github.io/roar-engine/check.html)
+  and [performance](https://sukrudurak.github.io/roar-engine/bench.html) pages.
+- **Which browsers, versions and changes to expect:** [SUPPORT.md](docs/SUPPORT.md). **Security:** [SECURITY.md](SECURITY.md).
 
 ## Privacy
 

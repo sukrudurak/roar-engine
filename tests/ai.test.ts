@@ -1,7 +1,7 @@
 // The AI helper keeps only events the sheet understands, for objects that exist, and reads replies with or without fences.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanEvents, parseReply, systemPrompt, SCHEMA, schemaFor } from '../editor/src/ai';
+import { cleanEvents, parseReply, systemPrompt, schemaFor } from '../editor/src/ai';
 
 const project: any = {
   format: 'roar-project', version: 1, name: 'T', game: { width: 960, height: 540 }, assets: [{ id: 'a', name: 'ding', type: 'sound', url: '' }],

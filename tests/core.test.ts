@@ -104,3 +104,11 @@ test('script helpers: scripts get create/update hooks, mistakes are reported onc
   assert.equal(gameVars(game, {}).score, 3);              // one set of variables per game
   assert.doesNotThrow(() => { lmsHelper().complete(); lmsHelper().score(1, 2); portalHelper().happy?.(); });
 });
+
+test('an old API name warns once with what to use instead', async () => {
+  const { deprecated } = await import('../src/deprecate');
+  const warn = console.warn; const said: string[] = []; console.warn = (m: string) => { said.push(m); };
+  try { deprecated('scene.oldThing()', 'scene.newThing()', '0.5'); deprecated('scene.oldThing()', 'scene.newThing()', '0.5'); } finally { console.warn = warn; }
+  assert.equal(said.length, 1);
+  assert.match(said[0], /newThing/);
+});
