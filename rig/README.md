@@ -5,6 +5,8 @@ Give it a character with no bones; get back an animated `.glb` with a skeleton, 
 ```sh
 pip install bpy==5.3.0          # Blender as a Python module (Python 3.13)
 python rig/roar_rig.py auto hero.glb -o hero-rigged.glb --report hero.json
+# a model from an image-to-3D tool (about 1 m tall)? make it game size first:
+python rig/roar_rig.py auto hero.glb -o hero-rigged.glb --height 1.8
 ```
 
 Then in a game:

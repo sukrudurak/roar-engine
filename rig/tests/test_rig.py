@@ -30,6 +30,13 @@ def main():
             for label, ok in checks:
                 print(('ok   ' if ok else 'FAIL ') + f'{name}: {label}')
                 fails += not ok
+        # --height: an image-to-3D model is about 1 m tall; Roar Rig scales it to game size first.
+        rep = os.path.join(out, 'tall.json')
+        subprocess.run([sys.executable, RIG, 'auto', os.path.join(MODELS, 't-pose-hero.glb'), '-o', os.path.join(out, 'tall.glb'), '--report', rep, '--height', '2.4'], check=True, capture_output=True)
+        r = json.load(open(rep))
+        for label, ok in [('validation ok', r['ok']), (f"height 2.4 m (got {r['height']})", abs(r['height'] - 2.4) < 0.01)]:
+            print(('ok   ' if ok else 'FAIL ') + f'--height: {label}')
+            fails += not ok
     print('passed' if not fails else f'{fails} failed')
     sys.exit(1 if fails else 0)
 

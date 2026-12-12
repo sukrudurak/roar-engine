@@ -68,6 +68,24 @@ def load(path):
     return meshes, notes
 
 
+def fit_height(meshes, height):
+    """Scale the character to `height` metres, feet on the floor and centred (image-to-3D models come out about 1 m)."""
+    from mathutils import Matrix, Vector
+    lo, hi = Vector((1e9, 1e9, 1e9)), Vector((-1e9, -1e9, -1e9))
+    for m in meshes:
+        for v in m.data.vertices:
+            for k in range(3):
+                lo[k] = min(lo[k], v.co[k]); hi[k] = max(hi[k], v.co[k])
+    h = hi.z - lo.z
+    if h <= 0:
+        return
+    k = height / h
+    move = Matrix.Translation((-(lo.x + hi.x) / 2 * k, -(lo.y + hi.y) / 2 * k, -lo.z * k))
+    for m in meshes:
+        m.data.transform(move @ Matrix.Scale(k, 4))
+        m.data.update()
+
+
 def all_points(meshes, n=80000):
     """Points spread evenly over the surface (slicing only the mesh corners misses long, thin triangles)."""
     tris, verts = [], []
@@ -521,6 +539,9 @@ def auto(args):
     warnings, notes = [], []
     meshes, n = load(args.input)
     notes += n
+    if args.height:
+        fit_height(meshes, args.height)
+        notes.append(f'Scaled to {args.height} m tall, feet on the floor.')
     pts = all_points(meshes)
     b = analyse(pts, warnings)
     rig = build_skeleton(b)
@@ -570,6 +591,7 @@ def main():
     a.add_argument('-o', '--output', required=True)
     a.add_argument('--type', default='humanoid', choices=['humanoid'])
     a.add_argument('--report')
+    a.add_argument('--height', type=float, help='scale the character to this many metres tall first (for example 1.8)')
     a.add_argument('--no-animations', action='store_true')
     a.add_argument('--force', action='store_true', help='save even if validation fails')
     args = ap.parse_args(argv)

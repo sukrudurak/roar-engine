@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Roar Create — picture to 3D character</title>
+  <link rel="icon" href="./favicon.png" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #10121c; color: #e8e8f0; font: 14px system-ui, sans-serif; overflow: hidden; }
+    #panel { position: fixed; left: 12px; top: 12px; bottom: 12px; width: 360px; overflow-y: auto; background: #14161ff0; border: 1px solid #2a2d3d; border-radius: 12px; padding: 12px 14px; z-index: 5; box-sizing: border-box; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    h2 { font-size: 13px; margin: 14px 0 4px; display: flex; align-items: center; gap: 8px; }
+    h2 .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #2a2d3d; font-size: 11px; }
+    h2.done .n { background: #3ee6b0; color: #0e0e18; }
+    p, li { margin: 4px 0; font-size: 12px; opacity: 0.88; line-height: 1.45; }
+    ul { padding-left: 18px; margin: 4px 0; }
+    button, label.btn { font: 600 12px system-ui, sans-serif; margin: 4px 4px 0 0; padding: 7px 12px; border-radius: 999px; border: 1px solid #3a3e55; background: #1e2130; color: #e8e8f0; cursor: pointer; display: inline-block; }
+    button.main { background: #3ee6b0; color: #0e0e18; border-color: #3ee6b0; }
+    button.on { background: #3ee6b0; color: #0e0e18; border-color: #3ee6b0; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    input[type=file] { display: none; }
+    input[type=password], select { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 8px; border-radius: 8px; border: 1px solid #3a3e55; background: #0e1018; color: #e8e8f0; font: 12px system-ui, sans-serif; }
+    #thumb { display: none; max-width: 100%; max-height: 160px; margin-top: 6px; border-radius: 8px; background: repeating-conic-gradient(#20232f 0 25%, #191b25 0 50%) 0 0 / 16px 16px; }
+    .status { font: 12px ui-monospace, monospace; margin-top: 6px; white-space: pre-wrap; }
+    .status.err { color: #ff9b8a; }
+    .status.ok { color: #3ee6b0; }
+    pre { background: #0b0d14; border: 1px solid #262a3a; border-radius: 8px; padding: 8px; font: 11px ui-monospace, monospace; white-space: pre-wrap; margin: 6px 0 0; }
+    pre .k { color: #c586c0; } pre .s { color: #ce9178; } pre .f { color: #dcdcaa; } pre .c { color: #6a9955; } pre .v { color: #9cdcfe; }
+    .note { font-size: 11px; opacity: 0.7; }
+    a { color: #8fd3ff; font-size: 12px; }
+    #drop { position: fixed; inset: 0; display: none; place-items: center; background: #3ee6b033; border: 3px dashed #3ee6b0; z-index: 9; font: 600 22px system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>🪄 Roar Create</h1>
+    <p>Turn a picture of a character into a 3D character that can walk and wave, ready for a Roar.js game.</p>
+
+    <h2 id="h1"><span class="n">1</span>Choose a picture</h2>
+    <ul>
+      <li>One character, standing in a <b>T-pose</b> (arms straight out to the sides), seen from the front.</li>
+      <li>Whole body in view, plain background. Your own drawing or a picture you may use.</li>
+    </ul>
+    <label class="btn" for="pic">Choose picture…</label><button id="sample">Use the sample</button>
+    <input id="pic" type="file" accept="image/png,image/jpeg,image/webp" />
+    <img id="thumb" alt="Your picture" />
+
+    <h2 id="h2"><span class="n">2</span>Make the 3D model</h2>
+    <p>Made by <a href="https://huggingface.co/spaces/microsoft/TRELLIS.2" target="_blank" rel="noopener">TRELLIS.2</a>, Microsoft's free image-to-3D model on Hugging Face. <b>Your picture is sent there.</b> It takes 1–3 minutes.</p>
+    <select id="detail">
+      <option value="512">Light — best for games (faster)</option>
+      <option value="1024">Detailed</option>
+    </select>
+    <details>
+      <summary class="note">Busy or out of free turns? Use your own Hugging Face token</summary>
+      <p class="note">Free turns are shared by everyone on your internet connection. A free Hugging Face account gives you more: make a <b>read</b> token at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> and paste it here. It is only kept on this page until you close it.</p>
+      <input id="token" type="password" placeholder="hf_…" autocomplete="off" />
+    </details>
+    <button id="make" class="main" disabled>Make 3D model</button>
+    <div id="status" class="status"></div>
+    <p class="note">Or make it on the <a href="https://huggingface.co/spaces/microsoft/TRELLIS.2" target="_blank" rel="noopener">TRELLIS.2 page</a> yourself and bring the file here:</p>
+    <label class="btn" for="glbIn">Open a .glb…</label>
+    <input id="glbIn" type="file" accept=".glb" />
+
+    <h2 id="h3"><span class="n">3</span>Check it and add bones</h2>
+    <p>Turn the model with the mouse. Happy? Download it, then let <b>Roar Rig</b> add the skeleton on your computer (it uses Blender, which is free):</p>
+    <button id="download" disabled>Download model (.glb)</button>
+    <pre id="cmd"><span class="c"># once: Blender as a Python module (Python 3.13)</span>
+pip install bpy==5.3.0
+<span class="c"># then, in the folder with your model:</span>
+python roar_rig.py auto <span class="s">character.glb</span> -o <span class="s">character-rigged.glb</span> --height <span class="v">1.8</span></pre>
+    <p><a href="https://raw.githubusercontent.com/sukrudurak/roar-engine/main/rig/roar_rig.py" target="_blank" rel="noopener" download>Download roar_rig.py</a> · <a href="https://github.com/sukrudurak/roar-engine/tree/main/rig" target="_blank" rel="noopener">How Roar Rig works</a></p>
+    <p class="note">Roar Rig checks every rig and refuses to save one that would bend badly.</p>
+
+    <h2 id="h4"><span class="n">4</span>Bring it back and play</h2>
+    <label class="btn" for="rigIn">Open the rigged .glb…</label>
+    <input id="rigIn" type="file" accept=".glb" />
+    <div id="anims"></div>
+
+    <h2 id="h5"><span class="n">5</span>Use it in your game</h2>
+    <pre><span class="k">const</span> <span class="v">hero</span> = <span class="k">await</span> <span class="k">this</span>.<span class="f">model</span>(<span class="s">'character-rigged.glb'</span>, <span class="v">0</span>, <span class="v">0</span>, <span class="v">0</span>);
+<span class="v">hero</span>.<span class="f">play</span>(<span class="s">'Walk'</span>);   <span class="c">// Idle, Walk, Wave</span></pre>
+    <p class="note">3D models by TRELLIS.2 (Microsoft, MIT licence). Check that you have the right to use the picture you upload.</p>
+    <p><a href="./rig.html">Roar Rig demo</a> · <a href="./toolbox.html">3D Toolbox</a> · <a href="./index.html">Home</a></p>
+  </div>
+  <div id="drop">Drop a .glb here</div>
+  <script type="module" src="./create.ts"></script>
+</body>
+</html>

@@ -268,7 +268,7 @@ npm run dev
 - **Phase 5** ✅ templates and the AI helper (*Describe it*) in the editor — later: cloud save
 - **Phase 7** 🦴 Roar Rig — stage 1 ✅ automatic humanoid rigging (`python rig/roar_rig.py auto hero.glb -o hero-rigged.glb`, Mixamo bone names, Idle/Walk/Wave, `actor.showSkeleton()`; [demo](https://sukrudurak.github.io/roar-engine/rig.html), [how](rig/README.md)); next: fingers, IK, retargeting, creatures
 - **Phase 8** ⚡ WebGPU with automatic WebGL 2 fallback — 2D ✅ (`new Game({ renderer: 'auto' })`, `game.rendererName`); 3D ✅ (WebGPU by default, `'webgl'` to opt out: shapes, models, characters, lights, shadows, bulb shadows, fog, painted sky, water, mirrors, fire, particles, sprites, glow, all screen effects, 3D clouds and cloud shadows; VR switches to WebGL on headsets) — see [the plan](docs/WEBGPU-PLAN.md)
-- **Phase 9 (idea, last)** 🪄 Roar Create: upload a T-pose image and get a rigged 3D character — see [the idea](docs/ROAR-CREATE-PLAN.md)
+- **Phase 9** 🪄 Roar Create — stage 1 ✅ a T-pose picture becomes a 3D model (free TRELLIS.2, called from your browser), Roar Rig adds the bones on your computer (`--height 1.8`), and it plays Idle, Walk and Wave ([try it](https://sukrudurak.github.io/roar-engine/create.html), [plan](docs/ROAR-CREATE-PLAN.md))
 
 ## Credits
 

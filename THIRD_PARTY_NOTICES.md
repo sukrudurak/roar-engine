@@ -275,3 +275,29 @@ SOFTWARE.
 Used by `scene.model()` for Draco-compressed .glb files; downloaded only when such a model loads.
 https://github.com/google/draco — Copyright Google LLC (the Draco authors). Licensed under the Apache License 2.0
 (the full text is in the Rapier section above; the same licence applies).
+
+---
+
+## Demo site only (not in the npm package)
+
+The Roar Create page on the demo site (`demo/create.html`) downloads these when someone makes a 3D model. They are not part of the `roar-engine` package.
+
+### Gradio browser client (`@gradio/client`)
+
+https://github.com/gradio-app/gradio — Copyright Gradio. Licensed under the Apache License 2.0 (the same text as in the Rapier section above).
+
+### fetch-event-stream (used by the Gradio client)
+
+MIT License
+
+Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+### TRELLIS.2 (the 3D model maker, called over the internet)
+
+https://github.com/microsoft/TRELLIS.2 — Microsoft, MIT licence. Roar Create calls the public TRELLIS.2 demo on Hugging Face; no TRELLIS.2 code is included.
