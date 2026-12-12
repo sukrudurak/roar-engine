@@ -63,8 +63,13 @@ async function test2D(): Promise<void> {
   const el = box('2D');
   const red = { c: [0, 0, 0] as [number, number, number] };
   class S extends Scene { create() { this.rect(this.width / 2, this.height / 2, this.width, this.height, '#ff2020'); } }
-  const g = new Game({ width: 240, height: 135, parent: el, background: '#000000' });
-  (window as any).g2d = g;
+  let g: Game;
+  try {
+    g = new Game({ width: 240, height: 135, parent: el, background: '#000000' });
+  } catch (e) {
+    add('2D drawing', `cannot run here: ${(e as Error).message}`, 'no');
+    return;
+  }
   try {
     await g.start(S);
     await wait(300);
@@ -92,7 +97,13 @@ async function test3D(renderer: 'webgl' | 'webgpu'): Promise<void> {
       this.box(0, 0, 0, { x: 4, y: 3, z: 0.1 }, { color: '#ff2020', unlit: true });
     }
   }
-  const g = new Game3D({ width: 240, height: 135, parent: el, renderer });
+  let g: Game3D;
+  try {
+    g = new Game3D({ width: 240, height: 135, parent: el, renderer });
+  } catch (e) {
+    add(label, `cannot run here: ${(e as Error).message.replace('[Roar.js] ', '')}`, 'no');
+    return;
+  }
   try {
     const t0 = performance.now();
     await g.start(S);
@@ -123,6 +134,7 @@ async function test3D(renderer: 'webgl' | 'webgpu'): Promise<void> {
 
 (async () => {
   rows.length = 0;
+  window.addEventListener('error', (e) => add('Unexpected error', e.message, 'no'));
   await graphicsInfo();
   await test2D();
   await test3D('webgl');

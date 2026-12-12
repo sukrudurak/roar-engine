@@ -9,3 +9,4 @@ editor/mobile/.make-test-app.out.mjs
 test-app/
 __pycache__/
 *.pyc
+coverage/

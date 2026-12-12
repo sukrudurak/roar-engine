@@ -1,7 +1,7 @@
 {
   "name": "roar-engine",
   "version": "0.3.1",
-  "description": "Roar.js — a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
+  "description": "Roar.js \u2014 a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
   "keywords": [
     "2d",
     "3d",
@@ -63,12 +63,17 @@
     "dev": "vite demo",
     "demo:build": "vite build demo && node editor/build-player.mjs && vite build editor && typedoc",
     "docs:api": "typedoc",
-    "smoke": "node scripts/smoke-test.mjs",
+    "smoke": "node scripts/e2e.mjs --quick",
+    "e2e": "node scripts/e2e.mjs",
+    "size": "node scripts/size-budget.mjs",
+    "e2e:ci": "xvfb-run -a node scripts/e2e.mjs",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs",
+    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs",
     "editor": "node editor/build-player.mjs && vite editor",
-    "check": "tsc --noEmit && tsc -p editor/tsconfig.json"
+    "check": "tsc --noEmit && tsc -p editor/tsconfig.json",
+    "test:build": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning --sourcemap",
+    "coverage": "npm run test:build && c8 --exclude-after-remap -x 'node_modules/**' -x 'tests/**' -x 'editor/**' -x 'scripts/**' --all --src src -x 'demo/**' -x 'rig/**' -x '**/*.d.ts' -x 'dist/**' -x 'demo-dist/**' -x '.test-build/**' -x 'coverage/**' --reporter=text-summary --reporter=json-summary --report-dir=coverage node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
@@ -77,6 +82,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "c8": "^12.0.0",
     "draco3d": "^1.5.9",
     "esbuild": "^0.27.7",
     "fflate": "^0.8.4",

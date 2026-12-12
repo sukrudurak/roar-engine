@@ -1,0 +1,60 @@
+name: Tests
+
+# Every push and every pull request: type checks, unit tests with coverage, the size budget, a security audit of
+# what users install, and end-to-end tests in Chromium, Firefox, WebKit (Safari's engine) and an iPhone profile.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check (engine and editor)
+        run: npm run check
+      - name: Unit tests with coverage
+        run: npm run coverage
+      - name: Build the package
+        run: npm run build
+      - name: No other companies' names in the public types
+        run: test "$(grep -ciE 'rapier|dimforge|pixi|three|draco|meshopt|gradio' dist/index.d.ts dist/3d.d.ts | awk -F: '{s+=$2} END {print s}')" = "0"
+      - name: Build the players
+        run: node editor/build-player.mjs
+      - name: Size budget
+        run: npm run size
+      - name: Security audit of what users install
+        run: npm audit --omit=dev --audit-level=high
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+
+  browsers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run demo:build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: End-to-end tests in four browsers
+        run: npm run e2e:ci
