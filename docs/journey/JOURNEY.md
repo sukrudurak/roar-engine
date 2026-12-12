@@ -26,6 +26,7 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 | 2026-12-12 | **Phase 2** — the **Roar Engine editor** in the browser: scene view, objects, inspector, assets, behaviours, physics, Roar.js scripts per object (like C# on Unity), Play/Stop with a script console, undo/redo, autosave, `.roar.json` project format + `playProject()` | 51018e2 | ![](img/2026-12-12-phase2-editor-inspector.jpg) ![](img/2026-12-12-phase2-editor-play.jpg) ![](img/2026-12-12-phase2-editor-script-console.jpg) |
 | 2026-12-12 | **Phase 3** — **event sheets** (no code): *When … → Do …* rows with Construct-style picking, game-wide variables, 14 conditions and 16 actions; the starter collects coins with events and pulses them with a Roar.js script; 30 automatic tests | c2d06b5 | ![](img/2026-12-12-phase3-event-sheet.jpg) ![](img/2026-12-12-phase3-events-playing.jpg) |
 | 2026-12-12 | **Phase 6 starts** — **Export** from the editor: web game `.zip` (about 500 KB, plays from disk, itch.io ready), installable phone app (PWA, offline), one HTML file, embed code; small player without physics, full player when needed; licences included | 142d876 | ![](img/2026-12-12-phase6-export-dialog.jpg) ![](img/2026-12-12-phase6-exported-game-from-disk.jpg) |
+| 2026-12-12 | **Phone apps** — Export → Phone app makes a Capacitor 8 project with a free GitHub cloud build and `codemagic.yaml`; the **Export Guide** shows one path per computer and phone, step by step. Proof: the *Phone app check* workflow built a real 4.7 MB Android `.apk` and an iPhone simulator app from the starter game | ad0c2a1 | ![](img/2026-12-12-phase6-phone-app-guide.jpg) ![](img/2026-12-12-phase6-phone-app-guide-iphone.jpg) |
 
 ## Numbers worth showing in the clip
 
@@ -33,6 +34,7 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 - Gem Garden colours match the Three.js version within a few values (checked by script).
 - Automatic tests: 18 (Motion) → 26 (2D behaviours, collisions, camera) → 30 (event sheets).
 - Every extra downloads only when a game first uses it (checked by watching network requests).
+- The starter game became a 4.7 MB Android app, built for free in the cloud.
 - An exported game is about 500 KB zipped (no physics) and plays straight from a computer's disk.
 - 2D core stays small; physics (about 1.3 MB compressed) downloads only for games that call `physics()`.
 

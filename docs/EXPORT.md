@@ -8,6 +8,7 @@ Exports contain only game files for a web browser: no programs that install them
 | **Web game (.zip)** | `index.html`, `project.js` (your game), `roar-player.js` (the engine), `LICENSES.txt`, `README.txt` | itch.io, GitHub Pages, any website, or double-click `index.html` to play offline |
 | + **Installable app (PWA)** | adds `manifest.webmanifest`, `sw.js` and two icons | "Add to Home Screen" on phones and tablets, plays offline after the first visit — free, no app store |
 | **One HTML file** | everything in one `.html` | emailing, sharing on a USB stick, a quick test |
+| **Phone app** | an app project (Capacitor 8) with your game, icon, splash, a free GitHub cloud build, `codemagic.yaml` and `GUIDE.md` | a real Android app (.apk) today; iPhone/TestFlight and the stores with developer accounts |
 | **Embed code** | an `<iframe>` for your hosted game | putting the game inside a school site, blog or portfolio |
 
 ## Size
@@ -29,7 +30,25 @@ An installable app needs the game online on `https`; then open its address on th
 also works when opened straight from a computer's disk (no web server needed). The player is built by
 `node editor/build-player.mjs` (in two versions: without and with physics) and the licences of the code inside go into `LICENSES.txt`.
 
+## Phone apps (Android and iPhone)
+
+Choose **Export → Phone app**, give the app a name and an id (like `com.yourname.mygame`) and download the app project.
+The **Export Guide** in the same window shows one path for your computer and phone, one step at a time, with ticks it remembers
+and a Print button. The cloud path is the default because it is the same on every computer:
+
+1. Upload the unzipped project to a new GitHub repository (free).
+2. The included workflow builds an **Android app (.apk)** and an **iPhone test build** on GitHub's computers.
+3. Download `app-debug.apk` from the run's Artifacts and install it on any Android phone.
+
+Real iPhones need signed apps: a free Apple account on a Mac works for your own iPhone (7 days at a time);
+TestFlight and the App Store need the Apple Developer Program (99 USD a year; schools can ask for a fee waiver) and the
+included `codemagic.yaml` (Codemagic gives personal accounts free macOS build minutes each month, so no Mac is needed).
+Google Play needs a developer account (25 USD once). The installable web app (PWA) stays the free route on every phone.
+
+**Proof it works:** the roar-engine repository runs the *Phone app check* workflow, which makes the app project for the
+starter game exactly like the editor and builds both the Android `.apk` and the iPhone simulator app.
+
 ## Coming next (Phase 6)
 
-Android and iPhone app projects (Capacitor) with a step-by-step guide, Windows/Mac/Linux apps, a SCORM package for Moodle,
+Windows/Mac/Linux apps, a SCORM package for Moodle,
 and a Unity starter export.
