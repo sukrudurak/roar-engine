@@ -11,6 +11,8 @@ import {
   AmbientLight, Camera, DirectionalLight, Geometry, HemisphereLight, InstancedMesh, Line, Mesh, Node3D,
   PointLight, Points, Scene, SkinnedMesh, SpotLight, Sprite, Texture,
 } from '../scene';
+import { EFFECTS } from './effects';
+import { ORDER, GRADES, type PostOptions } from '../postinfo';
 import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
 
 const FRAME_SIZE = 880;
@@ -51,8 +53,9 @@ export class GpuRenderer {
   shadows = true;
   /** Glow (bloom); null = off. */
   glow: { strength: number; radius: number; threshold: number } | null = null;
-  post = new Map<string, unknown>();
-  postChain?: unknown;
+  post = new Map<string, PostOptions>();
+  /** Effects run inside this renderer, so the WebGL effects module is never loaded. */
+  postChain: unknown = 'webgpu';
   target: unknown = null;
   time = 0;
   fx?: unknown;
@@ -185,7 +188,6 @@ export class GpuRenderer {
   render(scene: Scene, camera: Camera): void {
     const d = this.device;
     this.info.drawCalls = 0;
-    if (this.post.size) note('Screen effects other than glow');
     scene.updateWorld();
     if (!camera.manual) {
       if (!camera.parent) camera.updateWorld();
@@ -268,23 +270,28 @@ export class GpuRenderer {
     if (!this.msaa || this.msaa.width !== W || this.msaa.height !== H) {
       this.msaa?.destroy(); this.depth?.destroy();
       this.msaa = d.createTexture({ size: [W, H], format: this.format, sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-      this.depth = d.createTexture({ size: [W, H], format: 'depth24plus', sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      this.depth = d.createTexture({ size: [W, H], format: 'depth24plus', sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     }
     const bg = scene.background ?? this.clearColor;
     const encS = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
     const out = this.ctx.getCurrentTexture();
     const hdrT = this.hdr ? this.ensureHdr(W, H) : undefined;
+    // With screen effects on, the finished picture goes into a texture first and the effects write to the screen.
+    const effects = ORDER.filter((n) => this.post.has(n));
+    const fxT = effects.length ? this.ensureFx(W, H) : undefined;
+    const pic = fxT ? fxT.a : out;
     const pass = enc.beginRenderPass({
       colorAttachments: [hdrT
         ? { view: hdrT.ms.createView(), resolveTarget: hdrT.scene.createView(), clearValue: { r: bg[0], g: bg[1], b: bg[2], a: 0 }, loadOp: 'clear', storeOp: 'discard' }
-        : { view: this.msaa.createView(), resolveTarget: out.createView(), clearValue: { r: encS(bg[0]), g: encS(bg[1]), b: encS(bg[2]), a: 1 }, loadOp: 'clear', storeOp: 'discard' }],
-      depthStencilAttachment: { view: this.depth!.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+        : { view: this.msaa.createView(), resolveTarget: pic.createView(), clearValue: { r: encS(bg[0]), g: encS(bg[1]), b: encS(bg[2]), a: 1 }, loadOp: 'clear', storeOp: 'discard' }],
+      depthStencilAttachment: { view: this.depth!.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: fxT ? 'store' : 'discard' },
     });
     if (env && scene.skyBackground) this.drawSky(pass, scene, camera, env, this.bgBuf);
     pass.setBindGroup(0, this.frameGroupFor(this.frameBuf, shadowTex, envTex, cube));
     this.drawLists(pass, L, camera, slot, !!env && scene.envStrength > 0, true, scene);
     pass.end();
-    if (hdrT) this.glowPasses(enc, hdrT, out);
+    if (hdrT) this.glowPasses(enc, hdrT, pic);
+    if (fxT) this.effectPasses(enc, fxT, out, effects, camera, L, slot, envTex);
     const want = this.wanted.splice(0);
     let read: GPUBuffer | undefined, row = 0;
     if (want.length) {
@@ -562,6 +569,10 @@ export class GpuRenderer {
   private out: GPUTextureFormat = 'bgra8unorm';
   private hdrTargets?: { w: number; h: number; ms: GPUTexture; scene: GPUTexture; bright: GPUTexture; levels: { a: GPUTexture; b: GPUTexture }[] };
   private postBufs: GPUBuffer[] = [];
+  private fxTargets?: { w: number; h: number; a: GPUTexture; b: GPUTexture; mask: GPUTexture; prev: GPUTexture };
+  private fxBufs: GPUBuffer[] = [];
+  private fxLayout?: GPUBindGroupLayout;
+  private prevViewProj?: Float32Array;
   private useEnv = false;
   private wanted: ((img: ImageData) => void)[] = [];
   /** @internal The next picture drawn, read back from the GPU (for tests and film frames). */
@@ -768,6 +779,125 @@ export class GpuRenderer {
       { binding: 2, resource: smp },
       ...t.levels.map((l, i) => ({ binding: 3 + i, resource: l.b.createView() })),
     ]);
+  }
+
+  private ensureFx(W: number, H: number) {
+    const t = this.fxTargets;
+    if (t && t.w === W && t.h === H) return t;
+    if (t) for (const x of [t.a, t.b, t.mask, t.prev]) x.destroy();
+    const U = GPUTextureUsage;
+    const tex = (format: GPUTextureFormat) => this.device.createTexture({ size: [W, H], format, usage: U.RENDER_ATTACHMENT | U.TEXTURE_BINDING | U.COPY_SRC | U.COPY_DST });
+    this.fxTargets = { w: W, h: H, a: tex(this.format), b: tex(this.format), mask: tex('rgba8unorm'), prev: tex(this.format) };
+    // The trail starts from a black picture.
+    const enc = this.device.createCommandEncoder();
+    enc.beginRenderPass({ colorAttachments: [{ view: this.fxTargets.prev.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] }).end();
+    this.device.queue.submit([enc.finish()]);
+    return this.fxTargets;
+  }
+
+  /** The screen effects, in the same fixed order as the WebGL chain: picture → effect → effect → … → screen. */
+  private effectPasses(enc: GPUCommandEncoder, t: NonNullable<GpuRenderer['fxTargets']>, out: GPUTexture, names: string[], camera: Camera, L: Lists, slot: Map<Node3D, number>, envTex: GPUTexture): void {
+    const d = this.device;
+    const list = [...names];
+    if (list[list.length - 1] === 'trail') list.push('copy');
+    const smp = this.samplers.get('glow') ?? (() => { const x = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }); this.samplers.set('glow', x); return x; })();
+    this.fxLayout ??= d.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled: SAMPLES > 1 } },
+      { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+    ] });
+    const vp = mat4.multiply(mat4.create(), camera.projection, camera.view) as Float32Array;
+    const inv = (mat4.invert(mat4.create(), vp) ?? mat4.create()) as Float32Array;
+    // Where the sun is on screen (god rays).
+    let sunOn = 0, su = 0.5, sv = 0.5, sunColor: number[] = [1, 0.9, 0.7];
+    const sun = L.dirs[0];
+    if (sun) {
+      const v = sun.worldPosition().sub(sun.target.worldPosition()).normalize();
+      const k = Math.max(sun.color[0], sun.color[1], sun.color[2]) || 1;
+      sunColor = [sun.color[0] / k, sun.color[1] / k, sun.color[2] / k];
+      const cp = camera.worldPosition(), far = camera.far * 0.5;
+      const w = [cp.x + v.x * far, cp.y + v.y * far, cp.z + v.z * far, 1];
+      const c = [0, 1, 2, 3].map((r) => vp[r] * w[0] + vp[4 + r] * w[1] + vp[8 + r] * w[2] + vp[12 + r] * w[3]);
+      if (c[3] > 0) { su = c[0] / c[3] * 0.5 + 0.5; sv = c[1] / c[3] * 0.5 + 0.5; sunOn = 1; }
+    }
+    let src = t.a, dst = t.b;
+    list.forEach((name, i) => {
+      const o = (this.post.get(name) ?? {}) as PostOptions;
+      const last = i === list.length - 1;
+      if (name === 'outline') this.outlineMask(enc, t.mask, o.meshes ?? [], slot, envTex);
+      // Each effect's numbers: see the struct P at the top of effects.ts.
+      const u = new Float32Array(56);
+      u.set([t.w, t.h, this.time, o.strength ?? 1, camera.near, camera.far]);
+      let a = 0, b = 0, c: number[] = [0, 0, 0, 0];
+      if (name === 'ao') a = o.radius ?? 0.5;
+      else if (name === 'focus') { a = o.focus ?? 10; b = o.blur ?? 1; c = [o.anamorphic ? 1.8 : 1, 0, 0, 0]; }
+      else if (name === 'godRays') { c = [su, sv, sunOn, 0]; u.set([...sunColor, 0], 20); }
+      else if (name === 'outline') { a = o.size ?? 2; c = [...(o.color ?? [1, 0.55, 0.1]), 0]; }
+      else if (name === 'pixel' || name === 'dots' || name === 'halftone') a = o.size ?? 6;
+      else if (name === 'film') a = o.grey ? 1 : 0;
+      else if (name === 'letterbox') a = o.size ?? 2.39;
+      else if (name === 'grade') {
+        const g = GRADES[o.preset ?? 'film'] ?? GRADES.film;
+        c = [g.sat, g.contrast, g.warm, g.tint];
+        u.set([...g.lift, 0], 12); u.set([...g.gain, 0], 16);
+      }
+      u[6] = a; u[7] = b; u.set(c, 8);
+      u.set(inv, 24); u.set(this.prevViewProj ?? vp, 40);
+      let buf = this.fxBufs[i];
+      if (!buf) { buf = d.createBuffer({ size: u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.fxBufs[i] = buf; }
+      d.queue.writeBuffer(buf, 0, u);
+      const target = last ? out : dst;
+      const key = `fx|${name}|${this.format}`;
+      let p = this.pipelines.get(key);
+      if (!p) {
+        const mod = this.module(`fx-${name}`, EFFECTS[name], new Set());
+        p = d.createRenderPipeline({ layout: d.createPipelineLayout({ bindGroupLayouts: [this.fxLayout!] }), vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.format }] }, primitive: { topology: 'triangle-list' } });
+        this.pipelines.set(key, p);
+      }
+      const extra = name === 'outline' ? t.mask : name === 'trail' ? t.prev : this.white.tex;
+      const pass = enc.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+      pass.setPipeline(p);
+      pass.setBindGroup(0, d.createBindGroup({ layout: this.fxLayout!, entries: [
+        { binding: 0, resource: { buffer: buf } },
+        { binding: 1, resource: src.createView() },
+        { binding: 2, resource: smp },
+        { binding: 3, resource: this.depth!.createView() },
+        { binding: 4, resource: extra.createView() },
+      ] }));
+      pass.draw(3);
+      pass.end();
+      this.info.drawCalls++;
+      // The trail remembers this frame for the next one.
+      if (name === 'trail') enc.copyTextureToTexture({ texture: dst }, { texture: t.prev }, [t.w, t.h]);
+      if (!last) [src, dst] = [dst, src];
+    });
+    this.prevViewProj = vp;
+  }
+
+  /** Chosen actors drawn plain white, seen through walls (for outlines). */
+  private outlineMask(enc: GPUCommandEncoder, mask: GPUTexture, meshes: Mesh[], slot: Map<Node3D, number>, envTex: GPUTexture): void {
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: mask.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    pass.setBindGroup(0, this.frameGroupFor(this.frameBuf, this.dummyShadow, envTex, this.dummyCube));
+    for (const m of meshes) {
+      const i = slot.get(m);
+      if (i === undefined) continue;
+      const geo = this.gpuGeo(m.geometry, m instanceof InstancedMesh ? m : undefined);
+      const defs = new Set([...this.defines(m, geo)].filter((x) => x === 'SKINNED' || x === 'INSTANCED' || x === 'SWAY'));
+      const layout = this.slots(this.defines(m, geo), geo).map((x) => x.layout);
+      const key = `mask|${[...defs].sort()}|${layout.map((x) => (x.arrayStride === 0 ? 0 : 1)).join('')}|${geo.colorSize}`;
+      let p = this.pipelines.get(key);
+      if (!p) {
+        const mod = this.module('mask', DEPTH, new Set([...defs, 'MASK']));
+        p = this.device.createRenderPipeline({ layout: this.pipeLayout, vertex: { module: mod, entryPoint: 'vs', buffers: layout }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list', cullMode: 'none' } });
+        this.pipelines.set(key, p);
+      }
+      pass.setPipeline(p);
+      this.bindDraw(pass, m, i);
+      this.drawGeo(pass, m, geo, false);
+    }
+    pass.end();
   }
 
   private drawPoints(pass: GPURenderPassEncoder, n: Points, index: number): void {

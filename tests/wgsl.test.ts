@@ -24,3 +24,17 @@ test('every standard shader variant is balanced and has no left-over markers', (
     }
   }
 });
+
+test('every screen effect has a WebGPU shader, and the outline mask variant draws white', async () => {
+  const { EFFECTS } = await import('../src/engine3d/gpu/effects');
+  const { ORDER } = await import('../src/engine3d/postinfo');
+  for (const n of [...ORDER, 'copy']) {
+    const src = EFFECTS[n];
+    assert.ok(src, `${n} has a shader`);
+    assert.ok(src.includes('@fragment fn fs'), `${n} has a fragment entry`);
+    assert.equal((src.match(/\{/g) ?? []).length, (src.match(/\}/g) ?? []).length, `${n} braces balance`);
+  }
+  const mask = variant(DEPTH, new Set(['MASK']));
+  assert.ok(mask.includes('F.proj * F.view') && mask.includes('vec4f(1.0)'));
+  assert.ok(!variant(DEPTH, new Set()).includes('@fragment'), 'shadow depth stays vertex-only');
+});

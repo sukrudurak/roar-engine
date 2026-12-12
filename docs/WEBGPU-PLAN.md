@@ -41,12 +41,15 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
       matches WebGL within about 3 of 255
 - [x] Stage 4: mirrors and water (the world drawn again from a mirrored camera with an oblique near plane, waves,
       fresnel, sun sparkle), fire, and bulb shadows (a six-sided depth picture) — within about 1.6–4.6 of 255 of WebGL
-- [ ] Still WebGL only (skipped with a console note in WebGPU mode): the other screen effects (`effect()`,
-      `cinematic()`), 3D clouds, cloud shadows, VR
+- [x] Stage 5: all 18 screen effects (`effect()` and `cinematic()`): ao, god rays, focus, motion blur, outline, trail,
+      smooth, pixel, chromatic, rgbShift, glitch, dots, halftone, grade, sepia, film, vignette, letterbox — the same
+      fixed order as WebGL, reading the scene's depth picture; each within 0.2–0.9 of 255 of WebGL (glitch and film
+      only differ in their random noise)
+- [ ] Still WebGL only (skipped with a console note in WebGPU mode): 3D clouds, cloud shadows, VR
 
 ### 3. 3D extras (rebuild in the new "node" style, one by one, still lazy)
-- [ ] Screen effects (`effect()`): bloom first, then outline, focus, ao, film, glitch, pixel, trail, smooth, halftone, dots, vignette, sepia, rgbShift
-- [ ] Real sky, water, mirror
+- [x] Screen effects (`effect()`): bloom, outline, focus, ao, film, glitch, pixel, trail, smooth, halftone, dots, vignette, sepia, rgbShift and the rest
+- [x] Real sky, water, mirror
 - [ ] Until a feature is rebuilt, games that use it run on WebGL 2 automatically, with a clear console message
 
 ### Testing

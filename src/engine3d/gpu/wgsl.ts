@@ -319,8 +319,15 @@ export const DEPTH = /* wgsl */ `
 ${FRAME}
 ${VERTEX_IN}
 @vertex fn vs(v: VIn) -> @builtin(position) vec4f {
+#if MASK
+  return F.proj * F.view * place(v).world;
+#else
   return F.lightVP * place(v).world;
+#endif
 }
+#if MASK
+@fragment fn fs() -> @location(0) vec4f { return vec4f(1.0); }
+#endif
 `;
 
 /** Lines (debug lines, skeleton views, outlines). */

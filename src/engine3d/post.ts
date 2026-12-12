@@ -23,35 +23,9 @@ export interface PostHost {
   drawMask(meshes: Mesh[], camera: Camera, target: PostTarget): void;
 }
 
-export interface PostOptions {
-  strength?: number;
-  radius?: number;
-  color?: [number, number, number];
-  meshes?: Mesh[];
-  focus?: number;
-  blur?: number;
-  size?: number;
-  grey?: boolean;
-  /** focus: oval (anamorphic) blur. */
-  anamorphic?: boolean;
-  /** grade: a ready look. */
-  preset?: string;
-}
-
-/** The order effects run in. */
-export const ORDER = ['ao', 'godRays', 'focus', 'motionBlur', 'outline', 'trail', 'smooth', 'pixel', 'chromatic', 'rgbShift', 'glitch', 'dots', 'halftone', 'grade', 'sepia', 'film', 'vignette', 'letterbox'] as const;
-
-/** Colour grading looks: saturation, contrast, warmth, tint, shadows (lift) and highlights (gain). */
-export const GRADES: Record<string, { sat: number; contrast: number; warm: number; tint: number; lift: [number, number, number]; gain: [number, number, number] }> = {
-  film:        { sat: 0.95, contrast: 1.08, warm: 0.03, tint: 0, lift: [0.02, 0.02, 0.03], gain: [1, 0.99, 0.96] },
-  tealOrange:  { sat: 1.1, contrast: 1.12, warm: 0.0, tint: 0, lift: [0.0, 0.035, 0.06], gain: [1.06, 0.98, 0.88] },
-  warm:        { sat: 1.05, contrast: 1.05, warm: 0.1, tint: 0.01, lift: [0.03, 0.015, 0.0], gain: [1.04, 1.0, 0.9] },
-  cool:        { sat: 0.95, contrast: 1.06, warm: -0.1, tint: 0, lift: [0.0, 0.015, 0.04], gain: [0.94, 0.99, 1.06] },
-  bleach:      { sat: 0.55, contrast: 1.25, warm: 0, tint: 0, lift: [0.02, 0.02, 0.02], gain: [1, 1, 1] },
-  noir:        { sat: 0.0, contrast: 1.35, warm: 0, tint: 0, lift: [0.0, 0.0, 0.0], gain: [1, 1, 1] },
-  dream:       { sat: 0.85, contrast: 0.9, warm: 0.04, tint: 0.03, lift: [0.08, 0.06, 0.09], gain: [1, 0.97, 1] },
-};
-export type PostName = (typeof ORDER)[number];
+import { ORDER, GRADES, type PostName, type PostOptions } from './postinfo';
+export { ORDER, GRADES };
+export type { PostName, PostOptions };
 
 function mulMat(a: ArrayLike<number>, b: ArrayLike<number>): Float32Array {
   const o = new Float32Array(16);
