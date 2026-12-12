@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Performance — Roar Engine</title>
+  <link rel="icon" href="./favicon.png" />
+  <style>
+    body { margin: 0; background: #10121c; color: #e8e8f0; font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 28px; margin: 0 0 4px; } a { color: #8fd3ff; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 14px 0; } th, td { border: 1px solid #2a2d3d; padding: 6px 8px; text-align: left; }
+    th { background: #1a1d2a; } #stage { width: 640px; max-width: 100%; height: 360px; background: #000; }
+    button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #f65602; background: #f65602; color: #fff; cursor: pointer; }
+    .back { display: inline-block; margin-bottom: 18px; font-size: 14px; }
+  </style>
+</head>
+<body><main>
+  <a class="back" href="./">← Roar Engine</a>
+  <h1>Performance</h1>
+  <p>How many moving things Roar keeps at a smooth 60 frames a second <b>on this device</b>. Each test adds objects
+    until the frames slow down (about 1 minute in all). Nothing is sent anywhere: press <b>Copy results</b> to share them.</p>
+  <p><button id="go">Start</button> <button id="copy" disabled>Copy results</button></p>
+  <div id="stage"></div>
+  <table id="results"><tr><th>Test</th><th>Result</th></tr></table>
+</main>
+<script type="module" src="./bench.ts"></script>
+</body></html>

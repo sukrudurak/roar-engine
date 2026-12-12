@@ -33,6 +33,7 @@ export default defineConfig({
         create: fileURLToPath(new URL('./create.html', import.meta.url)),
         privacy: fileURLToPath(new URL('./privacy.html', import.meta.url)),
         check: fileURLToPath(new URL('./check.html', import.meta.url)),
+        bench: fileURLToPath(new URL('./bench.html', import.meta.url)),
       },
     },
   },
