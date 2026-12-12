@@ -1,7 +1,7 @@
 // The WebGPU shader variants keep exactly the parts a mesh needs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STANDARD, DEPTH, variant } from '../src/engine3d/gpu/wgsl';
+import { STANDARD, DEPTH, SKY_BG, variant } from '../src/engine3d/gpu/wgsl';
 
 test('variant() keeps and drops #if blocks, also nested ones', () => {
   const src = 'a\n#if X\nb\n#if Y\nc\n#endif\n#endif\nd';
@@ -12,7 +12,7 @@ test('variant() keeps and drops #if blocks, also nested ones', () => {
 });
 
 test('every standard shader variant is balanced and has no left-over markers', () => {
-  const names = ['SKINNED', 'INSTANCED', 'USE_MAP', 'VERTEX_COLORS', 'UNLIT', 'SWAY', 'WEATHER'];
+  const names = ['SKINNED', 'INSTANCED', 'USE_MAP', 'VERTEX_COLORS', 'UNLIT', 'SWAY', 'WEATHER', 'CLOUD_SHADOW'];
   for (let mask = 0; mask < 1 << names.length; mask++) {
     const defs = new Set(names.filter((_, i) => mask & (1 << i)));
     for (const src of [STANDARD, DEPTH]) {
@@ -37,4 +37,16 @@ test('every screen effect has a WebGPU shader, and the outline mask variant draw
   const mask = variant(DEPTH, new Set(['MASK']));
   assert.ok(mask.includes('F.proj * F.view') && mask.includes('vec4f(1.0)'));
   assert.ok(!variant(DEPTH, new Set()).includes('@fragment'), 'shadow depth stays vertex-only');
+});
+
+test('the sky has a 3D cloud variant, and cloud shadows only appear when asked for', () => {
+  for (const defs of [[], ['VOLUME'], ['HDR'], ['VOLUME', 'HDR']]) {
+    const out = variant(SKY_BG, new Set(defs));
+    assert.equal((out.match(/\{/g) ?? []).length, (out.match(/\}/g) ?? []).length, `sky braces balance for ${defs}`);
+    assert.equal(out.includes('volumeClouds('), defs.includes('VOLUME'));
+    assert.equal(out.includes('let at = d.xz'), !defs.includes('VOLUME'), 'flat clouds only without VOLUME');
+  }
+  assert.ok(!variant(STANDARD, new Set()).includes('cloudShade'));
+  assert.ok(variant(STANDARD, new Set(['CLOUD_SHADOW'])).includes('rad *= cloudShade('));
+  assert.ok(!/sin\(/.test(variant(STANDARD, new Set(['CLOUD_SHADOW'])).split('fn cloudShade')[0].split('fn csHash')[1] ?? ''), 'cloud shadow noise has no sin()');
 });

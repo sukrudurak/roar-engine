@@ -34,7 +34,7 @@ struct Frame {
   fogColor: vec4f,      // w: fog on
   fogRange: vec4f,      // x near, y far, z shadow bias, w shadow normal bias
   shadowInfo: vec4f,    // xy texel size, z number of sunlights, w number of bulbs
-  counts: vec4f,        // x number of spotlights, y sky picture's smallest level
+  counts: vec4f,        // x number of spotlights, y sky picture's smallest level, z cloud shadow strength, w cloud cover
   dirDir: array<vec4f, ${MAX_DIR}>,
   dirColor: array<vec4f, ${MAX_DIR}>,
   pointPos: array<vec4f, ${MAX_POINT}>,     // w: range
@@ -42,7 +42,7 @@ struct Frame {
   spotPos: array<vec4f, ${MAX_SPOT}>,       // w: range
   spotDir: array<vec4f, ${MAX_SPOT}>,       // w: outer cone (cos)
   spotColor: array<vec4f, ${MAX_SPOT}>,     // w: inner cone (cos)
-  bulbShadow: vec4f,    // x which bulb (-1 none), y far, z bias
+  bulbShadow: vec4f,    // x which bulb (-1 none), y far, z bias, w cloud drift time
 };
 struct Draw {
   model: mat4x4f,
@@ -199,6 +199,22 @@ fn bulbShadowAt(world: vec3f, lightPos: vec3f) -> f32 {
   lit += textureSampleCompareLevel(bulbMap, shadowSampler, L + vec3f(-r, r, -r), d);
   return lit / 5.0;
 }
+#if CLOUD_SHADOW
+// Shadows of the clouds drifting over the ground (the same wind as the sky).
+// No sin(): the same pattern on every graphics card.
+fn csHash(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn csNoise(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(csHash(i), csHash(i + vec2f(1.0, 0.0)), u.x), mix(csHash(i + vec2f(0.0, 1.0)), csHash(i + vec2f(1.0, 1.0)), u.x), u.y);
+}
+fn cloudShade(wp: vec3f, L: vec3f) -> f32 {
+  let t = F.bulbShadow.w;
+  let p = (wp.xz + L.xz / max(L.y, 0.2) * 30.0) / 45.0 + vec2f(t * 0.06, t * 0.022);
+  let f = csNoise(p) * 0.55 + csNoise(p * 2.1 + 3.0) * 0.3 + csNoise(p * 4.3 + 7.0) * 0.15;
+  let c = smoothstep(1.0 - F.counts.w * 0.85, 1.12 - F.counts.w * 0.85, f);
+  return 1.0 - c * F.counts.z;
+}
+#endif
 fn surfaceLight(N: vec3f, V: vec3f, L: vec3f, radiance: vec3f, diffuse: vec3f, f0: vec3f, a: f32) -> vec3f {
   let NoL = max(dot(N, L), 0.0);
   if (NoL <= 0.0) { return vec3f(0.0); }
@@ -261,6 +277,9 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     if (i >= nDir) { break; }
     var rad = F.dirColor[i].rgb;
     if (f32(i) == F.ambient.w) { rad *= shadow; }
+#if CLOUD_SHADOW
+    rad *= cloudShade(o.worldPos, F.dirDir[i].xyz);
+#endif
     color += surfaceLight(N, V, F.dirDir[i].xyz, rad, diffuse, f0, a);
   }
   let nPoint = i32(F.shadowInfo.w);
@@ -482,6 +501,61 @@ fn density(p: vec2f) -> f32 {
   return smoothstep(1.0 - cover * 0.8, 1.25 - cover * 0.8, fbm(p));
 }
 fn equirectUv(d: vec3f) -> vec2f { return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI); }
+#if VOLUME
+// Real cloud volumes: march a ray through a layer of 3D noise 1.5–3.5 km up, with light marched towards the sun.
+fn h3(p0: vec3f) -> f32 { var p = fract(p0 * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+fn n3(x: vec3f) -> f32 {
+  let i = floor(x); var f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3f(1.0, 0.0, 0.0)), f.x), mix(h3(i + vec3f(0.0, 1.0, 0.0)), h3(i + vec3f(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(h3(i + vec3f(0.0, 0.0, 1.0)), h3(i + vec3f(1.0, 0.0, 1.0)), f.x), mix(h3(i + vec3f(0.0, 1.0, 1.0)), h3(i + vec3f(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+fn cloudAt(p: vec3f, octaves: i32) -> f32 {
+  let h = (p.y - 1.5) / 2.0;
+  if (h < 0.0 || h > 1.0) { return 0.0; }
+  var q = p * 0.42 + vec3f(B.a.w * 0.03, 0.0, B.a.w * 0.011) * B.b.x;
+  var v = 0.0; var a = 0.5;
+  for (var i = 0; i < 4; i++) { if (i >= octaves) { break; } v += a * n3(q); q = q * 2.03 + vec3f(1.7, 9.2, 3.1); a *= 0.5; }
+  let cover = mix(B.a.x, 1.0, B.a.y * 0.85);
+  let shape = smoothstep(0.0, 0.15, h) * smoothstep(1.0, 0.45, h);
+  return max(v * shape - (1.0 - cover) * 0.72 - 0.1 * shape, 0.0) * 9.0;
+}
+fn cloudHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn volumeClouds(d: vec3f, c: vec3f, sun: vec3f, px: vec2f) -> vec3f {
+  if (d.y <= 0.01) { return c; }
+  let storm = B.a.y; let flash = B.a.z;
+  let t0 = 1.5 / d.y; let t1 = min(3.5 / d.y, t0 + 14.0);
+  let STEPS = 28;
+  let dt = (t1 - t0) / f32(STEPS);
+  var t = t0 + dt * cloudHash(px);
+  var T = 1.0;
+  var acc = vec3f(0.0);
+  let day = smoothstep(-0.15, 0.25, sun.y);
+  let low = (1.0 - smoothstep(0.0, 0.45, sun.y)) * smoothstep(-0.2, 0.0, sun.y);
+  let sunCol = mix(vec3f(1.0, 0.97, 0.92), vec3f(1.0, 0.55, 0.32), low) * 2.2 * day * (1.0 - storm * 0.7);
+  let ambient = mix(vec3f(0.5, 0.57, 0.7), vec3f(0.5, 0.4, 0.45), low) * mix(0.05, 0.6, day) * (1.0 - storm * 0.5);
+  let mu = dot(d, sun);
+  let phase = 0.55 * (1.0 - 0.36) / pow(1.0 + 0.36 - 1.2 * mu, 1.5) / 4.0 + 0.45 * 0.08;
+  for (var i = 0; i < STEPS; i++) {
+    let p = d * t;
+    let dens = cloudAt(p, 4);
+    if (dens > 0.001) {
+      var l = 0.0;
+      for (var j = 1; j <= 3; j++) { l += cloudAt(p + sun * 0.22 * f32(j), 2); }
+      let toSun = exp(-l * 0.22 * 2.8);
+      let powder = 1.0 - exp(-dens * 2.0);
+      var light = sunCol * toSun * (phase * 6.0) * mix(1.0, powder, 0.6) + ambient;
+      light += vec3f(0.75, 0.8, 1.0) * flash * 3.0;
+      let a = exp(-dens * dt);
+      acc += T * (1.0 - a) * light;
+      T *= a;
+      if (T < 0.03) { break; }
+    }
+    t += dt;
+  }
+  let fade = smoothstep(0.01, 0.08, d.y);
+  return mix(c, c * T + acc * B.b.y, fade);
+}
+#endif
 @fragment fn fs(q: Q) -> @location(0) vec4f {
   let ndc = vec2f(q.uv.x * 2.0 - 1.0, (1.0 - q.uv.y) * 2.0 - 1.0);
   let p = B.invVP * vec4f(ndc, 1.0, 1.0);
@@ -491,6 +565,9 @@ fn equirectUv(d: vec3f) -> vec2f { return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0
   let clouds = B.a.x; let storm = B.a.y; let flash = B.a.z; let time = B.a.w; let wind = B.b.x; let bright = B.b.y;
   if (B.b.z < 0.5) {
     c = mix(c, vec3f(0.16, 0.17, 0.2) * bright, storm * 0.7);
+#if VOLUME
+    if (clouds > 0.0 || storm > 0.0) { c = volumeClouds(d, c, normalize(B.sun.xyz), q.p.xy); }
+#else
     if (d.y > 0.0 && (clouds > 0.0 || storm > 0.0)) {
       let at = d.xz / (d.y + 0.08) * 1.3 + vec2f(time * 0.012, time * 0.004) * wind;
       let dens = density(at);
@@ -506,6 +583,7 @@ fn equirectUv(d: vec3f) -> vec2f { return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0
       cloud += vec3f(0.75, 0.8, 1.0) * flash * dens * 3.0;
       c = mix(c, cloud, dens * smoothstep(0.0, mix(0.12, 0.03, storm), d.y) * 0.97);
     }
+#endif
     c += vec3f(0.6, 0.65, 0.8) * flash * 0.25;
 #if HDR
     return vec4f(c, 1.0);

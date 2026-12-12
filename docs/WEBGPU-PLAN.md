@@ -45,7 +45,10 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
       smooth, pixel, chromatic, rgbShift, glitch, dots, halftone, grade, sepia, film, vignette, letterbox — the same
       fixed order as WebGL, reading the scene's depth picture; each within 0.2–0.9 of 255 of WebGL (glitch and film
       only differ in their random noise)
-- [ ] Still WebGL only (skipped with a console note in WebGPU mode): 3D clouds, cloud shadows, VR
+- [x] Stage 6: 3D clouds (`volumeClouds`, a ray marched through 3D noise with light towards the sun) and cloud
+      shadows (`cloudShadows`) — within 1.6–2.8 of 255 of WebGL. The cloud-shadow noise no longer uses `sin()`, so
+      the shadow pattern is the same on every graphics card (before, each driver rounded it differently)
+- [ ] Still WebGL only (skipped with a console note in WebGPU mode): VR
 
 ### 3. 3D extras (rebuild in the new "node" style, one by one, still lazy)
 - [x] Screen effects (`effect()`): bloom, outline, focus, ao, film, glitch, pixel, trail, smooth, halftone, dots, vignette, sepia, rgbShift and the rest

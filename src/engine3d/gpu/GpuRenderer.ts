@@ -214,8 +214,9 @@ export class GpuRenderer {
       for (const c of n.children) visit(c);
     };
     visit(scene);
-    if (scene.sky?.volume) note('3D clouds (flat clouds are drawn instead)');
-    if (scene.sky?.shadows) note('Cloud shadows');
+    // Cloud shadows on things that take shadows (the same drift as the clouds in the sky).
+    const sk = scene.sky;
+    this.cloudShadow = !!sk && (sk.shadows ?? 0) > 0 && (sk.clouds > 0 || sk.storm > 0);
     const env = this.prepareSky(scene);
     for (const m of L.meshes) if (m instanceof SkinnedMesh && m.skeleton) m.skeleton.update(m.worldMatrix);
 
@@ -347,7 +348,8 @@ export class GpuRenderer {
     const size = shadowLight?.shadow.mapSize ?? 1;
     fd.set([scene.fog?.near ?? 0, scene.fog?.far ?? 1, shadowLight?.shadow.bias ?? 0, shadowLight?.shadow.normalBias ?? 0], 68);
     fd.set([1 / size, 1 / size, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
-    fd.set([Math.min(L.spots.length, MAX_SPOT), envLod, 0, 0], 76);
+    const sk = scene.sky;
+    fd.set([Math.min(L.spots.length, MAX_SPOT), envLod, this.cloudShadow ? sk!.shadows! : 0, sk ? Math.min(1, sk.clouds + sk.storm * 0.85) : 0], 76);
     let o = 80;
     lit.forEach((l, i) => {
       const v = l.worldPosition().sub(l.target.worldPosition()).normalize();
@@ -370,7 +372,7 @@ export class GpuRenderer {
       fd.set([l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, Math.cos(l.angle * (1 - l.penumbra))], o + (MAX_SPOT * 2 + i) * 4);
     });
     o += MAX_SPOT * 12;
-    fd.set([bulb ? pts.indexOf(bulb) : -1, bulbFar, bulb?.shadow.bias ?? 0.005, 0], o);
+    fd.set([bulb ? pts.indexOf(bulb) : -1, bulbFar, bulb?.shadow.bias ?? 0.005, this.time * (scene.sky?.wind ?? 1)], o);
     return fd;
   }
 
@@ -574,6 +576,7 @@ export class GpuRenderer {
   private fxLayout?: GPUBindGroupLayout;
   private prevViewProj?: Float32Array;
   private useEnv = false;
+  private cloudShadow = false;
   private wanted: ((img: ImageData) => void)[] = [];
   /** @internal The next picture drawn, read back from the GPU (for tests and film frames). */
   capture(): Promise<ImageData> {
@@ -695,7 +698,7 @@ export class GpuRenderer {
     u.set([sky?.clouds ?? 0, sky?.storm ?? 0, sky?.flash ?? 0, this.time], 20);
     u.set([sky?.wind ?? 1, sky?.brightness ?? 1, env.plain ? 1 : 0, this.exposure], 24);
     this.device.queue.writeBuffer(buf, 0, u);
-    pass.setPipeline(this.simplePipeline('skybg', SKY_BG, this.layouts.sky, this.out, true));
+    pass.setPipeline(this.simplePipeline(sky?.volume && !env.plain ? 'skybg-volume' : 'skybg', SKY_BG, this.layouts.sky, this.out, true, sky?.volume && !env.plain ? ['VOLUME'] : []));
     pass.setBindGroup(0, this.device.createBindGroup({ layout: this.layouts.sky, entries: [
       { binding: 0, resource: { buffer: buf } },
       { binding: 1, resource: env.tex.createView() },
@@ -706,11 +709,11 @@ export class GpuRenderer {
   }
 
   /** A full-screen pipeline with one bind group (sky bake and sky background). */
-  private simplePipeline(name: string, code: string, layout: GPUBindGroupLayout, format: GPUTextureFormat, main: boolean): GPURenderPipeline {
+  private simplePipeline(name: string, code: string, layout: GPUBindGroupLayout, format: GPUTextureFormat, main: boolean, extra: string[] = []): GPURenderPipeline {
     const key = `simple|${name}|${format}|${main && this.hdr}|${main ? this.samples : 0}`;
     let p = this.pipelines.get(key);
     if (p) return p;
-    const mod = this.module(name, code, main ? this.hdrSet() : new Set());
+    const mod = this.module(name, code, new Set([...(main ? this.hdrSet() : []), ...extra]));
     p = this.device.createRenderPipeline({
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
       vertex: { module: mod, entryPoint: 'vs' },
@@ -1000,6 +1003,7 @@ export class GpuRenderer {
     if (mat.sway > 0) s.add('SWAY');
     if (mat.wear > 0 || mat.rust > 0) s.add('WEATHER');
     if (this.useEnv) s.add('ENV_MAP');
+    if (this.cloudShadow && m.receiveShadow) s.add('CLOUD_SHADOW');
     if (this.hdr) s.add('HDR');
     void geo;
     return s;
