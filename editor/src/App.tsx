@@ -13,12 +13,14 @@ import { AssetsPanel } from './assets';
 import { PlayOverlay } from './Play';
 import { EventSheet } from './EventSheet';
 import { ExportDialog } from './Export';
+import { NewProjectDialog } from './NewProject';
 
 export function App() {
   const ed = useEditor();
   const [playing, setPlaying] = useState(false);
   const [tab, setTab] = useState<'scene' | 'events'>('scene');
   const [exporting, setExporting] = useState(false);
+  const [creating, setCreating] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Keyboard shortcuts (not while typing in a box).
@@ -84,7 +86,7 @@ export function App() {
         <img src="./roar-icon.png" alt="" className="logo" />
         <b className="brand">Roar Engine</b>
         <input className="project-name" value={project.name} onChange={(e) => ed.update((p) => { p.name = e.target.value; }, 'pname')} aria-label="Project name" />
-        <button onClick={() => { if (window.confirm('Start a new, empty project? (Save first if you want to keep this one.)')) ed.newProject(); }} title="New project"><FilePlus size={16} /> New</button>
+        <button onClick={() => setCreating(true)} title="Start a new game from a template" data-testid="new"><FilePlus size={16} /> New</button>
         <button onClick={() => fileInput.current?.click()} title="Open a .roar.json file"><FolderOpen size={16} /> Open</button>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} />
         <button onClick={save} title="Download the project file (Ctrl+S)"><Save size={16} /> Save</button>
@@ -112,6 +114,7 @@ export function App() {
         <Inspector ed={ed} />
       </main>
       {exporting && <ExportDialog project={project} onClose={() => setExporting(false)} />}
+      {creating && <NewProjectDialog onClose={() => setCreating(false)} onPick={(p) => { ed.replace(p); ed.select(null); setTab('scene'); setCreating(false); }} />}
     </div>
   );
 }

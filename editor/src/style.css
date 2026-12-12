@@ -226,3 +226,12 @@ input.bad { border-color: var(--coral); }
 .sites ol.plain li { display: list-item; }
 .checks .ok { color: #3ee6b0; }
 .checks .warn { color: #ffc428; }
+
+/* New project: template cards */
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 10px; }
+.tpl-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; border: 2px solid var(--line); border-radius: 12px; background: #ffffff08; cursor: pointer; }
+.tpl-card:hover { background: #ffffff14; transform: translateY(-1px); }
+.tpl-card b { font-size: 14px; }
+.tpl-card span { font-size: 12px; opacity: 0.85; }
+.tpl-card small { font-size: 11px; opacity: 0.6; }
+.tpl-thumb { width: 100%; height: auto; border-radius: 8px; display: block; margin-bottom: 4px; }
