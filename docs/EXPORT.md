@@ -1,15 +1,22 @@
 # Exporting a Roar game
 
 In the Roar Engine editor press **Export**. Every download shows its name, its size and what is inside first.
-Exports contain only game files for a web browser: no programs that install themselves.
+Web exports contain only game files for a web browser. The phone and desktop exports are app *projects* (your game plus a small app shell and a build workflow): nothing installs or runs itself.
+
+What each export has been verified to do is in [FEATURES.md](FEATURES.md#exports). In short:
+
+- Web, one-file, PWA, website packs and SCORM are run in a browser on every change.
+- The desktop app is run on Linux with Electron, and its installers are built on Windows, macOS and Linux runners.
+- The Android `.apk` and the iPhone simulator app are built on GitHub's runners.
+- **Not verified:** installing and running the phone apps or the Windows and Mac installers on real devices, and opening the Unity starter in Unity.
 
 | Export | What you get | Good for |
 |---|---|---|
 | **Web game (.zip)** | `index.html`, `project.js` (your game), `roar-player.js` (the engine), `LICENSES.txt`, `README.txt` | itch.io, GitHub Pages, any website, or double-click `index.html` to play offline |
 | + **Installable app (PWA)** | adds `manifest.webmanifest`, `sw.js` and two icons | "Add to Home Screen" on phones and tablets, plays offline after the first visit — free, no app store |
 | **One HTML file** | everything in one `.html` | emailing, sharing on a USB stick, a quick test |
-| **Phone app** | an app project (Capacitor 8) with your game, icon, splash, a free GitHub cloud build, `codemagic.yaml` and `GUIDE.md` | a real Android app (.apk) today; iPhone/TestFlight and the stores with developer accounts |
-| **Desktop app** | an Electron project with your game, an icon, a free GitHub cloud build and `GUIDE.md` | a Windows `.exe`, a Mac `.dmg` and a Linux AppImage (about 110–125 MB each) |
+| **Phone app** | an app project (Capacitor 8) with your game, icon, splash, a free GitHub cloud build, `codemagic.yaml` and `GUIDE.md` | an Android app (.apk) and iPhone/TestFlight (the `.apk` and an iPhone simulator build are **built on GitHub's runners**; installing on a phone is **not tested**); and the stores with developer accounts |
+| **Desktop app** | an Electron project with your game, an icon, a free GitHub cloud build and `GUIDE.md` | a Windows `.exe`, a Mac `.dmg` and a Linux AppImage (about 110–125 MB each) when you build it (the installers are **built on GitHub's Windows, macOS and Linux runners** but not installed or run there; the app itself is run on Linux in the tests) |
 | **Moodle (SCORM)** | a SCORM 1.2 package (`imsmanifest.xml` at the top) that also speaks SCORM 2004 | a Moodle activity that sends the score and completion to the gradebook |
 | **Embed code** | an `<iframe>` for your hosted game | putting the game inside a school site, blog or portfolio |
 

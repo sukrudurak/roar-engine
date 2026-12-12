@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync, mkdi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const root = new URL('..', import.meta.url).pathname;
 let failed = 0;
@@ -36,6 +36,30 @@ const installed = JSON.parse(readFileSync(join(app, 'node_modules/roar-engine/pa
 check(installed.name === 'roar-engine', `roar-engine ${installed.version} installs from the packed file`);
 check(!installed.dependencies || Object.keys(installed.dependencies).length === 0, 'it has no dependencies of its own (one package)');
 check(!existsSync(join(app, 'node_modules/pixi.js')) && !existsSync(join(app, 'node_modules/@dimforge')), 'no third-party engines are installed beside it (they are built in)');
+
+console.log('Files the package refers to');
+const pkgDir = join(app, 'node_modules/roar-engine');
+const exportsMap = installed.exports;
+const targets = [];
+for (const v of Object.values(exportsMap)) {
+  if (typeof v === 'string') targets.push(v);
+  else for (const c of Object.values(v)) for (const f of Object.values(c)) targets.push(f);
+}
+check(targets.every((t) => existsSync(join(pkgDir, t))), `every file named in "exports" exists (${targets.length})`);
+const jsFiles = readdirSync(join(pkgDir, 'dist')).filter((f) => /\.(c?js)$/.test(f));
+const missing = [];
+for (const f of jsFiles) {
+  const text = readFileSync(join(pkgDir, 'dist', f), 'utf8');
+  for (const m of text.matchAll(/(?:import\(|from\s*|require\()\s*["'](\.\/[^"']+)["']/g)) if (!existsSync(join(pkgDir, 'dist', m[1]))) missing.push(`${f} → ${m[1]}`);
+}
+check(missing.length === 0, `every chunk a file loads is in the package (${jsFiles.length} files checked)${missing.length ? `: missing ${missing.slice(0, 3).join(', ')}` : ''}`);
+const maps = ['index.js', '3d.js', 'motion.js'].map((f) => join(pkgDir, 'dist', `${f}.map`));
+check(maps.every((m) => existsSync(m)), 'source maps are shipped for the three entry points');
+// Roar's own files come with their code; third-party files are named but their code is left out (smaller package).
+const mapped = maps.filter(existsSync).flatMap((m) => { const j = JSON.parse(readFileSync(m, 'utf8')); return j.sources.map((src, i) => ({ src, has: !!j.sourcesContent?.[i] })); });
+const own = mapped.filter((x) => /(^|\/)src\//.test(x.src) && !/node_modules/.test(x.src));
+const third = mapped.filter((x) => /node_modules/.test(x.src));
+check(own.length > 0 && own.every((x) => x.has) && third.every((x) => !x.has), `source maps: Roar's own code is included (${own.length} files), third-party code is left out (${third.length} files named only)`);
 
 console.log('Importing in Node (as tools such as test runners and server rendering do)');
 const esm = tryRun('node', ['--input-type=module', '-e', "const a = await import('roar-engine'); const b = await import('roar-engine/3d'); const c = await import('roar-engine/motion'); console.log(typeof a.Game, typeof b.Game3D, Object.keys(c).length > 0, a.VERSION)"], app);
@@ -68,36 +92,55 @@ for (const [label, opts, file] of [
 
 console.log('Building and playing a game with Vite');
 writeFileSync(join(app, 'index.html'), '<!doctype html><html><body><div id="two"></div><div id="three"></div><script type="module" src="./main.ts"></script></body></html>');
+// A 2D game that loads the 3D part only when it is needed (a dynamic import), as a learner's menu might.
 writeFileSync(join(app, 'main.ts'), `import { Game, Scene } from 'roar-engine';
-import { Game3D, Scene3D } from 'roar-engine/3d';
 class Play extends Scene { create() { this.rect(160, 120, 80, 80, '#3ee6b0'); } }
-class World extends Scene3D { create() { this.sun(5, 10, 5); this.box(0, 1, 0, 1); this.camera.moveTo(0, 2, 5).lookAt(0, 1, 0); } }
 const two = new Game({ width: 320, height: 240, parent: '#two', renderer: 'webgl' });
-const three = new Game3D({ width: 320, height: 240, parent: '#three', renderer: 'webgl' });
-Promise.all([two.start(Play), three.start(World)]).then(() => { (window as any).ready = { two: two.rendererName, three: three.rendererName, canvases: document.querySelectorAll('canvas').length }; });
+two.start(Play).then(async () => {
+  (window as any).twoReady = two.rendererName;
+  const { Game3D, Scene3D } = await import('roar-engine/3d');
+  class World extends Scene3D { create() { this.sun(5, 10, 5); this.box(0, 1, 0, 1); this.camera.moveTo(0, 2, 5).lookAt(0, 1, 0); } }
+  const three = new Game3D({ width: 320, height: 240, parent: '#three', renderer: 'webgl' });
+  await three.start(World);
+  (window as any).ready = { two: two.rendererName, three: three.rendererName, canvases: document.querySelectorAll('canvas').length };
+});
 `);
 const build = tryRun('npx', ['vite', 'build', '--logLevel', 'error'], app);
 const dist = join(app, 'dist');
 check(build.ok && existsSync(join(dist, 'index.html')), `vite build works${build.ok ? '' : `: ${build.out.slice(0, 200)}`}`);
 if (build.ok) {
   const assets = readdirSync(join(dist, 'assets'));
+  // Tree shaking: the first page load (the entry file and what it imports straight away) has no 3D renderer and no
+  // physics engine; they arrive only when asked for.
+  const indexHtml = readFileSync(join(dist, 'index.html'), 'utf8');
+  const entry = /src="\/?(assets\/[^"]+\.js)"/.exec(indexHtml)?.[1];
+  const first = new Set([entry]);
+  for (const m of indexHtml.matchAll(/href="\/?(assets\/[^"]+\.js)"/g)) first.add(m[1]);
+  const firstText = [...first].filter(Boolean).map((f) => readFileSync(join(dist, f), 'utf8')).join('\n');
+  const allText = assets.filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(dist, 'assets', f), 'utf8')).join('\n');
+  const THREE_D = 'This browser cannot run 3D (WebGL 2 is not available)';
+  check(!firstText.includes(THREE_D) && allText.includes(THREE_D), 'tree shaking: the 3D renderer is not in the first load, only in a chunk loaded on demand');
+  check(!/AGFzbQ/.test(firstText) && !firstText.includes('rapier'), 'tree shaking: no physics engine in the first load (the game uses none)');
+  console.log(`  (first load ${Math.round(firstText.length / 1024)} KB of JavaScript, all chunks ${Math.round(allText.length / 1024)} KB)`);
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css' };
   const server = createServer((req, res) => {
     const p = join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
-    try { const ext = p.slice(p.lastIndexOf('.')); res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream' }); res.end(readFileSync(p)); }
+    try { const body = readFileSync(p); const ext = p.slice(p.lastIndexOf('.')); res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream' }); res.end(body); }
     catch { res.writeHead(404); res.end(); }
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const page = await browser.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  const ready = await page.waitForFunction(() => window.ready, null, { timeout: 30000 }).then((h) => h.jsonValue()).catch(() => null);
-  check(!!ready && ready.two === 'webgl' && ready.three === 'webgl' && ready.canvases === 2, `the built 2D and 3D game runs in a browser (${JSON.stringify(ready)})`);
-  check(errors.length === 0, `no errors in the built game${errors.length ? `: ${errors[0]}` : ''}`);
+  for (const [name, launcher] of [['Chromium', chromium], ['Firefox', firefox], ['WebKit', webkit]]) {
+    const browser = await launcher.launch(launcher === chromium ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : launcher === firefox ? { headless: !process.env.DISPLAY } : {});
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    const ready = await page.waitForFunction(() => window.ready, null, { timeout: 45000 }).then((h) => h.jsonValue()).catch(() => null);
+    check(!!ready && ready.two === 'webgl' && ready.three === 'webgl' && ready.canvases === 2, `${name}: the built 2D game runs and loads its 3D part on demand (${JSON.stringify(ready)})`);
+    check(errors.length === 0, `${name}: no errors in the built game${errors.length ? `: ${errors[0]}` : ''}`);
+    await browser.close();
+  }
   console.log(`  (${assets.length} files in the built game)`);
-  await browser.close();
   server.close();
 }
 console.log(failed ? `\n${failed} check(s) failed.` : '\nThe packed package works in a clean project.');

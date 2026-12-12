@@ -27,6 +27,9 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - Fixed: the 3D camera came back to a different place after `shake()`; the editor now fits the view again when a project of another size is opened
 - Roar Rig warns when it cannot tell the legs apart (it used to report success with misplaced joints) and explains missing or damaged files plainly
 - **Tests:** coverage floor enforced in CI; real pointer, drag, undo/redo, autosave and reload, import, key and touch tests in the editor; a clean-consumer test (pack, install, import, strict types, Vite build, play); Roar Rig runs in its own CI workflow with new body shapes, weight, saved-file and bad-input checks; guessed waits replaced with page conditions (docs/TESTING.md)
+- **Releases and the website:** both now go ahead only when the full Tests workflow and CodeQL have passed on that exact commit (`scripts/require-checks.mjs`); a release check covers version, changelog, metadata, licences, notices, document links, repository hygiene and provenance settings (docs/RELEASING.md)
+- **Exports verified:** every export is downloaded from the editor and checked (web, PWA offline, one HTML file, game website packs, SCORM with a stand-in platform, phone and desktop projects, Unity starter); the desktop app is run with Electron on Linux
+- **Honest documentation:** feature status labels (docs/FEATURES.md); browser support says which devices are really tested; export and security claims match what is verified
 - New `npm run stress`: 100 scene changes in 2D and 3D, 100 Play and Stop cycles, counted WebGL objects and memory, in three browsers (docs/LIFECYCLE.md)
 
 ## 0.3.2 — 12 December 2026 · Safe, tested and measured

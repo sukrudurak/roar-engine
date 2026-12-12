@@ -13,7 +13,27 @@ permissions:
   id-token: write   # lets npm check that this really is the roar-engine workflow
 
 jobs:
+  # The required checks must have passed on this exact commit first (see scripts/require-checks.mjs).
+  gates:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Required checks (Tests, CodeQL, and Roar Rig tests when it ran) passed on this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: node scripts/require-checks.mjs
+
   publish:
+    needs: gates
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -27,10 +47,23 @@ jobs:
         run: npm install -g npm@11.21.3
       - run: npm ci
       - run: npm run check
-      - run: npm test
+      - name: Unit tests with the coverage floor
+        run: npm run coverage && npm run coverage:check
       - run: npm run build
+      - name: Size budget
+        run: node editor/build-player.mjs && npm run size
+      - name: Full security audit (fails on high or critical)
+        run: npm audit --audit-level=high
       - name: Software bill of materials and licence check (shipped in the package)
         run: npm run sbom
+      - name: Release check (version, changelog, metadata, licences, notices, links, provenance settings)
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/release-check.mjs
+      - name: Clean consumer (pack, install in a new project, imports, strict types, Vite build, play)
+        run: |
+          npx playwright install --with-deps chromium firefox webkit
+          xvfb-run -a npm run consumer
       - name: Skip if this version is already on npm
         id: seen
         run: |
