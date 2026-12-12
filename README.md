@@ -20,6 +20,8 @@ teachers and students. Short, plain method names make it quick to write by hand 
 
 **📘 Start here:** [Your first 2D game](docs/guides/FIRST-GAME-2D.md) · [Your first 3D game](docs/guides/FIRST-GAME-3D.md) — 10 minutes each, no code.
 
+**📚 For coders:** the [API reference](https://sukrudurak.github.io/roar-engine/api/) lists every class, method and option.
+
 **▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/coin.html) · [2D Platformer](https://sukrudurak.github.io/roar-engine/platformer.html) · [Physics Playground](https://sukrudurak.github.io/roar-engine/physics.html) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
 

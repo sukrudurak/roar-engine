@@ -1,6 +1,9 @@
 /**
  * Roar.js — a friendly web game engine.
  * https://github.com/sukrudurak/roar-engine
+  *
+ * @packageDocumentation
+ * @module roar-engine
  */
 export { Game, type GameOptions } from './Game';
 export { Scene, type SceneClass, type TextStyle, type TextActor } from './Scene';

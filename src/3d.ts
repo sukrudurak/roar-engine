@@ -1,6 +1,9 @@
 /**
  * Roar.js 3D — import from 'roar-engine/3d'.
  * https://github.com/sukrudurak/roar-engine
+  *
+ * @packageDocumentation
+ * @module roar-engine/3d
  */
 export { Game3D, type Game3DOptions } from './world3d/Game3D';
 export {

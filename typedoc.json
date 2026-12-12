@@ -1,0 +1,21 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "Roar.js API",
+  "entryPoints": ["src/index.ts", "src/3d.ts", "src/motion.ts"],
+  "entryPointStrategy": "resolve",
+  "out": "demo-dist/api",
+  "excludeInternal": true,
+  "excludePrivate": true,
+  "excludeProtected": true,
+  "readme": "docs/API-README.md",
+  "includeVersion": true,
+  "navigationLinks": {
+    "Home": "https://sukrudurak.github.io/roar-engine/",
+    "Editor": "https://sukrudurak.github.io/roar-engine/editor/",
+    "GitHub": "https://github.com/sukrudurak/roar-engine"
+  },
+  "favicon": "demo/public/favicon.png",
+  "sort": ["source-order"],
+  "validation": { "notExported": false, "invalidLink": false },
+  "logLevel": "Warn"
+}
