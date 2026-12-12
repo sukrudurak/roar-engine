@@ -32,7 +32,10 @@ jobs:
       - name: Build the package
         run: npm run build
       - name: No other companies' names in the public types
-        run: test "$(grep -ciE 'rapier|dimforge|pixi|three|draco|meshopt|gradio' dist/index.d.ts dist/3d.d.ts | awk -F: '{s+=$2} END {print s}')" = "0"
+        run: |
+          n=$(cat dist/index.d.ts dist/3d.d.ts | grep -ciE 'rapier|dimforge|pixi|three|draco|meshopt|gradio' || true)
+          echo "third-party names found: $n"
+          test "$n" = "0"
       - name: Build the players
         run: node editor/build-player.mjs
       - name: Size budget
