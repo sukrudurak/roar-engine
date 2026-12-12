@@ -1,0 +1,120 @@
+{
+  "why": "The coverage measured on 12 December 2026, rounded down. Coverage may go up but not below these. Drawing code (renderers, Game, Scene) runs only in browsers and is covered by the e2e, stress and renderer checks instead.",
+  "total": {
+    "lines": 45,
+    "branches": 82,
+    "functions": 78
+  },
+  "files": {
+    "src/Camera2D.ts": {
+      "lines": 82,
+      "branches": 58,
+      "functions": 58
+    },
+    "src/Input.ts": {
+      "lines": 100,
+      "branches": 94,
+      "functions": 100
+    },
+    "src/engine3d/animation.ts": {
+      "lines": 100,
+      "branches": 61,
+      "functions": 83
+    },
+    "src/engine3d/draco.ts": {
+      "lines": 92,
+      "branches": 78,
+      "functions": 100
+    },
+    "src/engine3d/fbx.ts": {
+      "lines": 97,
+      "branches": 70,
+      "functions": 100
+    },
+    "src/engine3d/fetchfile.ts": {
+      "lines": 100,
+      "branches": 80,
+      "functions": 100
+    },
+    "src/engine3d/gltf.ts": {
+      "lines": 89,
+      "branches": 86,
+      "functions": 100
+    },
+    "src/engine3d/loaders.ts": {
+      "lines": 100,
+      "branches": 84,
+      "functions": 100
+    },
+    "src/engine3d/math.ts": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 82
+    },
+    "src/engine3d/meshopt.ts": {
+      "lines": 100,
+      "branches": 90,
+      "functions": 100
+    },
+    "src/engine3d/pick.ts": {
+      "lines": 100,
+      "branches": 66,
+      "functions": 100
+    },
+    "src/events.ts": {
+      "lines": 92,
+      "branches": 66,
+      "functions": 100
+    },
+    "src/eventschema.ts": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "src/expr.ts": {
+      "lines": 100,
+      "branches": 97,
+      "functions": 100
+    },
+    "src/loopguard.ts": {
+      "lines": 100,
+      "branches": 94,
+      "functions": 76
+    },
+    "src/motion/Motion.ts": {
+      "lines": 95,
+      "branches": 79,
+      "functions": 75
+    },
+    "src/motion/eases.ts": {
+      "lines": 97,
+      "branches": 89,
+      "functions": 100
+    },
+    "src/projectfile.ts": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "src/scripting.ts": {
+      "lines": 98,
+      "branches": 78,
+      "functions": 78
+    },
+    "src/validate.ts": {
+      "lines": 100,
+      "branches": 91,
+      "functions": 100
+    },
+    "src/world3d/Camera3D.ts": {
+      "lines": 100,
+      "branches": 93,
+      "functions": 100
+    },
+    "src/world3d/physics3d.ts": {
+      "lines": 79,
+      "branches": 74,
+      "functions": 59
+    }
+  }
+}

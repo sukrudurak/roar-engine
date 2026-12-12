@@ -1,7 +1,8 @@
 /**
  * Roar 3D maths: vectors, 4x4 matrices and quaternions.
  * Matrices are column-major Float32Arrays (the layout WebGL expects).
- * @internal
+ * Internal to Roar, but some public types (an actor's position, rotation and scale) use these classes, so their
+ * declarations stay in the published types (no stripping tag here: it removed them and broke strict type checks).
  */
 
 export type Mat4 = Float32Array;

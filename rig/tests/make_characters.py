@@ -58,7 +58,9 @@ def character(name, height=1.8, arm_down=0.0, stocky=1.0):
 
 out = sys.argv[-1]
 os.makedirs(out, exist_ok=True)
-for name, kw in [('t-pose-hero', dict(arm_down=0)), ('a-pose-hero', dict(arm_down=45, height=1.6, stocky=1.25))]:
+# T-pose and A-pose heroes, plus other proportions: a stocky one (thick limbs) and a short one (1.2 m).
+for name, kw in [('t-pose-hero', dict(arm_down=0)), ('a-pose-hero', dict(arm_down=45, height=1.6, stocky=1.25)),
+                 ('stocky-hero', dict(arm_down=0, stocky=1.6)), ('short-hero', dict(arm_down=0, height=1.2))]:
     b = character(name, **kw)
     print(name, len(b.data.vertices), 'vertices')
     bpy.ops.export_scene.gltf(filepath=os.path.join(out, name + '.glb'), export_format='GLB')

@@ -1,7 +1,7 @@
 /**
  * Roar 3D scene building blocks: nodes, geometry, textures, materials,
  * meshes, lights, cameras and the scene itself.
- * @internal
+ * Internal to Roar, but public types refer to some of these (Node3D, Mesh), so they stay in the published types.
  */
 import { Euler, Vec3, colorToLinear, mat4, quat, type Mat4, type Quat } from './math';
 

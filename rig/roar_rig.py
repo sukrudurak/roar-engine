@@ -26,14 +26,19 @@ P = 'mixamorig:'
 def load(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ext = os.path.splitext(path)[1].lower()
-    if ext in ('.glb', '.gltf'):
-        bpy.ops.import_scene.gltf(filepath=path)
-    elif ext == '.fbx':
-        bpy.ops.import_scene.fbx(filepath=path)
-    elif ext == '.obj':
-        bpy.ops.wm.obj_import(filepath=path)
-    else:
+    if ext not in ('.glb', '.gltf', '.fbx', '.obj'):
         raise SystemExit(f'Roar Rig cannot open {ext} files (use .glb, .gltf, .fbx or .obj).')
+    if not os.path.isfile(path):
+        raise SystemExit(f'Roar Rig cannot find the file "{path}".')
+    try:
+        if ext in ('.glb', '.gltf'):
+            bpy.ops.import_scene.gltf(filepath=path)
+        elif ext == '.fbx':
+            bpy.ops.import_scene.fbx(filepath=path)
+        else:
+            bpy.ops.wm.obj_import(filepath=path)
+    except RuntimeError as e:
+        raise SystemExit(f'Roar Rig could not open "{os.path.basename(path)}": it is damaged or not really a {ext} model ({str(e).splitlines()[0][:80]}).')
     meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     if not meshes:
         raise SystemExit('No mesh found in the file.')
@@ -293,6 +298,12 @@ def analyse(pts, warnings):
                 best, neck_z = w, z
     mid = lambda z: (lambda s: s.mean(0) if len(s) else np.array([cx, 0, z]))(ring(z)[np.abs(ring(z)[:, 0] - cx) < 0.1 * H])
     hips = np.array([cx, mid(crotch + 0.04 * H)[1], crotch + 0.04 * H])
+    # People's legs meet at about half their height. Far lower or higher means the legs could not be told apart
+    # (for example very thick legs that touch, or a long coat): the joints below would be in the wrong places.
+    crotch_share = (crotch - zr(0)) / H
+    if not 0.38 <= crotch_share <= 0.60:
+        warnings.append(f'The legs seem to meet at {crotch_share:.0%} of the height (people: about 50%). If the legs touch each other '
+                        '(thick legs, a long coat or skirt), knees and hips will be in the wrong place: model a small gap between the legs.')
     neck = mid(neck_z); neck[0] = cx
     neck_base = mid(shoulder_z - 0.02 * H); neck_base[0] = cx; neck_base[2] = min(shoulder_z, neck_z - 0.03 * H)
     head = mid(neck_z + 0.03 * H); head[0] = cx

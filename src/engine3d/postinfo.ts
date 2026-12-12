@@ -1,7 +1,8 @@
 /**
  * The names, order and settings of the screen effects, shared by the WebGL chain (post.ts)
  * and the WebGPU chain (gpu/effects.ts). Kept tiny so neither renderer pulls in the other's shaders.
- * @internal
+ * Internal to Roar. (No stripping tag here: it attached to the import below and left PostOptions.meshes pointing at
+ * a type that was not in the published types.)
  */
 import type { Mesh } from './scene';
 

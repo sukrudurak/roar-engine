@@ -36,20 +36,36 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./3d": {
-      "types": "./dist/3d.d.ts",
-      "import": "./dist/3d.js",
-      "require": "./dist/3d.cjs"
+      "import": {
+        "types": "./dist/3d.d.ts",
+        "default": "./dist/3d.js"
+      },
+      "require": {
+        "types": "./dist/3d.d.cts",
+        "default": "./dist/3d.cjs"
+      }
     },
     "./motion": {
-      "types": "./dist/motion.d.ts",
-      "import": "./dist/motion.js",
-      "require": "./dist/motion.cjs"
-    }
+      "import": {
+        "types": "./dist/motion.d.ts",
+        "default": "./dist/motion.js"
+      },
+      "require": {
+        "types": "./dist/motion.d.cts",
+        "default": "./dist/motion.cjs"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -70,15 +86,18 @@
     "e2e:ci": "xvfb-run -a node scripts/e2e.mjs",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs",
+    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts tests/input.test.ts tests/camera3d.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs .test-build/input.test.mjs .test-build/camera3d.test.mjs",
     "editor": "node editor/build-player.mjs && vite editor",
     "check": "tsc --noEmit && tsc -p editor/tsconfig.json",
-    "test:build": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning --sourcemap",
-    "coverage": "npm run test:build && c8 --exclude-after-remap -x 'node_modules/**' -x 'tests/**' -x 'editor/**' -x 'scripts/**' --all --src src -x 'demo/**' -x 'rig/**' -x '**/*.d.ts' -x 'dist/**' -x 'demo-dist/**' -x '.test-build/**' -x 'coverage/**' --reporter=text-summary --reporter=json-summary --report-dir=coverage node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs",
+    "test:build": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts tests/input.test.ts tests/camera3d.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning --sourcemap",
+    "coverage": "npm run test:build && c8 --exclude-after-remap -x 'node_modules/**' -x 'tests/**' -x 'editor/**' -x 'scripts/**' --all --src src -x 'demo/**' -x 'rig/**' -x '**/*.d.ts' -x 'dist/**' -x 'demo-dist/**' -x '.test-build/**' -x 'coverage/**' --reporter=text-summary --reporter=json-summary --report-dir=coverage node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs .test-build/input.test.mjs .test-build/camera3d.test.mjs",
     "stress": "node scripts/stress.mjs",
     "renderers": "node scripts/renderers.mjs",
     "sbom": "node scripts/sbom.mjs",
-    "bench": "node scripts/bench.mjs"
+    "bench": "node scripts/bench.mjs",
+    "coverage:check": "node scripts/coverage-gate.mjs",
+    "consumer": "node scripts/consumer.mjs",
+    "e2e:editor": "node scripts/e2e-editor.mjs"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",

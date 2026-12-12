@@ -54,7 +54,19 @@ async function playing(page, ms = 20000) {
 async function newGame(page, template) {
   await page.click('[data-testid="new"]');
   await page.click(`[data-template="${template}"]`);
-  await page.waitForTimeout(1200);
+  // Ready when the dialog has closed and the new project's objects are listed.
+  await page.waitForFunction(() => !document.querySelector('[data-testid="new-dialog"]') && document.querySelectorAll('[data-testid="object-list"] li').length > 0, null, { timeout: 15000 });
+}
+
+/** Open a project file in the editor and wait until it is really open (its name and first object are shown). */
+async function openFile(page, project, name = `${project.name}.roar.json`) {
+  // A game still closing (Stop gives it up to 400 ms to free its graphics) must be gone first.
+  await page.waitForSelector('[data-testid="stop"]', { state: 'detached', timeout: 5000 }).catch(() => undefined);
+  await page.setInputFiles('input[type=file][accept*=json]', { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)) });
+  // Ready when the editor shows this project's name (each test project has its own) and its first object.
+  const first = project.scenes.find((sc) => sc.id === project.startScene)?.objects?.[0]?.name;
+  await page.waitForFunction(([title, n]) => document.querySelector('input.project-name')?.value === title
+    && (!n || [...document.querySelectorAll('[data-testid="object-list"] li')].some((li) => li.textContent.includes(n))), [project.name, first], { timeout: 15000 });
 }
 
 async function run(name, launcher, contextOpts, base) {
@@ -96,7 +108,10 @@ async function run(name, launcher, contextOpts, base) {
     if (frame && !contextOpts.isMobile) {
       const x0 = await frame.evaluate(() => window.roarGame.scene.named.get('Player').x);
       await page.locator('[data-testid="play-area"]').click();
-      await page.keyboard.down('ArrowRight'); await page.waitForTimeout(700); await page.keyboard.up('ArrowRight');
+      // Hold the key (holding it for a while is the input being tested), until the player has moved or 3 seconds pass.
+      await page.keyboard.down('ArrowRight');
+      await frame.waitForFunction((x0) => window.roarGame.scene.named.get('Player').x > x0 + 20, x0, { timeout: 3000, polling: 50 }).catch(() => undefined);
+      await page.keyboard.up('ArrowRight');
       const x1 = await frame.evaluate(() => window.roarGame.scene.named.get('Player').x);
       check(x1 > x0 + 20, `the player moves with the arrow keys (${Math.round(x0)} → ${Math.round(x1)})`);
     }
@@ -119,8 +134,7 @@ async function run(name, launcher, contextOpts, base) {
     if (!QUICK) {
       // A project from someone else asks first; then about 25 ways out are tried and every one must fail.
       const open = async (project) => {
-        await page.setInputFiles('input[type=file][accept*=json]', { name: `${project.name}.roar.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)) });
-        await page.waitForTimeout(500);
+        await openFile(page, project);
         await page.click('[data-testid="play"]');
         const asked = await page.locator('[data-testid="play-ask"]').count() === 1;
         await page.click('[data-testid="play-ok"]');
@@ -136,6 +150,7 @@ async function run(name, launcher, contextOpts, base) {
       probing = true;
       check(await open(PROBE), 'an opened file with code asks before playing');
       for (let t = 0; t < 20000 && !results.has('done'); t += 250) await page.waitForTimeout(250);
+      // A fixed watch window on purpose: this checks that nothing *else* happens afterwards (no late request).
       await page.waitForTimeout(1000);
       results.delete('done');
       const open_ = [...results].filter(([, v]) => v === 'OPEN').map(([k]) => k);
@@ -146,7 +161,7 @@ async function run(name, launcher, contextOpts, base) {
       await page.click('[data-testid="stop"]');
       page.off('console', onConsole);
       ctx.off('response', onResponse);
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300);   // the end of the same watch window
       probing = false;
 
       // Endless recursion: the error is shown and the game keeps running.
@@ -190,8 +205,7 @@ async function run(name, launcher, contextOpts, base) {
 
       // A script with a loop that never ends: the loop is stopped, the game keeps going and Stop still works.
       const LOOP = { ...PROBE, name: 'Loop', scenes: [{ ...PROBE.scenes[0], script: 'let n = 0; function update(dt) { n++; if (n === 30) { while (true) {} } }' }] };
-      await page.setInputFiles('input[type=file][accept*=json]', { name: 'loop.roar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(LOOP)) });
-      await page.waitForTimeout(800);
+      await openFile(page, LOOP, 'loop.roar.json');
       await page.click('[data-testid="play"]');
       await page.click('[data-testid="play-ok"]');
       let said = '';
@@ -236,11 +250,10 @@ async function run(name, launcher, contextOpts, base) {
       await page.click('[data-testid="export-dialog"] .modal-head button');
 
       // An exported game with a stuck loop is protected too (the loop guard ships with games that have scripts).
-      await page.setInputFiles('input[type=file][accept*=json]', { name: 'loop.roar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(LOOP)) });
-      await page.waitForTimeout(800);
+      await openFile(page, LOOP, 'loop.roar.json');
       await page.click('text=Export');
       await page.click('[data-testid="kind-zip"]');
-      await page.waitForTimeout(500);
+      await page.waitForSelector('[data-testid="export-download"]:not([disabled])', { timeout: 15000 });
       const ld = await Promise.all([page.waitForEvent('download'), page.click('[data-testid="export-download"]')]).then(([d]) => d);
       const lz = unzipSync(new Uint8Array(await readFile(await ld.path())));
       const lgame = await serve(Object.fromEntries(Object.entries(lz).map(([k, v]) => [k.replace(/^[^/]+\//, ''), Buffer.from(v)])));
@@ -277,7 +290,7 @@ async function run(name, launcher, contextOpts, base) {
       await page.check('[data-testid="ai-remember"]');
       await page.fill('[data-testid="ai-request"]', 'x');
       await page.click('[data-testid="ai-go"]');           // remembering is saved when the helper is used
-      await page.waitForTimeout(500);
+      await page.waitForFunction((k) => localStorage.getItem('roar-ai-key') === k, FAKE, { timeout: 5000 }).catch(() => undefined);
       check(await page.evaluate((k) => localStorage.getItem('roar-ai-key') === k, FAKE), 'a remembered key is kept (with the warning shown)');
       await page.click('[data-testid="ai-forget"]');
       check(!(await stored()), 'Forget key removes it');
@@ -295,7 +308,7 @@ async function run(name, launcher, contextOpts, base) {
     }
     check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
   } catch (e) {
-    check(false, `${name} stopped: ${e.message.split('\n')[0]}`);
+    check(false, `${name} stopped: ${e.message.split('\n').slice(0, 3).join(' / ')}`);
   } finally {
     await browser.close();
   }
