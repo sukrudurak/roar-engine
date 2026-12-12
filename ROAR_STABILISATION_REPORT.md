@@ -14,7 +14,7 @@ Programme: "Final Stabilisation, Security and Production Readiness". Baseline `a
 | 6 Performance | `stab/pr6-performance` | 7b15cb7 | [#16](https://github.com/sukrudurak/roar-engine/pull/16) | passed |
 | 7 Testing | `stab/pr7-testing` | f919d67 | [#17](https://github.com/sukrudurak/roar-engine/pull/17) | passed (and Roar Rig tests) |
 | 8 Release and docs | `stab/pr8-release-docs` | 3fd0c39 | [#18](https://github.com/sukrudurak/roar-engine/pull/18) | passed |
-| 9 Final integration | `stab/pr9-final-integration` | see the PR | see [RELEASE_READINESS.md](RELEASE_READINESS.md) | see the PR |
+| 9 Final integration | `stab/pr9-final-integration` | see the PR (latest commit) | [#19](https://github.com/sukrudurak/roar-engine/pull/19) | see the PR |
 
 **Status words** used below:
 - **Fixed but awaiting independent verification:** the fix has code, tests and evidence, but no independent reviewer has checked it yet.
