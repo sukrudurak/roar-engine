@@ -11,7 +11,8 @@ import type { Input } from './Input';
 import type { GameEvent, Value, EventRunner } from './events';
 import { compile, gameVars, hex, lmsHelper, portal, portalHelper, prepareScripts, safe, showStartError, type ScriptHooks } from './scripting';
 
-export { PROJECT_FORMAT, PROJECT_VERSION, newProject, checkProject, projectNotes, LIMITS } from './projectfile';
+export { PROJECT_FORMAT, PROJECT_VERSION, newProject, checkProject, projectNotes, validateProject, LIMITS } from './projectfile';
+export type { Issue, IssueLevel } from './projectfile';
 export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, ProjectTiles, Kind2D, Kind3D } from './projectfile';
 export { DEFAULT_TILE_COLORS, DEFAULT_SOLID } from './projectfile';
 import { checkProject, DEFAULT_SOLID, DEFAULT_TILE_COLORS, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from './projectfile';

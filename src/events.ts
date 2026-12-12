@@ -90,12 +90,9 @@ export interface EventHost {
   showText?(text: string, where: 'top' | 'middle' | 'bottom'): void;
 }
 
-/** Friendly key names for the editor: what the player presses. */
-export const KEYS = ['left', 'right', 'up', 'down', 'jump', 'action', 'Space', 'Enter', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyE', 'KeyQ', 'KeyR', 'ShiftLeft'];
-/** Properties events can read and change. */
-export const PROPS = ['x', 'y', 'vx', 'vy', 'rotation', 'scale', 'alpha', 'visible', 'flipX'];
-/** Properties in 3D games (metres, y is up; turning in degrees). */
-export const PROPS_3D = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'scale', 'visible'];
+// Key names and properties come from the shared event schema (one list for the runtime, the editor and the checks).
+import { KEYS, PROPS, PROPS_3D } from './eventschema';
+export { KEYS, PROPS, PROPS_3D };
 
 function compare(a: Value, op: Op, b: Value): boolean {
   switch (op) {
