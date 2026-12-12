@@ -40,6 +40,11 @@ for (const [file, plugins, entry] of [
   ['roar-player-physics.js', [], 'player.ts'],
   ['roar-player-3d.js', [noPhysics3D, wasmBytesEsbuild], 'player3d.ts'],
   ['roar-player-3d-physics.js', [wasmBytesEsbuild], 'player3d.ts'],
+  // The editor's Play preview (runs in a locked frame, see player/preview-core.ts).
+  ['roar-preview.js', [noPhysics], 'preview.ts'],
+  ['roar-preview-physics.js', [], 'preview.ts'],
+  ['roar-preview-3d.js', [noPhysics3D, wasmBytesEsbuild], 'preview3d.ts'],
+  ['roar-preview-3d-physics.js', [wasmBytesEsbuild], 'preview3d.ts'],
 ]) {
   await build({
     entryPoints: [new URL(`./player/${entry}`, import.meta.url).pathname],

@@ -15,6 +15,7 @@ import { MobileExport } from './MobileGuide';
 import { ScormExport } from './ScormExport';
 import { DesktopExport } from './DesktopExport';
 import { UnityExport } from './UnityExport';
+import { usesPhysics } from './Play';
 import { SitesExport } from './SitesExport';
 
 type Kind = 'zip' | 'html' | 'sites' | 'mobile' | 'desktop' | 'scorm' | 'unity' | 'embed';
@@ -25,7 +26,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** Keep "</script" inside a script from ending it early. */
 const safeScript = (s: string) => s.replace(/<\/script/gi, '<\\/script');
 
-const usesPhysics = (p: RoarProject) => p.scenes.some((s) => s.objects.some((o) => (p.game.mode === '3d' ? o.body : o.physics)));
+
 const is3D = (p: RoarProject) => p.game.mode === '3d';
 /** Which player file plays this project. */
 const playerFile = (p: RoarProject) => `roar-player${is3D(p) ? '-3d' : ''}${usesPhysics(p) ? '-physics' : ''}.js`;

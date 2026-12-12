@@ -72,6 +72,7 @@ export function AiHelper({ ed }: { ed: Editor }) {
         <label className="field"><span>Model</span><select value={model} onChange={(e) => setModel(e.target.value)}>{MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
       </div>
       <label className="check"><input type="checkbox" checked={remember} onChange={(e) => { setRemember(e.target.checked); if (!e.target.checked) write(KEY, null); }} /> Remember the key on this computer</label>
+      {remember && <p className="hint warn" data-testid="ai-remember-warn">Only tick this on your own computer: the key stays in this browser until you press <b>Forget key</b>. Games you play never see it, because they run in a locked box.</p>}
       {remember && <p className="hint warn">Only on your own computer: on a shared or college computer the next person could use your key.</p>}
       <p className="hint">Your key goes only from this browser to Anthropic, and each request uses a little of your API credit. Without "Remember" it is forgotten when you close this tab. Nothing is added until you press Add.
         {key && <> <button className="link" onClick={() => { write(KEY, null); writeTab(null); setKey(''); setRemember(false); }} data-testid="ai-forget">Forget key</button></>}

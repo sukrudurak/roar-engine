@@ -134,7 +134,11 @@ button.icon { padding: 2px; background: transparent; border-color: transparent; 
 .play-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .play-bar .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; }
 .play-bar .stop { margin-left: auto; background: #3a1d1d; border-color: #6a2b2b; }
-.play-game { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.play-game { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: #05060c; }
+.play-bar .safe { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #7fe0b8; margin-left: 10px; }
+.play-ask { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 30px; }
+.play-ask svg { color: #7fe0b8; }
+.play-ask p { max-width: 460px; opacity: 0.85; margin: 0; }
 .play-console { max-height: 120px; overflow: auto; padding: 6px 12px; background: #11131c; border-top: 1px solid var(--line); font: 12px ui-monospace, Consolas, monospace; }
 .play-console .error { color: #ff8f80; }
 .play-console .warn { color: #ffd27a; }

@@ -1,65 +1,80 @@
 /**
- * Play: run the project with the real engine, inside the editor. Stop returns to editing.
+ * Play: run the project with the real engine, inside a locked frame (a sandboxed iframe with its own origin
+ * and no network, see public/play-frame.html). Game code there cannot reach the editor, your saved work,
+ * the AI key or the internet. Stop returns to editing.
  * Messages from Roar.js (script mistakes, warnings) appear in the strip at the bottom.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Square } from 'lucide-react';
-import { playProject, type Game, type RoarProject } from 'roar-engine';
+import { ShieldCheck, Square } from 'lucide-react';
+import type { RoarProject } from 'roar-engine';
 
-export function PlayOverlay({ project, sceneId, onStop }: { project: RoarProject; sceneId: string; onStop: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [messages, setMessages] = useState<{ kind: 'error' | 'warn' | 'info'; text: string }[]>([]);
+type Msg = { kind: 'error' | 'warn' | 'info'; text: string };
+
+/** Does the game need the physics engine (an object with physics, or a script that starts it)? */
+export const usesPhysics = (p: RoarProject) => p.scenes.some((s) => /\bphysics\s*\(/.test(s.script ?? '') || s.objects.some((o) => (p.game.mode === '3d' ? !!o.body : !!o.physics) || /\bphysics\s*\(/.test(o.script ?? '')));
+
+/** Does the project carry Roar.js code (object or scene scripts)? */
+export const hasCode = (p: RoarProject) => p.scenes.some((s) => !!s.script?.trim() || s.objects.some((o) => !!o.script?.trim()));
+
+export function PlayOverlay({ project, sceneId, onStop, needsOk, onOk }: { project: RoarProject; sceneId: string; onStop: () => void; needsOk?: boolean; onOk?: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const ask = !!needsOk && hasCode(project);
 
   useEffect(() => {
-    const el = box.current!;
-    const orig = { error: console.error, warn: console.warn, info: console.info };
-    const catchMsg = (kind: 'error' | 'warn' | 'info') => (...args: unknown[]) => {
-      orig[kind](...args);
-      const text = args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ');
-      if (/\[Roar\.js\]/.test(text) || kind === 'error') setMessages((m) => [...m.slice(-6), { kind, text: text.replace('[Roar.js] ', '') }]);
+    if (ask) return;
+    const f = frame.current!;
+    const add = (m: Msg) => setMessages((list) => [...list.slice(-6), m]);
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== f.contentWindow) return;
+      const d = e.data as { roarPreview?: boolean; type?: string; kind?: Msg['kind']; text?: string } | null;
+      if (!d || d.roarPreview !== true) return;
+      if (d.type === 'ready') f.contentWindow!.postMessage({ roarPreview: true, type: 'play', project: structuredClone(project), scene: sceneId }, '*');
+      else if (d.type === 'started') f.focus();
+      else if (d.type === 'stop') onStop();
+      else if (d.type === 'log' && typeof d.text === 'string') add({ kind: d.kind === 'warn' || d.kind === 'info' ? d.kind : 'error', text: d.text.slice(0, 500) });
     };
-    console.error = catchMsg('error');
-    console.warn = catchMsg('warn');
-    console.info = catchMsg('info');
-    const onErr = (e: ErrorEvent) => setMessages((m) => [...m.slice(-6), { kind: 'error', text: e.message }]);
-    window.addEventListener('error', onErr);
-
-    let game: { destroy(): Promise<void> } | undefined;
-    let stopped = false;
-    const fail = (e: unknown) => setMessages([{ kind: 'error', text: (e as Error).message }]);
-    if (project.game.mode === '3d') {
-      // The 3D engine downloads only when a 3D game is played.
-      void import('roar-engine/3d').then(({ playProject3D }) => {
-        if (stopped) return;
-        try {
-          game = playProject3D(structuredClone(project), { parent: el, scene: sceneId });
-          (window as any).roarGame = game;
-        } catch (e) { fail(e); }
-      }, fail);
-    } else {
-      try {
-        game = playProject(structuredClone(project), { parent: el, scene: sceneId }) as Game;
-        (window as any).roarGame = game;
-      } catch (e) { fail(e); }
-    }
+    window.addEventListener('message', onMessage);
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onStop(); };
     window.addEventListener('keydown', key);
     return () => {
+      window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', key);
-      window.removeEventListener('error', onErr);
-      Object.assign(console, orig);
-      stopped = true;
-      void game?.destroy();
     };
-  }, []);
+  }, [ask]);
 
+  const three = project.game.mode === '3d';
+  const physics = usesPhysics(project);
+  const hash = [three && '3d', physics && 'physics'].filter(Boolean).join('-');
   return (
     <div className="play">
       <div className="play-bar">
         <span className="dot" /> Playing <b>{project.name}</b>
+        <span className="safe" title="The game runs in a locked box: it cannot reach the editor, your files, your AI key or the internet."><ShieldCheck size={14} /> Safe box</span>
         <button className="stop" onClick={onStop} data-testid="stop"><Square size={14} /> Stop (Esc)</button>
       </div>
-      <div className="play-game" ref={box} data-testid="play-area" />
+      {ask ? (
+        <div className="play-ask" data-testid="play-ask">
+          <ShieldCheck size={28} />
+          <b>This game has Roar.js code written by someone else.</b>
+          <p>It will run in a locked box that cannot reach the editor, your saved work, your AI key or the internet.
+            Only play games from people you trust.</p>
+          <div className="row">
+            <button onClick={onStop}>Not now</button>
+            <button className="play-btn" onClick={onOk} data-testid="play-ok">Play it</button>
+          </div>
+        </div>
+      ) : (
+        <iframe
+          ref={frame}
+          className="play-game"
+          src={`./play-frame.html${hash ? `#${hash}` : ''}`}
+          sandbox="allow-scripts allow-pointer-lock"
+          allow="fullscreen; gamepad; xr-spatial-tracking; autoplay"
+          title="Game preview"
+          data-testid="play-area"
+        />
+      )}
       {messages.length > 0 && (
         <div className="play-console">
           {messages.map((m, i) => <div key={i} className={m.kind}>{m.text}</div>)}

@@ -12,6 +12,8 @@ import { Hierarchy } from './Hierarchy';
 import { Inspector } from './Inspector';
 import { AssetsPanel } from './assets';
 import { PlayOverlay } from './Play';
+
+const UNTRUSTED = 'roar-editor-untrusted';
 import { EventSheet } from './EventSheet';
 import { ExportDialog } from './Export';
 import { NewProjectDialog } from './NewProject';
@@ -23,6 +25,9 @@ export function App() {
   const [tab, setTab] = useState<'scene' | 'events'>('scene');
   const [exporting, setExporting] = useState(false);
   const [creating, setCreating] = useState(false);
+  // A project opened from a file may carry someone else's code: ask once before playing it.
+  const [untrusted, setUntrustedState] = useState(() => { try { return localStorage.getItem(UNTRUSTED) === '1'; } catch { return false; } });
+  const setUntrusted = (v: boolean) => { setUntrustedState(v); try { if (v) localStorage.setItem(UNTRUSTED, '1'); else localStorage.removeItem(UNTRUSTED); } catch { /* private mode */ } };
   const [help, setHelp] = useState<'welcome' | 'help' | null>(() => (firstVisit() ? 'welcome' : null));
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -83,6 +88,7 @@ export function App() {
       const problems = checkProject(p);
       if (problems.length) return window.alert(`Cannot open "${f.name}":\n${problems.join('\n')}`);
       ed.replace(p);
+      setUntrusted(true);
     } catch {
       window.alert(`"${f.name}" is not a Roar project file.`);
     }
@@ -119,13 +125,13 @@ export function App() {
           </div>
           {tab === 'scene' ? (project.game.mode === '3d' ? <SceneView3D ed={ed} /> : <SceneView ed={ed} />) : <EventSheet ed={ed} />}
           <AssetsPanel ed={ed} />
-          {playing && <PlayOverlay project={project} sceneId={ed.sceneId} onStop={() => setPlaying(false)} />}
+          {playing && <PlayOverlay project={project} sceneId={ed.sceneId} onStop={() => setPlaying(false)} needsOk={untrusted} onOk={() => setUntrusted(false)} />}
         </section>
         <Inspector ed={ed} />
       </main>
       {help && <HelpDialog welcome={help === 'welcome'} onClose={() => setHelp(null)} onNew={() => setCreating(true)} />}
       {exporting && <ExportDialog project={project} onClose={() => setExporting(false)} />}
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} onPick={(p) => { ed.replace(p); ed.select(null); setTab('scene'); setCreating(false); }} />}
+      {creating && <NewProjectDialog onClose={() => setCreating(false)} onPick={(p) => { ed.replace(p); setUntrusted(false); ed.select(null); setTab('scene'); setCreating(false); }} />}
     </div>
   );
 }
