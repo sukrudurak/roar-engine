@@ -106,6 +106,7 @@ export class Game3D {
     this.onResize.clear();
     // Each scene starts with a clean look.
     this.renderer.glow = null;
+    this.renderer.post.clear();
     this.renderer.clearColor = [...this.clear] as [number, number, number];
     const scene = typeof next === 'function' ? new next() : next;
     this.scene = undefined;
@@ -131,6 +132,7 @@ export class Game3D {
       return;
     }
     this.time += dt;
+    this.renderer.time = this.time;
     this.onFrame.forEach((fn) => fn(dt));
     scene.tick(dt);
     // The scene may have asked to change to another scene during tick().

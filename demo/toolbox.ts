@@ -9,8 +9,6 @@ const note = (msg: string) => { loadedEl.textContent = msg; };
 
 /** Features still being rebuilt for Roar's own 3D renderer. */
 const SOON = new Set([
-  'Outline', 'Focus blur', 'Soft shade', 'Film grain', 'Glitch', 'Pixel art', 'Motion trail', 'Smooth edges',
-  'Comic dots', 'Dot screen', 'Vignette', 'Old photo', 'RGB shift',
   'Move cube', 'Mirror', 'Download .glb', 'VR button',
 ]);
 
@@ -124,7 +122,7 @@ class Toolbox extends Scene3D {
         if (btn.classList.toggle('on')) {
           const o: any = { ...(opts ?? {}) };
           if (name === 'outline') o.actors = [this.hero, this.cube, ...this.balls];
-          this.effect(name, o);
+          return this.effect(name, o);
         } else this.effectOff(name);
       });
     }

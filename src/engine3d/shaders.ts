@@ -460,13 +460,17 @@ uniform int uGlowOn;
 out vec4 outColor;
 float mixW(float f) { return mix(f, 1.2 - f, uRadius); }
 void main() {
-  vec3 c = texture(uScene, vUv).rgb;
+  vec4 s = texture(uScene, vUv);
+  vec3 c = s.rgb;
   if (uGlowOn == 1) {
     vec3 g = mixW(1.0) * texture(uGlow0, vUv).rgb + mixW(0.8) * texture(uGlow1, vUv).rgb
            + mixW(0.6) * texture(uGlow2, vUv).rgb + mixW(0.4) * texture(uGlow3, vUv).rgb
            + mixW(0.2) * texture(uGlow4, vUv).rgb;
     c += g * uStrength;
   }
-  outColor = vec4(linearToSRGB(toneMap(c, uExposure)), 1.0);
+  // Alpha 0 = sky / background: shown as its own colour, like without effects. Lit things are tone-mapped.
+  vec3 lit = linearToSRGB(toneMap(c, uExposure));
+  vec3 plain = linearToSRGB(min(c, vec3(1.0)));
+  outColor = vec4(mix(plain, lit, clamp(s.a, 0.0, 1.0)), 1.0);
 }
 `;

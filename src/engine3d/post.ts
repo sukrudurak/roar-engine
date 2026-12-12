@@ -1,0 +1,343 @@
+/**
+ * Screen effects for Roar's own 3D renderer: a chain of small full-screen shaders that run after the
+ * scene is drawn (and after the glow). Downloaded the first time a game switches an effect on.
+ * The order is fixed so the result never depends on the order effects were switched on.
+ * @internal
+ */
+import type { Camera, Mesh } from './scene';
+import { QUAD_VS } from './shaders';
+
+export interface PostTarget { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; }
+export interface PostProgram { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null>; }
+
+/** What the renderer lends to the effects. */
+export interface PostHost {
+  gl: WebGL2RenderingContext;
+  program(kind: string, vs: string, fs: string, defines: string[]): PostProgram;
+  loc(p: PostProgram, name: string): WebGLUniformLocation | null;
+  bindTex(p: PostProgram, name: string, tex: WebGLTexture, unit: number): void;
+  makeTarget(w: number, h: number, ldr?: boolean): PostTarget;
+  deleteTarget(t: PostTarget): void;
+  bindQuad(): void;
+  /** Draw these meshes as solid white into a target (for outlines). */
+  drawMask(meshes: Mesh[], camera: Camera, target: PostTarget): void;
+}
+
+export interface PostOptions {
+  strength?: number;
+  radius?: number;
+  color?: [number, number, number];
+  meshes?: Mesh[];
+  focus?: number;
+  blur?: number;
+  size?: number;
+  grey?: boolean;
+}
+
+/** The order effects run in. */
+export const ORDER = ['ao', 'focus', 'outline', 'trail', 'smooth', 'pixel', 'rgbShift', 'glitch', 'dots', 'halftone', 'sepia', 'film', 'vignette'] as const;
+export type PostName = (typeof ORDER)[number];
+
+const HEAD = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uRes;      // size in pixels
+uniform float uTime;
+uniform float uStrength;
+out vec4 outColor;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+`;
+
+const DEPTH = /* glsl */ `
+uniform highp sampler2D uDepth;
+uniform float uNear;
+uniform float uFar;
+float linearDepth(vec2 uv) {
+  float z = texture(uDepth, uv).r * 2.0 - 1.0;
+  return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear));
+}
+`;
+
+const FS: Record<PostName | 'copy', string> = {
+  // Soft shadows in corners and creases, worked out from the depth picture.
+  ao: HEAD + DEPTH + /* glsl */ `
+uniform float uRadius;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float d = linearDepth(vUv);
+  if (d > uFar * 0.99) { outColor = vec4(c, 1.0); return; }
+  float occ = 0.0;
+  float r = uRadius * 40.0 / max(d, 0.5);           // nearer things get a wider ring
+  float a = hash(vUv * uRes) * 6.2831;
+  for (int i = 0; i < 12; i++) {
+    float t = (float(i) + 0.5) / 12.0;
+    float ang = a + float(i) * 2.399963;            // golden angle
+    vec2 off = vec2(cos(ang), sin(ang)) * r * sqrt(t) / uRes;
+    float s = linearDepth(vUv + off);
+    float diff = d - s;                              // the sample is in front of us
+    occ += smoothstep(0.02, 0.2, diff) * (1.0 - smoothstep(uRadius * 0.5, uRadius * 2.0, diff));
+  }
+  occ /= 12.0;
+  outColor = vec4(c * (1.0 - occ * uStrength), 1.0);
+}`,
+
+  // Depth of field: sharp at one distance, softer further away from it.
+  focus: HEAD + DEPTH + /* glsl */ `
+uniform float uFocus;
+uniform float uBlur;
+float coc(vec2 uv) { return clamp(abs(linearDepth(uv) - uFocus) / max(uFocus, 0.001), 0.0, 1.0); }
+void main() {
+  float c0 = coc(vUv);
+  float maxR = uBlur * 12.0;
+  vec3 sum = texture(uTex, vUv).rgb;
+  float wsum = 1.0;
+  for (int i = 0; i < 32; i++) {
+    float t = (float(i) + 0.5) / 32.0;
+    float ang = float(i) * 2.399963;
+    vec2 off = vec2(cos(ang), sin(ang)) * sqrt(t) * maxR * c0 / uRes;
+    vec2 uv = vUv + off;
+    float w = smoothstep(0.0, 0.2, coc(uv) + 0.05);   // keep sharp things from bleeding into the blur
+    sum += texture(uTex, uv).rgb * w;
+    wsum += w;
+  }
+  outColor = vec4(sum / wsum, 1.0);
+}`,
+
+  // A coloured line around chosen actors (seen through walls too, like a selection in an editor).
+  outline: HEAD + /* glsl */ `
+uniform sampler2D uMask;
+uniform vec3 uColor;
+uniform float uWidth;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float m = texture(uMask, vUv).r;
+  float edge = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float ang = float(i) * 0.785398;
+    vec2 off = vec2(cos(ang), sin(ang)) * uWidth / uRes;
+    edge = max(edge, abs(texture(uMask, vUv + off).r - m));
+  }
+  outColor = vec4(mix(c, uColor, edge * uStrength), 1.0);
+}`,
+
+  // Moving things leave a fading trail.
+  trail: HEAD + /* glsl */ `
+uniform sampler2D uPrev;
+void main() {
+  vec3 now = texture(uTex, vUv).rgb;
+  vec3 old = texture(uPrev, vUv).rgb * uStrength;
+  old *= step(vec3(0.02), old);
+  outColor = vec4(max(now, old), 1.0);
+}`,
+
+  // Smoother edges (FXAA).
+  smooth: HEAD + /* glsl */ `
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main() {
+  vec2 px = 1.0 / uRes;
+  vec3 rgbM = texture(uTex, vUv).rgb;
+  float lNW = luma(texture(uTex, vUv + vec2(-1.0, -1.0) * px).rgb);
+  float lNE = luma(texture(uTex, vUv + vec2(1.0, -1.0) * px).rgb);
+  float lSW = luma(texture(uTex, vUv + vec2(-1.0, 1.0) * px).rgb);
+  float lSE = luma(texture(uTex, vUv + vec2(1.0, 1.0) * px).rgb);
+  float lM = luma(rgbM);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+  float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+  dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * px;
+  vec3 a = 0.5 * (texture(uTex, vUv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(uTex, vUv + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture(uTex, vUv - dir * 0.5).rgb + texture(uTex, vUv + dir * 0.5).rgb);
+  float lB = luma(b);
+  outColor = vec4((lB < lMin || lB > lMax) ? a : b, 1.0);
+}`,
+
+  // Big chunky pixels (retro look).
+  pixel: HEAD + /* glsl */ `
+uniform float uSize;
+void main() {
+  vec2 cell = vec2(max(uSize, 1.0)) / uRes;
+  vec2 uv = (floor(vUv / cell) + 0.5) * cell;
+  outColor = vec4(texture(uTex, uv).rgb, 1.0);
+}`,
+
+  // Red and blue split apart, like an old lens.
+  rgbShift: HEAD + /* glsl */ `
+void main() {
+  vec2 off = vec2(uStrength * 0.006, uStrength * 0.002);
+  outColor = vec4(texture(uTex, vUv + off).r, texture(uTex, vUv).g, texture(uTex, vUv - off).b, 1.0);
+}`,
+
+  // A broken signal: strips jump sideways now and then.
+  glitch: HEAD + /* glsl */ `
+void main() {
+  float t = floor(uTime * 12.0);
+  float band = floor(vUv.y * 24.0);
+  float on = step(1.0 - 0.25 * uStrength, hash(vec2(band, t)));
+  float shift = (hash(vec2(t, band + 7.0)) - 0.5) * 0.12 * uStrength * on;
+  vec2 uv = vec2(fract(vUv.x + shift), vUv.y);
+  float split = 0.008 * uStrength * on;
+  vec3 c = vec3(texture(uTex, uv + vec2(split, 0.0)).r, texture(uTex, uv).g, texture(uTex, uv - vec2(split, 0.0)).b);
+  c += (hash(vUv * uRes + t) - 0.5) * 0.15 * uStrength;
+  outColor = vec4(c, 1.0);
+}`,
+
+  // A grid of dots, like an old newspaper photo (black and white).
+  dots: HEAD + /* glsl */ `
+uniform float uSize;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float grey = dot(c, vec3(0.299, 0.587, 0.114));
+  float s = sin(0.785), co = cos(0.785);
+  vec2 p = vUv * uRes;
+  p = vec2(co * p.x - s * p.y, s * p.x + co * p.y) * (3.14159 / max(uSize, 1.0));
+  float pattern = sin(p.x) * sin(p.y) * 4.0;
+  outColor = vec4(vec3(grey * 10.0 - 5.0 + pattern), 1.0);
+}`,
+
+  // Colour dots on a white page, like comic printing.
+  halftone: HEAD + /* glsl */ `
+uniform float uSize;
+float dotsAt(float v, float angle) {
+  vec2 p = vUv * uRes;
+  float s = sin(angle), co = cos(angle);
+  p = vec2(co * p.x - s * p.y, s * p.x + co * p.y);
+  float cell = max(uSize, 2.0);
+  vec2 f = fract(p / cell) - 0.5;
+  float r = sqrt(clamp(v, 0.0, 1.0)) * 0.7;
+  return 1.0 - smoothstep(r - 0.06, r + 0.06, length(f));
+}
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  vec3 ink = 1.0 - c;                                   // cyan, magenta, yellow
+  float cy = dotsAt(ink.r, 0.26), ma = dotsAt(ink.g, 1.31), ye = dotsAt(ink.b, 0.0);
+  outColor = vec4(1.0 - vec3(cy, ma, ye), 1.0);
+}`,
+
+  // Warm brown old-photo colours.
+  sepia: HEAD + /* glsl */ `
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  vec3 s = vec3(dot(c, vec3(0.393, 0.769, 0.189)), dot(c, vec3(0.349, 0.686, 0.168)), dot(c, vec3(0.272, 0.534, 0.131)));
+  outColor = vec4(mix(c, min(s, vec3(1.0)), uStrength), 1.0);
+}`,
+
+  // Film grain and faint lines (optionally black and white).
+  film: HEAD + /* glsl */ `
+uniform int uGrey;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float n = hash(vUv * uRes + fract(uTime) * 100.0) - 0.5;
+  c += c * n * uStrength * 0.6;
+  c *= 1.0 - uStrength * 0.15 * (0.5 + 0.5 * sin(vUv.y * uRes.y * 1.5));
+  if (uGrey == 1) c = vec3(dot(c, vec3(0.3, 0.59, 0.11)));
+  outColor = vec4(c, 1.0);
+}`,
+
+  // Plain copy (used when the trail is the last effect, so the trail can keep its own copy).
+  copy: HEAD + /* glsl */ `
+void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`,
+
+  // Darker corners that draw the eye to the middle.
+  vignette: HEAD + /* glsl */ `
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  vec2 d = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+  float v = smoothstep(0.85, 0.25, length(d) * (0.6 + uStrength * 0.6));
+  outColor = vec4(c * mix(1.0, v, clamp(uStrength, 0.0, 1.0)), 1.0);
+}`,
+};
+
+/** Runs the chain each frame. One per renderer. */
+export class PostChain {
+  private a?: PostTarget;
+  private b?: PostTarget;
+  private mask?: PostTarget;
+  private prev?: PostTarget;
+  private w = 0;
+  private h = 0;
+
+  constructor(private host: PostHost) {}
+
+  private ensure(w: number, h: number): void {
+    if (this.a && this.w === w && this.h === h) return;
+    const H = this.host;
+    for (const t of [this.a, this.b, this.mask, this.prev]) if (t) H.deleteTarget(t);
+    this.a = H.makeTarget(w, h, true);
+    this.b = H.makeTarget(w, h, true);
+    this.mask = H.makeTarget(w, h, true);
+    this.prev = H.makeTarget(w, h, true);
+    this.w = w;
+    this.h = h;
+  }
+
+  /** Where the renderer should put the finished scene before the effects run. */
+  input(w: number, h: number): PostTarget {
+    this.ensure(w, h);
+    return this.a!;
+  }
+
+  run(effects: Map<string, PostOptions>, depth: WebGLTexture, camera: Camera, time: number): void {
+    const H = this.host, gl = H.gl;
+    const active: (PostName | 'copy')[] = ORDER.filter((n) => effects.has(n));
+    if (active[active.length - 1] === 'trail') active.push('copy');
+    let src = this.a!, dst = this.b!;
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+
+    active.forEach((name, i) => {
+      const o = effects.get(name) ?? {};
+      const last = i === active.length - 1;
+      if (name === 'outline') {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.mask!.fbo);
+        gl.viewport(0, 0, this.w, this.h);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        H.drawMask(o.meshes ?? [], camera, this.mask!);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+      }
+      const p = H.program(`post-${name}`, QUAD_VS, FS[name], []);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, last ? null : dst.fbo);
+      gl.viewport(0, 0, this.w, this.h);
+      gl.useProgram(p.prog);
+      H.bindQuad();
+      H.bindTex(p, 'uTex', src.tex, 0);
+      gl.uniform2f(H.loc(p, 'uRes'), this.w, this.h);
+      gl.uniform1f(H.loc(p, 'uTime'), time);
+      gl.uniform1f(H.loc(p, 'uStrength'), o.strength ?? 1);
+      if (name === 'ao' || name === 'focus') {
+        H.bindTex(p, 'uDepth', depth, 1);
+        gl.uniform1f(H.loc(p, 'uNear'), camera.near);
+        gl.uniform1f(H.loc(p, 'uFar'), camera.far);
+      }
+      if (name === 'ao') gl.uniform1f(H.loc(p, 'uRadius'), o.radius ?? 0.5);
+      if (name === 'focus') { gl.uniform1f(H.loc(p, 'uFocus'), o.focus ?? 10); gl.uniform1f(H.loc(p, 'uBlur'), o.blur ?? 1); }
+      if (name === 'outline') {
+        H.bindTex(p, 'uMask', this.mask!.tex, 1);
+        gl.uniform3fv(H.loc(p, 'uColor'), o.color ?? [1, 0.55, 0.1]);
+        gl.uniform1f(H.loc(p, 'uWidth'), o.size ?? 2);
+      }
+      if (name === 'trail') H.bindTex(p, 'uPrev', this.prev!.tex, 1);
+      if (name === 'pixel' || name === 'dots' || name === 'halftone') gl.uniform1f(H.loc(p, 'uSize'), o.size ?? (name === 'pixel' ? 6 : 6));
+      if (name === 'film') gl.uniform1i(H.loc(p, 'uGrey'), o.grey ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // The trail remembers this frame for the next one.
+      if (name === 'trail') {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, dst.fbo);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.prev!.fbo);
+        gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      }
+      if (!last) [src, dst] = [dst, src];
+    });
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  dispose(): void {
+    for (const t of [this.a, this.b, this.mask, this.prev]) if (t) this.host.deleteTarget(t);
+    this.a = this.b = this.mask = this.prev = undefined;
+  }
+}

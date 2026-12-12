@@ -135,7 +135,7 @@ Try them in the [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.ht
 
 | Group | Ready now | Coming soon to Roar's renderer |
 |---|---|---|
-| ✨ Screen effects | `bloom()` or `effect('bloom')` (glow) | `outline`, `focus`, `ao`, `film`, `glitch`, `pixel`, `trail`, `smooth`, `halftone`, `dots`, `vignette`, `sepia`, `rgbShift` |
+| ✨ Screen effects | `bloom()` or `effect(name, options)`: `bloom` (glow), `outline`, `focus` (depth of field), `ao` (soft shade), `film`, `glitch`, `pixel`, `trail`, `smooth`, `halftone`, `dots`, `vignette`, `sepia`, `rgbShift` — mix as many as you like; `effectOff(name)` | |
 | 🎮 Controls | `orbit()` (drag to spin, scroll or pinch to zoom), `firstPerson()` (mouse look, WASD, Shift runs, walks on terrain), `fly()` (E / Space up, Q / Shift down), `drag(actors)` (pick up and slide things; they follow hills) — each returns `{ stop() }` | `gizmo(actor)` |
 | 📦 Models | `model(url)` opens `.glb` and `.gltf` (with animations and skins); `copy(actor)` clones animated models | compressed `.glb`, `.fbx`, `.obj`, `.stl`, `.ply` |
 | 🌅 Sky and light | `sky()`, `fog()`, `skyLight()`, `sun()`, `bulb()`, `spotlight()`, `reflections()` | `realSky()`, `skybox()`, real `water()` waves, real `mirror()` |

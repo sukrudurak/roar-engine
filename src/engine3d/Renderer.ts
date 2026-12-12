@@ -9,11 +9,18 @@ import {
   PointLight, Points, Scene, SkinnedMesh, SpotLight, Sprite, StandardMaterial, Texture,
 } from './scene';
 import * as S from './shaders';
+import type { PostChain, PostHost, PostOptions } from './post';
 
 interface GpuGeometry { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; version: number; count: number; indexType: number | null; edgeBuf?: WebGLBuffer; edgeCount?: number; }
 interface GpuTexture { tex: WebGLTexture; version: number; }
 interface Program { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null>; }
 interface RenderTarget { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; }
+
+const MASK_FS = /* glsl */ `
+precision mediump float;
+out vec4 outColor;
+void main() { outColor = vec4(1.0); }
+`;
 
 export interface GlowSettings { strength: number; radius: number; threshold: number; }
 
@@ -24,6 +31,12 @@ export class Renderer {
   shadows = true;
   /** Glow (bloom) effect; null = off. */
   glow: GlowSettings | null = null;
+  /** Screen effects that are on (see post.ts); they run when `postChain` has been loaded. */
+  post = new Map<string, PostOptions>();
+  /** @internal set by the effects module the first time an effect is switched on */
+  postChain?: PostChain;
+  /** Seconds, for effects that move (film grain, glitch). */
+  time = 0;
   clearColor: [number, number, number] = [0.08, 0.08, 0.12];
   info = { drawCalls: 0 };
 
@@ -47,7 +60,7 @@ export class Renderer {
   private shadowMat: Mat4 = mat4.create();
   private hasFloatTargets: boolean;
   private anisoExt: any;
-  private hdr?: { msFbo: WebGLFramebuffer; msRb: WebGLRenderbuffer; depthRb: WebGLRenderbuffer; resolve: RenderTarget; w: number; h: number };
+  private hdr?: { msFbo: WebGLFramebuffer; msRb: WebGLRenderbuffer; depthRb: WebGLRenderbuffer; resolve: RenderTarget; depthFbo: WebGLFramebuffer; depthTex: WebGLTexture; w: number; h: number };
   private glowTargets: { a: RenderTarget; b: RenderTarget }[] = [];
   private bright?: RenderTarget;
 
@@ -122,7 +135,8 @@ export class Renderer {
     if (shadowLight) this.renderShadow(shadowLight, meshes);
 
     // ---- Main pass ----
-    const useGlow = !!this.glow && this.hasFloatTargets;
+    const usePost = this.post.size > 0 && !!this.postChain;
+    const useGlow = (!!this.glow && this.hasFloatTargets) || usePost;
     const W = this.canvas.width, H = this.canvas.height;
     if (useGlow) {
       this.ensureHdr(W, H);
@@ -130,7 +144,7 @@ export class Renderer {
     } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     const bg = scene.background ?? this.clearColor;
-    if (useGlow) gl.clearColor(bg[0], bg[1], bg[2], 1);
+    if (useGlow) gl.clearColor(bg[0], bg[1], bg[2], 0); // alpha 0 marks the background (see COMPOSITE_FS)
     else {
       const enc = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
       gl.clearColor(enc(bg[0]), enc(bg[1]), enc(bg[2]), 1);
@@ -168,7 +182,7 @@ export class Renderer {
     gl.disable(gl.BLEND);
     gl.depthMask(true);
 
-    if (useGlow) this.finishGlow(W, H);
+    if (useGlow) this.finishGlow(W, H, camera, usePost);
   }
 
   // ---------- Shadow map ----------
@@ -406,6 +420,7 @@ export class Renderer {
     if (this.hdr) {
       gl.deleteFramebuffer(this.hdr.msFbo); gl.deleteRenderbuffer(this.hdr.msRb); gl.deleteRenderbuffer(this.hdr.depthRb);
       this.deleteTarget(this.hdr.resolve);
+      gl.deleteFramebuffer(this.hdr.depthFbo); gl.deleteTexture(this.hdr.depthTex);
       this.glowTargets.forEach((t) => { this.deleteTarget(t.a); this.deleteTarget(t.b); });
       if (this.bright) this.deleteTarget(this.bright);
     }
@@ -413,7 +428,7 @@ export class Renderer {
     const msFbo = gl.createFramebuffer()!;
     const msRb = gl.createRenderbuffer()!;
     gl.bindRenderbuffer(gl.RENDERBUFFER, msRb);
-    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA16F, w, h);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, this.hasFloatTargets ? gl.RGBA16F : gl.RGBA8, w, h);
     const depthRb = gl.createRenderbuffer()!;
     gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
     gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
@@ -427,21 +442,63 @@ export class Renderer {
       const tw = Math.max(1, w >> i), th = Math.max(1, h >> i);
       this.glowTargets.push({ a: this.makeTarget(tw, th), b: this.makeTarget(tw, th) });
     }
-    this.hdr = { msFbo, msRb, depthRb, resolve, w, h };
+    // A depth picture for effects that need distance (focus, ao).
+    const depthTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, depthTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const depthFbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, depthFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    this.hdr = { msFbo, msRb, depthRb, resolve, depthFbo, depthTex, w, h };
   }
 
-  private finishGlow(W: number, H: number): void {
+  private finishGlow(W: number, H: number, camera: Camera, usePost: boolean): void {
     const gl = this.gl;
     const hdr = this.hdr!;
-    const glow = this.glow!;
-    // Resolve the antialiased picture into a texture.
+    const glow = this.hasFloatTargets ? this.glow : null;
+    // Resolve the antialiased picture into a texture (and the depth, for effects that need it).
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, hdr.msFbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, hdr.resolve.fbo);
     gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    if (usePost) {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, hdr.depthFbo);
+      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    }
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.quadVao);
+    if (glow) this.glowPasses(hdr, glow);
+    // Put it all together: on screen, or into the first effect.
+    const comp = this.program('composite', S.QUAD_VS, S.COMPOSITE_FS, []);
+    const into = usePost ? this.postChain!.input(W, H) : null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into ? into.fbo : null);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(comp.prog);
+    gl.bindVertexArray(this.quadVao);
+    this.bindTex(comp, 'uScene', hdr.resolve.tex, 0);
+    this.glowTargets.forEach((t, i) => this.bindTex(comp, `uGlow${i}`, t.b.tex, i + 1));
+    gl.uniform1f(this.loc(comp, 'uStrength'), glow?.strength ?? 0);
+    gl.uniform1f(this.loc(comp, 'uRadius'), glow?.radius ?? 0);
+    gl.uniform1f(this.loc(comp, 'uExposure'), this.exposure);
+    gl.uniform1i(this.loc(comp, 'uGlowOn'), glow ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.info.drawCalls += glow ? 12 : 1;
+    if (usePost) {
+      this.postChain!.run(this.post, hdr.depthTex, camera, this.time);
+      this.info.drawCalls += this.post.size;
+    }
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  private glowPasses(hdr: NonNullable<Renderer['hdr']>, glow: GlowSettings): void {
+    const gl = this.gl;
 
     // Bright parts only.
     const bright = this.program('bright', S.QUAD_VS, S.BRIGHT_FS, []);
@@ -457,20 +514,6 @@ export class Renderer {
       this.pass(blur, t.b, () => { this.bindTex(blur, 'uTex', t.a.tex, 0); gl.uniform2f(this.loc(blur, 'uDir'), 0, 1 / t.a.h); });
       src = t.b;
     }
-    // Put it all together on screen.
-    const comp = this.program('composite', S.QUAD_VS, S.COMPOSITE_FS, []);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, W, H);
-    gl.useProgram(comp.prog);
-    this.bindTex(comp, 'uScene', hdr.resolve.tex, 0);
-    this.glowTargets.forEach((t, i) => this.bindTex(comp, `uGlow${i}`, t.b.tex, i + 1));
-    gl.uniform1f(this.loc(comp, 'uStrength'), glow.strength);
-    gl.uniform1f(this.loc(comp, 'uRadius'), glow.radius);
-    gl.uniform1f(this.loc(comp, 'uExposure'), this.exposure);
-    gl.uniform1i(this.loc(comp, 'uGlowOn'), 1);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.enable(gl.DEPTH_TEST);
-    this.info.drawCalls += 12;
   }
 
   private pass(p: Program, target: RenderTarget, setup: () => void): void {
@@ -482,11 +525,11 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private makeTarget(w: number, h: number): RenderTarget {
+  private makeTarget(w: number, h: number, ldr = false): RenderTarget {
     const gl = this.gl;
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, ldr || !this.hasFloatTargets ? gl.RGBA8 : gl.RGBA16F, w, h);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -500,6 +543,43 @@ export class Renderer {
   private deleteTarget(t: RenderTarget): void {
     this.gl.deleteFramebuffer(t.fbo);
     this.gl.deleteTexture(t.tex);
+  }
+
+  // =====================================================================
+  // Screen effects (post.ts) borrow these
+  // =====================================================================
+
+  /** @internal what the effects module may use */
+  postHost(): PostHost {
+    return {
+      gl: this.gl,
+      program: (k, vs, fs, d) => this.program(k, vs, fs, d),
+      loc: (p, n) => this.loc(p, n),
+      bindTex: (p, n, t, u) => this.bindTex(p, n, t, u),
+      makeTarget: (w, h, ldr) => this.makeTarget(w, h, ldr),
+      deleteTarget: (t) => this.deleteTarget(t),
+      bindQuad: () => this.gl.bindVertexArray(this.quadVao),
+      drawMask: (meshes, camera) => this.drawMask(meshes, camera),
+    };
+  }
+
+  /** Draw meshes as plain white (into whatever is bound) — the shape for outlines. */
+  private drawMask(meshes: Mesh[], camera: Camera): void {
+    const gl = this.gl;
+    const vp = mat4.multiply(mat4.create(), camera.projection, camera.view);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    for (const m of meshes) {
+      const defs = this.meshDefines(m, false).filter((d) => d === 'SKINNED' || d === 'INSTANCED');
+      const p = this.program('mask', S.DEPTH_VS, MASK_FS, defs);
+      gl.useProgram(p.prog);
+      this.uMat4(p, 'uModel', m.worldMatrix);
+      this.uMat4(p, 'uLightViewProj', vp);
+      if (m instanceof SkinnedMesh && m.skeleton) this.bindBones(p, m, 1);
+      this.drawGeometry(m.geometry, m instanceof InstancedMesh ? m : undefined, false);
+    }
+    gl.bindVertexArray(this.quadVao);
   }
 
   // =====================================================================

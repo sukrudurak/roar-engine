@@ -105,9 +105,9 @@ export type EffectName =
 
 /** Settings for scene.effect(). Each effect uses the ones that make sense for it. */
 export interface EffectOptions {
-  /** bloom, film, trail, vignette, sepia, rgbShift: how strong. */
+  /** How strong: bloom, ao, outline, film, glitch, trail (how long it lasts, 0–1), vignette, sepia, rgbShift. */
   strength?: number;
-  /** bloom: how far the glow spreads. */
+  /** bloom: how far the glow spreads. ao: how big the shadowed corners are (in units). */
   radius?: number;
   /** bloom: how bright something must be to glow (0–1). */
   threshold?: number;
@@ -119,7 +119,7 @@ export interface EffectOptions {
   focus?: number;
   /** focus: how blurry the rest is. */
   blur?: number;
-  /** pixel: size of the pixels. */
+  /** pixel, dots, halftone: size of the pixels or dots. outline: line width in pixels. */
   size?: number;
   /** film: black and white. */
   grey?: boolean;
@@ -148,6 +148,12 @@ interface Timer {
   repeat: boolean;
 }
 
+/** A colour as 0–1 screen values (effects work after tone mapping, so no linear conversion). */
+function colorToSRGB(c: number | string): [number, number, number] {
+  const n = typeof c === 'number' ? c : parseInt(c.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
 const told = new Set<string>();
 /** Say once that a feature is not ready yet in Roar's own renderer. */
 function comingSoon(what: string): void {
@@ -160,6 +166,7 @@ let orbitModule: Promise<typeof import('../engine3d/orbit')> | undefined;
 let controlsModule: Promise<typeof import('../engine3d/controls')> | undefined;
 let gltfModule: Promise<typeof import('../engine3d/gltf')> | undefined;
 let engineModule: Promise<typeof import('../engine3d/index')> | undefined;
+let postModule: Promise<typeof import('../engine3d/post')> | undefined;
 
 /**
  * Scene3D — one screen of a 3D game.
@@ -515,31 +522,58 @@ export class Scene3D {
 
   /** Bright things glow and bleed light (needs a glow colour on shapes). */
   bloom(strength = 0.8, radius = 0.4, threshold = 0.85): void {
-    this.effect('bloom', { strength, radius, threshold });
+    void this.effect('bloom', { strength, radius, threshold });
   }
 
   /**
    * Switch on a screen effect. Call again to change it, or effectOff(name) to remove it.
-   * Ready now: bloom. Coming soon: outline · focus · ao · film · glitch · pixel · trail ·
-   * smooth · halftone · dots · vignette · sepia · rgbShift
+   * bloom · outline · focus · ao · film · glitch · pixel · trail · smooth · halftone · dots · vignette · sepia · rgbShift.
+   * They always run in the same order, so the look does not depend on the order you switch them on.
+   * The effects (apart from bloom) download the first time you use one (about 10 KB).
+   *
+   * ```js
+   * this.effect('vignette', { strength: 0.6 });
+   * this.effect('focus', { focus: 8, blur: 1 });            // sharp 8 units away
+   * this.effect('outline', { actors: [hero], color: '#ffcc00' });
+   * ```
    */
-  effect(name: EffectName, opts: EffectOptions = {}): void {
+  async effect(name: EffectName, opts: EffectOptions = {}): Promise<void> {
+    if (this.game.scene && this.game.scene !== this) return;
+    const r = this.game.renderer;
     if (name === 'bloom') {
-      if (this.game.scene && this.game.scene !== this) return;
-      this.game.renderer.glow = { strength: opts.strength ?? 0.8, radius: opts.radius ?? 0.4, threshold: opts.threshold ?? 0.85 };
+      r.glow = { strength: opts.strength ?? 0.8, radius: opts.radius ?? 0.4, threshold: opts.threshold ?? 0.85 };
       return;
     }
-    comingSoon(`The "${name}" effect`);
+    const meshes: Mesh[] = [];
+    if (name === 'outline') for (const a of opts.actors ?? []) a.obj.traverse((n) => { if (n instanceof Mesh) meshes.push(n); });
+    const defaults: Partial<Record<EffectName, number>> = { trail: 0.9, vignette: 0.5, sepia: 1, film: 0.5, rgbShift: 1, glitch: 1, ao: 1, outline: 1 };
+    r.post.set(name, {
+      strength: opts.strength ?? defaults[name] ?? 1,
+      radius: opts.radius,
+      color: opts.color !== undefined ? colorToSRGB(opts.color) : undefined,
+      meshes,
+      focus: opts.focus,
+      blur: opts.blur,
+      size: opts.size,
+      grey: opts.grey,
+    });
+    if (!r.postChain) {
+      postModule ??= import('../engine3d/post');
+      const { PostChain } = await postModule;
+      r.postChain ??= new PostChain(r.postHost());
+    }
   }
 
   /** Switch an effect off again. */
   effectOff(name: EffectName): void {
     if (name === 'bloom') this.game.renderer.glow = null;
+    else this.game.renderer.post.delete(name);
   }
 
   /** The effects that are switched on right now. */
   get effects(): string[] {
-    return this.game.renderer.glow ? ['bloom'] : [];
+    const r = this.game.renderer;
+    return [...(r.glow ? ['bloom'] : []), ...r.post.keys()];
   }
 
   // =====================================================
