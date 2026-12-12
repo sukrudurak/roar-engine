@@ -11,6 +11,7 @@
  * Downloaded only when a project uses events.
  */
 import type { Actor } from './Actor';
+import { evaluateExpr } from './expr';
 
 export type Value = string | number | boolean;
 
@@ -119,11 +120,10 @@ function setProp(a: Actor, prop: string, v: Value): void {
   else (a as any)[prop] = Number(v);
 }
 
-const exprCache = new Map<string, Function>();
-
 /**
  * Work out a value. Numbers stay numbers; text can be a small sum that uses
- * variables and the object: score + 1, self.x + 50, random(1, 6).
+ * variables and the object: score + 1, self.x + 50, random(1, 6). Sums are worked out by a tiny
+ * calculator (expr.ts), never run as code, so an event sheet cannot do anything but game maths.
  */
 export function evaluate(v: Value, vars: Record<string, Value>, self?: Actor): Value {
   if (typeof v !== 'string') return v;
@@ -131,21 +131,7 @@ export function evaluate(v: Value, vars: Record<string, Value>, self?: Actor): V
   if (t === '') return '';
   if (!Number.isNaN(Number(t))) return Number(t);
   if (t === 'true' || t === 'false') return t === 'true';
-  let fn = exprCache.get(t);
-  if (!fn) {
-    try {
-      fn = new Function('vars', 'self', 'random', 'round', `with (vars) { return (${t}); }`);
-    } catch {
-      fn = () => t; // not a sum: plain text
-    }
-    exprCache.set(t, fn);
-  }
-  try {
-    const out = fn(vars, self, (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1)), Math.round);
-    return typeof out === 'number' || typeof out === 'string' || typeof out === 'boolean' ? out : t;
-  } catch {
-    return t;
-  }
+  return evaluateExpr(t, vars, self);
 }
 
 /** "Score: {score}" → "Score: 7" */
