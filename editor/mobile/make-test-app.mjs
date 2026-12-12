@@ -8,4 +8,5 @@ await build({
   alias: { 'roar-engine': here('./engine-constants.ts') }, logLevel: 'warning',
 });
 process.argv[2] ??= 'test-app';
+process.argv[3] ??= 'mobile';
 await import('./.make-test-app.out.mjs');

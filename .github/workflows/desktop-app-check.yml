@@ -1,0 +1,66 @@
+# Checks that the desktop app project the editor exports really builds:
+# a Windows .exe, a Mac .dmg and a Linux AppImage, made from the starter game.
+name: Desktop app check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'editor/src/desktop.ts'
+      - 'editor/src/starter.ts'
+      - 'editor/player/**'
+      - 'editor/mobile/**'
+      - 'editor/build-player.mjs'
+      - 'src/**'
+      - '.github/workflows/desktop-app-check.yml'
+  workflow_dispatch:
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node editor/build-player.mjs
+      - run: node editor/mobile/make-test-app.mjs desktop-app desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-app-project
+          path: desktop-app
+          include-hidden-files: true
+
+  build:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            files: desktop-app/dist/*.exe
+          - os: macos-latest
+            files: desktop-app/dist/*.dmg
+          - os: ubuntu-latest
+            files: desktop-app/dist/*.AppImage
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-app-project
+          path: desktop-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: desktop-app
+        run: |
+          npm install
+          npx electron-builder --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roar-test-${{ matrix.os }}
+          path: ${{ matrix.files }}
