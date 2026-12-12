@@ -1,6 +1,6 @@
 # 🦴 Roar Rig — automatic rigging and animation (plan)
 
-**Status:** planned (agreed 7 December 2026). Not built yet.
+**Status:** stage 1 (humanoids) built 12 December 2026 — see [rig/README.md](../rig/README.md). Stages 2 and 3 planned.
 
 ## Goal
 

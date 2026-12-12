@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Roar Rig — automatic rigging</title>
+  <link rel="icon" href="./favicon.png" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #10121c; color: #e8e8f0; font: 14px system-ui, sans-serif; overflow: hidden; }
+    #panel { position: fixed; left: 12px; top: 12px; max-width: 360px; background: #14161fe6; border: 1px solid #2a2d3d; border-radius: 12px; padding: 10px 12px; z-index: 5; }
+    #panel h1 { font-size: 15px; margin: 0 0 4px; }
+    #panel p { margin: 4px 0; font-size: 12px; opacity: 0.85; }
+    #panel button { font: 600 12px system-ui, sans-serif; margin: 3px 3px 0 0; padding: 6px 10px; border-radius: 999px; border: 1px solid #3a3e55; background: #1e2130; color: #e8e8f0; cursor: pointer; }
+    #panel button.on { background: #3ee6b0; color: #0e0e18; border-color: #3ee6b0; }
+    #report { font: 11px ui-monospace, monospace; white-space: pre-wrap; opacity: 0.8; margin-top: 6px; }
+    a { color: #8fd3ff; font-size: 12px; margin-right: 8px; }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>🦴 Roar Rig — automatic rigging</h1>
+    <p>Both characters came in with no bones. Roar Rig found their joints, built a skeleton with Mixamo names, skinned them and added three animations.</p>
+    <div id="buttons"></div>
+    <div id="report"></div>
+    <a href="./toolbox.html">3D Toolbox</a><a href="./index.html">Home</a>
+  </div>
+  <script type="module" src="./rig.ts"></script>
+</body>
+</html>

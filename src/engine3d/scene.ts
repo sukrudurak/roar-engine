@@ -469,6 +469,8 @@ export class LineMaterial {
   color: [number, number, number] = [1, 1, 1];
   opacity = 1;
   transparent = false;
+  /** false = always drawn on top (skeleton views, helpers). */
+  depthTest = true;
 }
 
 // =====================================================================

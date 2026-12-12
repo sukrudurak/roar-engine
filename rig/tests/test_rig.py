@@ -1,0 +1,37 @@
+"""Roar Rig tests: rig the two test characters and check the joints land where the characters were built.
+Run: python rig/tests/test_rig.py   (needs bpy; makes the characters first if they are missing)"""
+import json, os, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RIG = os.path.join(HERE, '..', 'roar_rig.py')
+MODELS = os.path.join(HERE, 'models')
+# Where make_characters.py put the joints (Blender units, Z up, front at -Y), with how close Roar Rig must get.
+EXPECT = {
+    't-pose-hero': dict(pose='T-pose', left_wrist=(0.75, 0, 1.36), left_knee=(0.11, 0, 0.5), left_ankle=(0.11, 0, 0.09), neck=(0, 0, 1.54)),  # the chest's round top reaches 1.55
+    'a-pose-hero': dict(pose='A-pose', left_wrist=(0.52, 0, 0.84), left_knee=(0.098, 0, 0.44), left_ankle=(0.098, 0, 0.08), neck=(0, 0, 1.40)),  # the chest's round top reaches 1.42
+}
+TOL = 0.08  # metres
+
+def main():
+    if not all(os.path.exists(os.path.join(MODELS, f'{n}.glb')) for n in EXPECT):
+        subprocess.run([sys.executable, os.path.join(HERE, 'make_characters.py'), MODELS], check=True, capture_output=True)
+    fails = 0
+    with tempfile.TemporaryDirectory() as out:
+        for name, exp in EXPECT.items():
+            rep = os.path.join(out, name + '.json')
+            subprocess.run([sys.executable, RIG, 'auto', os.path.join(MODELS, name + '.glb'), '-o', os.path.join(out, name + '.glb'), '--report', rep], check=True, capture_output=True)
+            r = json.load(open(rep))
+            checks = [('validation ok', r['ok']), ('pose found', r['pose'] == exp['pose']), ('three animations', r['animations'] == ['Idle', 'Walk', 'Wave']),
+                      ('no stretch warnings', not r['warnings'])]
+            for joint in ('left_wrist', 'left_knee', 'left_ankle', 'neck'):
+                got, want = r['joints'][joint], exp[joint]
+                d = sum((a - b) ** 2 for a, b in zip(got, want)) ** 0.5
+                checks.append((f'{joint} within {TOL} m (off by {d:.3f})', d < TOL))
+            for label, ok in checks:
+                print(('ok   ' if ok else 'FAIL ') + f'{name}: {label}')
+                fails += not ok
+    print('passed' if not fails else f'{fails} failed')
+    sys.exit(1 if fails else 0)
+
+if __name__ == '__main__':
+    main()

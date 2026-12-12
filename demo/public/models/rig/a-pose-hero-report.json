@@ -1,0 +1,164 @@
+{
+  "tool": "Roar Rig 0.1 (stage 1: humanoid)",
+  "input": "a-pose-hero.glb",
+  "output": "a-pose-hero-rigged.glb",
+  "ok": true,
+  "seconds": 0.7,
+  "pose": "A-pose",
+  "height": 1.536,
+  "vertices": 6002,
+  "bones": 25,
+  "deform_bones": 22,
+  "bone_names": "Mixamo (mixamorig:)",
+  "animations": [
+    "Idle",
+    "Walk",
+    "Wave"
+  ],
+  "weights": {
+    "vertices_over_4": 0,
+    "sums_not_1": 0,
+    "bones_without_weights": []
+  },
+  "bend_test": {
+    "arms down": {
+      "worst": 2.51,
+      "p99": 1.18,
+      "over_2x_percent": 0.028,
+      "finite": true
+    },
+    "elbows bent": {
+      "worst": 11.57,
+      "p99": 1.44,
+      "over_2x_percent": 0.217,
+      "finite": true
+    },
+    "leg forward, knee bent": {
+      "worst": 10.24,
+      "p99": 1.44,
+      "over_2x_percent": 0.222,
+      "finite": true
+    },
+    "twist and nod": {
+      "worst": 1.73,
+      "p99": 1.27,
+      "over_2x_percent": 0.0,
+      "finite": true
+    },
+    "reach up": {
+      "worst": 13.53,
+      "p99": 1.76,
+      "over_2x_percent": 0.672,
+      "finite": true
+    }
+  },
+  "joints": {
+    "hips": [
+      0.0022,
+      0.0018,
+      0.6894
+    ],
+    "neck": [
+      0.0022,
+      -0.0097,
+      1.4104
+    ],
+    "head_top": [
+      0.0022,
+      -0.0124,
+      1.5372
+    ],
+    "left_shoulder": [
+      0.1683,
+      -0.001,
+      1.165
+    ],
+    "left_elbow": [
+      0.3756,
+      0.0001,
+      1.0249
+    ],
+    "left_wrist": [
+      0.5295,
+      -0.0004,
+      0.8614
+    ],
+    "left_tip": [
+      0.6594,
+      -0.0011,
+      0.758
+    ],
+    "right_shoulder": [
+      -0.1682,
+      -0.0004,
+      1.164
+    ],
+    "right_elbow": [
+      -0.3755,
+      -0.0027,
+      1.0245
+    ],
+    "right_wrist": [
+      -0.5291,
+      0.0012,
+      0.8648
+    ],
+    "right_tip": [
+      -0.6594,
+      0.0002,
+      0.7585
+    ],
+    "left_hip": [
+      0.1045,
+      -0.0047,
+      0.6817
+    ],
+    "left_knee": [
+      0.0978,
+      -0.0117,
+      0.3813
+    ],
+    "left_ankle": [
+      0.0993,
+      -0.0195,
+      0.0782
+    ],
+    "left_ball": [
+      0.0993,
+      -0.1416,
+      0.0244
+    ],
+    "left_toe": [
+      0.0993,
+      -0.1939,
+      0.0244
+    ],
+    "right_hip": [
+      -0.105,
+      -0.0048,
+      0.6817
+    ],
+    "right_knee": [
+      -0.0954,
+      -0.0159,
+      0.3806
+    ],
+    "right_ankle": [
+      -0.0969,
+      -0.0177,
+      0.0782
+    ],
+    "right_ball": [
+      -0.0969,
+      -0.141,
+      0.0244
+    ],
+    "right_toe": [
+      -0.0969,
+      -0.1939,
+      0.0244
+    ]
+  },
+  "warnings": [],
+  "notes": []
+}

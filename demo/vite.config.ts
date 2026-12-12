@@ -28,6 +28,7 @@ export default defineConfig({
         physics: fileURLToPath(new URL('./physics.html', import.meta.url)),
         cinematic: fileURLToPath(new URL('./cinematic.html', import.meta.url)),
         physics3d: fileURLToPath(new URL('./physics3d.html', import.meta.url)),
+        rig: fileURLToPath(new URL('./rig.html', import.meta.url)),
       },
     },
   },

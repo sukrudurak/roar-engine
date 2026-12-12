@@ -751,7 +751,9 @@ export class Renderer {
     if (l.material.transparent) { gl.depthMask(false); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     const g = this.gpuGeometry(l.geometry);
     gl.bindVertexArray(g.vao);
+    if (!l.material.depthTest) gl.disable(gl.DEPTH_TEST);
     gl.drawArrays(l.segments ? gl.LINES : gl.LINE_STRIP, 0, l.geometry.vertexCount);
+    if (!l.material.depthTest) gl.enable(gl.DEPTH_TEST);
     this.info.drawCalls++;
   }
 

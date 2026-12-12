@@ -233,6 +233,20 @@ export class Actor3D {
   }
 
   /** @internal */
+  private _hideSkeleton?: () => void;
+  /**
+   * Show the bones of a rigged character as lines drawn on top (great for checking a rig). Call again with false to hide.
+   */
+  async showSkeleton(on = true, color: number | string = '#3ee6b0'): Promise<this> {
+    this._hideSkeleton?.();
+    this._hideSkeleton = undefined;
+    if (on) {
+      const [{ skeletonView }, { colorToLinear }] = await Promise.all([import('./rigtools'), import('../engine3d/math')]);
+      this._hideSkeleton = skeletonView(this, colorToLinear(color) as [number, number, number]);
+    }
+    return this;
+  }
+
   /**
    * Give this actor a real physics body (it falls, bounces, stacks and gets pushed). Turns the scene's physics on
    * if needed. Returns { velocity, setVelocity, push, spin, onGround, remove }.

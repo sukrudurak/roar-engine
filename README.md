@@ -266,7 +266,7 @@ npm run dev
 - **Phase 4b** 🎬 Roar Cinematic — part 1 ✅ film look (`cinematic()`, grading, sun rays, motion blur, lens fringes, bars), lenses, rack focus, hand-held camera, time-of-day skies, frame-by-frame film rendering ([demo](https://sukrudurak.github.io/roar-engine/cinematic.html)); part 2 ✅ shot lists, live clouds and storms with lightning, fire, flocks, dust, worn and rusty surfaces, snow lines; part 3 ✅ real 3D clouds, cloud shadows, grass, falling leaves and cloth — see [the plan](docs/CINEMATIC-PLAN.md)
 - **Phase 6** ✅ Web, PWA, single file, games websites (itch.io, Poki, CrazyGames with advert breaks), phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
 - **Phase 5** ✅ templates and the AI helper (*Describe it*) in the editor — later: cloud save
-- **Phase 7** 🦴 Roar Rig: automatic rigging, skin weights, retargeting and validation — see [the plan](docs/ROAR-RIG-PLAN.md)
+- **Phase 7** 🦴 Roar Rig — stage 1 ✅ automatic humanoid rigging (`python rig/roar_rig.py auto hero.glb -o hero-rigged.glb`, Mixamo bone names, Idle/Walk/Wave, `actor.showSkeleton()`; [demo](https://sukrudurak.github.io/roar-engine/rig.html), [how](rig/README.md)); next: fingers, IK, retargeting, creatures
 - **Phase 8** ⚡ WebGPU with automatic WebGL 2 fallback — 2D ✅ (`new Game({ renderer: 'auto' })`, `game.rendererName`); 3D next — see [the plan](docs/WEBGPU-PLAN.md)
 - **Phase 9 (idea, last)** 🪄 Roar Create: upload a T-pose image and get a rigged 3D character — see [the idea](docs/ROAR-CREATE-PLAN.md)
 
