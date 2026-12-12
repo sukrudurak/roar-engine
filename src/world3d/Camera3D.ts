@@ -128,12 +128,16 @@ export class Camera3D {
     return this;
   }
 
+  /** This frame's shake offset (taken away again next frame). */
+  private shook = { x: 0, y: 0 };
+
   /** @internal */
   update(dt: number): void {
-    // Take last frame's hand-held sway away before anything else moves the camera.
-    this.cam.position.x -= this.hand.x;
-    this.cam.position.y -= this.hand.y;
-    this.hand.x = this.hand.y = 0;
+    // Take last frame's hand-held sway and shake away before anything else moves the camera, so neither
+    // leaves the camera somewhere else when it stops.
+    this.cam.position.x -= this.hand.x + this.shook.x;
+    this.cam.position.y -= this.hand.y + this.shook.y;
+    this.hand.x = this.hand.y = this.shook.x = this.shook.y = 0;
     const t = this.target;
     if (t && t.alive) {
       const o = this.followOpts;
@@ -149,8 +153,10 @@ export class Camera3D {
     if (this.shakeTime > 0) {
       this.shakeTime -= dt;
       const p = this.shakePower;
-      this.cam.position.x += (Math.random() - 0.5) * p;
-      this.cam.position.y += (Math.random() - 0.5) * p;
+      this.shook.x = (Math.random() - 0.5) * p;
+      this.shook.y = (Math.random() - 0.5) * p;
+      this.cam.position.x += this.shook.x;
+      this.cam.position.y += this.shook.y;
     }
     if (this.hand.power > 0) {
       const h = this.hand;

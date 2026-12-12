@@ -77,10 +77,14 @@ export function SceneView({ ed }: { ed: Editor }) {
   const scene = ed.scene!;
   const game = project.game;
 
-  // Fit the game area on screen the first time.
+  // Fit the game area on screen the first time, and again when a game of another size is opened (before, a new
+  // project kept the zoom of the first one, so it could be off-centre and too small or too big).
+  const fittedFor = useRef('');
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || view.zoom) return;
+    const size = `${game.width}x${game.height}`;
+    if (!el || (view.zoom && fittedFor.current === size)) return;
+    fittedFor.current = size;
     const z = Math.min((el.clientWidth - 80) / game.width, (el.clientHeight - 80) / game.height, 1);
     setView({ zoom: z, x: (el.clientWidth - game.width * z) / 2, y: (el.clientHeight - game.height * z) / 2 });
   }, [view.zoom, game.width, game.height]);
