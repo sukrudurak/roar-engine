@@ -77,7 +77,8 @@
     "coverage": "npm run test:build && c8 --exclude-after-remap -x 'node_modules/**' -x 'tests/**' -x 'editor/**' -x 'scripts/**' --all --src src -x 'demo/**' -x 'rig/**' -x '**/*.d.ts' -x 'dist/**' -x 'demo-dist/**' -x '.test-build/**' -x 'coverage/**' --reporter=text-summary --reporter=json-summary --report-dir=coverage node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs",
     "stress": "node scripts/stress.mjs",
     "renderers": "node scripts/renderers.mjs",
-    "sbom": "node scripts/sbom.mjs"
+    "sbom": "node scripts/sbom.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",

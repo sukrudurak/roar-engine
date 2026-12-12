@@ -18,11 +18,10 @@
 <body><main>
   <a class="back" href="./">← Roar Engine</a>
   <h1>Performance</h1>
-  <p>How many moving things Roar keeps at a smooth 60 frames a second <b>on this device</b>. Each test adds objects
-    until the frames slow down (about 1 minute in all). Nothing is sent anywhere: press <b>Copy results</b> to share them.</p>
+  <p>How many objects Roar keeps at a <b>true 60 frames a second on this device</b>: the average must be at least 59 fps <b>and</b> at most 1% of frames may take longer than 25 ms. Each test adds objects until that fails, after warm-up frames, with the same (seeded) scene every time. Other tests measure fixed scenes (shadows, lights, screen effects, large pictures, animated characters) and loading times. Results are for this device only.</p>
   <p><button id="go">Start</button> <button id="copy" disabled>Copy results</button></p>
   <div id="stage"></div>
-  <table id="results"><tr><th>Test</th><th>Result</th></tr></table>
+  <table id="results"><tr><th>Test</th><th>Objects</th><th>Holds 60 fps</th><th>Average fps</th><th>Median fps</th><th>1% low fps</th><th>95th % frame (ms)</th><th>99th % frame (ms)</th><th>Frames over 25 ms</th><th>CPU per frame (ms)</th><th>Draw calls</th><th>Triangles</th><th>Textures</th><th>Memory (MB)</th></tr></table>
 </main>
 <script type="module" src="./bench.ts"></script>
 </body></html>

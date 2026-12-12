@@ -13,7 +13,14 @@ import type { PostChain, PostHost, PostOptions } from './post';
 
 interface GpuGeometry { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; version: number; count: number; indexType: number | null; edgeBuf?: WebGLBuffer; edgeCount?: number; }
 interface GpuTexture { tex: WebGLTexture; version: number; }
-interface Program { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null>; }
+interface Program {
+  prog: WebGLProgram;
+  uniforms: Map<string, WebGLUniformLocation | null>;
+  /** The drawing pass whose camera, lights and fog this program already has (they are sent once per pass). */
+  pass?: number;
+  /** The same for the shadow settings, sent with the first object in the pass that receives shadows. */
+  shadowPass?: number;
+}
 interface RenderTarget { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; }
 
 const MASK_FS = /* glsl */ `
@@ -188,6 +195,9 @@ export class Renderer {
   /** Clear, sky, solid things, then see-through things far to near — into whatever is bound. */
   private drawWorld(scene: Scene, camera: Camera, lists: { meshes: Mesh[]; points: Points[]; sprites: Sprite[]; lines: Line[] }, lights: any, hdr: boolean, reflection: boolean): void {
     const gl = this.gl;
+    // A new pass: one camera, one set of lights. Values that are the same for every object are sent once per
+    // program in each pass (sending them for every object was most of the processor time in big scenes).
+    this.passId++;
     const bg = scene.background ?? this.clearColor;
     if (hdr) gl.clearColor(bg[0], bg[1], bg[2], 0); // alpha 0 marks the background (see COMPOSITE_FS)
     else {
@@ -560,6 +570,37 @@ export class Renderer {
     return d;
   }
 
+  /** Which drawing pass this is (see drawWorld). */
+  private passId = 0;
+  private normalScratch = new Float32Array(9);
+
+  /** The lights as the shader wants them, worked out once per pass (not once per object). */
+  private lightArrays(L: any): { dirDir: number[]; dirCol: number[]; shadowIndex: number; pp: number[]; pc: number[]; pr: number[]; sp: number[]; sd: number[]; sc: number[]; sr: number[]; scone: number[] } {
+    if (L.__arrays && L.__pass === this.passId) return L.__arrays;
+    const dirDir: number[] = [], dirCol: number[] = [];
+    let shadowIndex = -1;
+    L.dirs.slice(0, S.MAX_DIR).forEach((d: DirectionalLight, i: number) => {
+      const v = d.worldPosition().sub(d.target.worldPosition()).normalize();
+      dirDir.push(v.x, v.y, v.z);
+      dirCol.push(d.color[0] * d.intensity, d.color[1] * d.intensity, d.color[2] * d.intensity);
+      if (d === L.shadowLight) shadowIndex = i;
+    });
+    const pp: number[] = [], pc: number[] = [], pr: number[] = [];
+    L.pts.slice(0, S.MAX_POINT).forEach((l: PointLight) => {
+      const v = l.worldPosition(); pp.push(v.x, v.y, v.z);
+      pc.push(l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity); pr.push(l.range);
+    });
+    const sp: number[] = [], sd: number[] = [], sc: number[] = [], sr: number[] = [], scone: number[] = [];
+    L.spots.slice(0, S.MAX_SPOT).forEach((l: SpotLight) => {
+      const v = l.worldPosition(); sp.push(v.x, v.y, v.z);
+      const dir = l.target.worldPosition().sub(v).normalize(); sd.push(dir.x, dir.y, dir.z);
+      sc.push(l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity); sr.push(l.range);
+      scone.push(Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)));
+    });
+    L.__pass = this.passId;
+    return (L.__arrays = { dirDir, dirCol, shadowIndex, pp, pc, pr, sp, sd, sc, sr, scone });
+  }
+
   private drawMesh(m: Mesh, scene: Scene, camera: Camera, camPos: Vec3, L: any, hdr: boolean): void {
     const gl = this.gl;
     const mat = m.material;
@@ -579,21 +620,49 @@ export class Renderer {
     const p = this.program('standard', S.STANDARD_VS, S.STANDARD_FS, defs);
     gl.useProgram(p.prog);
 
-    // Transforms
+    // The same for every object in this pass: sent once per program per pass.
+    const firstInPass = p.pass !== this.passId;
+    p.pass = this.passId;
+    const LA = this.lightArrays(L);
+    if (firstInPass) {
+      this.uMat4(p, 'uView', camera.view);
+      this.uMat4(p, 'uProj', camera.projection);
+      gl.uniform3f(this.loc(p, 'uCameraPos'), camPos.x, camPos.y, camPos.z);
+      gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
+      if (cloudShadow) {
+        gl.uniform1f(this.loc(p, 'uCloudShadow'), sky!.shadows!);
+        gl.uniform1f(this.loc(p, 'uCloudCover'), Math.min(1, sky!.clouds + sky!.storm * 0.85));
+        gl.uniform1f(this.loc(p, 'uCloudTime'), this.time * (sky!.wind ?? 1));
+      }
+      gl.uniform1i(this.loc(p, 'uNumDir'), LA.dirDir.length / 3);
+      if (LA.dirDir.length) { gl.uniform3fv(this.loc(p, 'uDirDir[0]'), LA.dirDir); gl.uniform3fv(this.loc(p, 'uDirColor[0]'), LA.dirCol); }
+      gl.uniform1i(this.loc(p, 'uNumPoint'), LA.pr.length);
+      if (LA.pr.length) { gl.uniform3fv(this.loc(p, 'uPointPos[0]'), LA.pp); gl.uniform3fv(this.loc(p, 'uPointColor[0]'), LA.pc); gl.uniform1fv(this.loc(p, 'uPointRange[0]'), LA.pr); }
+      gl.uniform1i(this.loc(p, 'uNumSpot'), LA.sr.length);
+      if (LA.sr.length) {
+        gl.uniform3fv(this.loc(p, 'uSpotPos[0]'), LA.sp); gl.uniform3fv(this.loc(p, 'uSpotDir[0]'), LA.sd);
+        gl.uniform3fv(this.loc(p, 'uSpotColor[0]'), LA.sc); gl.uniform1fv(this.loc(p, 'uSpotRange[0]'), LA.sr);
+        gl.uniform2fv(this.loc(p, 'uSpotCone[0]'), LA.scone);
+      }
+      gl.uniform3fv(this.loc(p, 'uHemiSky'), L.hemi.sky);
+      gl.uniform3fv(this.loc(p, 'uHemiGround'), L.hemi.ground);
+      gl.uniform3fv(this.loc(p, 'uAmbient'), L.ambient);
+      gl.uniform1f(this.loc(p, 'uEnvStrength'), scene.envStrength);
+      gl.uniform1i(this.loc(p, 'uMap'), 0);
+      gl.uniform1i(this.loc(p, 'uShadowMap'), 2);
+      if (scene.fog) {
+        gl.uniform3fv(this.loc(p, 'uFogColor'), scene.fog.color);
+        gl.uniform2f(this.loc(p, 'uFogRange'), scene.fog.near, scene.fog.far);
+      }
+      if (env) gl.uniform1f(this.loc(p, 'uEnvMaxLod'), env.maxLod);
+    }
+
+    // This object
     this.uMat4(p, 'uModel', m.worldMatrix);
-    this.uMat4(p, 'uView', camera.view);
-    this.uMat4(p, 'uProj', camera.projection);
-    gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(new Float32Array(9), m.worldMatrix));
+    gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(this.normalScratch, m.worldMatrix));
     const rep = mat.map?.repeat ?? [1, 1];
     gl.uniform2f(this.loc(p, 'uUvRepeat'), rep[0], rep[1]);
     if (mat.sway > 0) { gl.uniform1f(this.loc(p, 'uSway'), mat.sway); gl.uniform1f(this.loc(p, 'uSwayTime'), this.time); }
-    gl.uniform3f(this.loc(p, 'uCameraPos'), camPos.x, camPos.y, camPos.z);
-    gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
-    if (cloudShadow) {
-      gl.uniform1f(this.loc(p, 'uCloudShadow'), sky!.shadows!);
-      gl.uniform1f(this.loc(p, 'uCloudCover'), Math.min(1, sky!.clouds + sky!.storm * 0.85));
-      gl.uniform1f(this.loc(p, 'uCloudTime'), this.time * (sky!.wind ?? 1));
-    }
 
     // Material
     gl.uniform3fv(this.loc(p, 'uColor'), mat.color);
@@ -604,51 +673,14 @@ export class Renderer {
     gl.uniform1f(this.loc(p, 'uAlphaCutoff'), mat.alphaCutoff);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, mat.map ? this.texture(mat.map) : this.white);
-    gl.uniform1i(this.loc(p, 'uMap'), 0);
-
-    // Lights
-    const dirDir: number[] = [], dirCol: number[] = [];
-    let shadowIndex = -1;
-    L.dirs.slice(0, S.MAX_DIR).forEach((d: DirectionalLight, i: number) => {
-      const v = d.worldPosition().sub(d.target.worldPosition()).normalize();
-      dirDir.push(v.x, v.y, v.z);
-      dirCol.push(d.color[0] * d.intensity, d.color[1] * d.intensity, d.color[2] * d.intensity);
-      if (d === L.shadowLight) shadowIndex = i;
-    });
-    gl.uniform1i(this.loc(p, 'uNumDir'), dirDir.length / 3);
-    if (dirDir.length) { gl.uniform3fv(this.loc(p, 'uDirDir[0]'), dirDir); gl.uniform3fv(this.loc(p, 'uDirColor[0]'), dirCol); }
-    const pp: number[] = [], pc: number[] = [], pr: number[] = [];
-    L.pts.slice(0, S.MAX_POINT).forEach((l: PointLight) => {
-      const v = l.worldPosition(); pp.push(v.x, v.y, v.z);
-      pc.push(l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity); pr.push(l.range);
-    });
-    gl.uniform1i(this.loc(p, 'uNumPoint'), pr.length);
-    if (pr.length) { gl.uniform3fv(this.loc(p, 'uPointPos[0]'), pp); gl.uniform3fv(this.loc(p, 'uPointColor[0]'), pc); gl.uniform1fv(this.loc(p, 'uPointRange[0]'), pr); }
-    const sp: number[] = [], sd: number[] = [], sc: number[] = [], sr: number[] = [], scone: number[] = [];
-    L.spots.slice(0, S.MAX_SPOT).forEach((l: SpotLight) => {
-      const v = l.worldPosition(); sp.push(v.x, v.y, v.z);
-      const dir = l.target.worldPosition().sub(v).normalize(); sd.push(dir.x, dir.y, dir.z);
-      sc.push(l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity); sr.push(l.range);
-      scone.push(Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)));
-    });
-    gl.uniform1i(this.loc(p, 'uNumSpot'), sr.length);
-    if (sr.length) {
-      gl.uniform3fv(this.loc(p, 'uSpotPos[0]'), sp); gl.uniform3fv(this.loc(p, 'uSpotDir[0]'), sd);
-      gl.uniform3fv(this.loc(p, 'uSpotColor[0]'), sc); gl.uniform1fv(this.loc(p, 'uSpotRange[0]'), sr);
-      gl.uniform2fv(this.loc(p, 'uSpotCone[0]'), scone);
-    }
-    gl.uniform3fv(this.loc(p, 'uHemiSky'), L.hemi.sky);
-    gl.uniform3fv(this.loc(p, 'uHemiGround'), L.hemi.ground);
-    gl.uniform3fv(this.loc(p, 'uAmbient'), L.ambient);
-    gl.uniform1f(this.loc(p, 'uEnvStrength'), scene.envStrength);
 
     // Shadows
-    const receives = m.receiveShadow && shadowIndex >= 0 && this.shadowTex;
-    gl.uniform1i(this.loc(p, 'uShadowLight'), receives ? shadowIndex : -1);
+    const receives = m.receiveShadow && LA.shadowIndex >= 0 && this.shadowTex;
+    gl.uniform1i(this.loc(p, 'uShadowLight'), receives ? LA.shadowIndex : -1);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTex ?? null);
-    gl.uniform1i(this.loc(p, 'uShadowMap'), 2);
-    if (receives) {
+    if (receives && p.shadowPass !== this.passId) {
+      p.shadowPass = this.passId;
       const sl = L.shadowLight as DirectionalLight;
       this.uMat4(p, 'uShadowMat', this.shadowMat);
       gl.uniform2f(this.loc(p, 'uShadowTexel'), 1 / this.shadowSize, 1 / this.shadowSize);
@@ -656,17 +688,14 @@ export class Renderer {
       gl.uniform1f(this.loc(p, 'uShadowNormalBias'), sl.shadow.normalBias);
     }
 
-    if (scene.fog) {
-      gl.uniform3fv(this.loc(p, 'uFogColor'), scene.fog.color);
-      gl.uniform2f(this.loc(p, 'uFogRange'), scene.fog.near, scene.fog.far);
-    }
     if (mat.wear > 0 || mat.rust > 0) {
       gl.uniform1f(this.loc(p, 'uWear'), mat.wear);
       gl.uniform1f(this.loc(p, 'uRust'), mat.rust);
     }
     if (env) {
-      this.bindTex(p, 'uEnvMap', env.tex, 3);
-      gl.uniform1f(this.loc(p, 'uEnvMaxLod'), env.maxLod);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, env.tex);
+      if (firstInPass) gl.uniform1i(this.loc(p, 'uEnvMap'), 3);
     }
     if (psIndex >= 0) {
       gl.activeTexture(gl.TEXTURE4);
@@ -1098,14 +1127,19 @@ export class Renderer {
     return g;
   }
 
+  private defaultsSet = false;
+
   private drawGeometry(geo: Geometry, inst: InstancedMesh | undefined, wireframe: boolean): void {
     const gl = this.gl;
     const g = this.gpuGeometry(geo, inst);
     gl.bindVertexArray(g.vao);
-    // Defaults for attributes a geometry does not have.
-    if (!geo.color) gl.vertexAttrib4f(3, 1, 1, 1, 1);
-    if (!geo.normal) gl.vertexAttrib3f(1, 0, 1, 0);
-    if (!inst?.instanceColor) gl.vertexAttrib3f(10, 1, 1, 1);
+    // Defaults for attributes a geometry does not have. They are context-wide and never change, so set them once.
+    if (!this.defaultsSet) {
+      gl.vertexAttrib4f(3, 1, 1, 1, 1);
+      gl.vertexAttrib3f(1, 0, 1, 0);
+      gl.vertexAttrib3f(10, 1, 1, 1);
+      this.defaultsSet = true;
+    }
     const n = inst ? inst.count : 1;
     if (wireframe) {
       if (!g.edgeBuf) {
