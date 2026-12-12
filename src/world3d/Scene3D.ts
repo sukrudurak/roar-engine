@@ -21,7 +21,7 @@ import {
   shapes,
 } from '../engine3d/scene';
 import { cameraRay, raycast } from '../engine3d/pick';
-import { Actor3D, type Vec3Like } from './Actor3D';
+import { Actor3D, worldBox, type Vec3Like } from './Actor3D';
 import { Camera3D } from './Camera3D';
 import type { Game3D } from './Game3D';
 import type { Input } from '../Input';
@@ -406,6 +406,48 @@ export class Scene3D {
       return this._physics;
     });
     return this._physicsLoading;
+  }
+
+  /**
+   * Join two actors with a joint (both get physics if they have none). Pass null as the second actor to pin to the world.
+   * Kinds: 'hinge' (doors, wheels, see-saws), 'ball' (chains, ragdolls), 'slider' (pistons, lifts), 'spring', 'rope', 'glue'.
+   * @example
+   * const door = this.box(2, 1.5, 0, { x: 1.6, y: 3, z: 0.15 });
+   * const hinge = await this.join(door, null, 'hinge', { at: { x: 1.2, y: 1.5, z: 0 }, axis: 'y', limits: [-100, 100] });
+   * hinge.moveTo(90); // swing it open like a motor
+   */
+  async join(a: Actor3D, b: Actor3D | null, kind: import('./physics3d').JointKind, opts: import('./physics3d').Joint3DOptions = {}): Promise<import('./physics3d').Joint3D> {
+    const w = await this.physicsWorld();
+    if (!w.bodyOf(a)) await a.physics();
+    if (b && !w.bodyOf(b)) await b.physics();
+    return w.join(a, b, kind, opts);
+  }
+
+  /**
+   * A driveable car with real wheels and springs. Call car.drive(throttle, steer) every frame.
+   * @example
+   * this.myCar = await this.car(0, 2, 0, { color: 0xff5544 });
+   * update() { this.myCar.drive(-this.input.axisY(), this.input.axisX()); }
+   */
+  async car(x: number, y: number, z: number, opts: import('./physics3d').CarOptions = {}): Promise<import('./physics3d').Car3D> {
+    const w = await this.physicsWorld();
+    let body = opts.body;
+    let half: Vec3Like;
+    if (!body) {
+      const [sx, sy, sz] = opts.size ?? [1.8, 0.6, 3.6];
+      body = this.box(x, y, z, { x: sx, y: sy, z: sz }, { color: opts.color ?? 0xff5a3c, rough: 0.35, metal: 0.2 });
+      const cabin = this.box(0, sy * 0.85, -sz * 0.08, { x: sx * 0.82, y: sy * 0.75, z: sz * 0.48 }, { color: 0x223344, rough: 0.15, metal: 0.4 });
+      body.obj.add(cabin.obj);
+      half = { x: sx / 2, y: sy / 2, z: sz / 2 };
+    } else {
+      body.x = x; body.y = y; body.z = z;
+      const b = worldBox(body.obj);
+      half = b ? { x: (b.max.x - b.min.x) / 2, y: (b.max.y - b.min.y) / 2, z: (b.max.z - b.min.z) / 2 } : { x: 0.9, y: 0.3, z: 1.8 };
+    }
+    if (!w.bodyOf(body)) await body.physics({ friction: 0.3, density: 2 });
+    const r = opts.wheelRadius ?? 0.4;
+    const wheels = [0, 1, 2, 3].map(() => this.cylinder(0, 0, 0, r, r * 0.7, { color: 0x1c1c22, rough: 0.8 }));
+    return w.addCar(body, wheels, opts, half);
   }
 
   /** How high the floor is at a spot (flat ground or terrain). */

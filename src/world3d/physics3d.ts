@@ -8,6 +8,8 @@ import { quat, Vec3 } from '../engine3d/math';
 import { Geometry, Line, LineMaterial, Mesh } from '../engine3d/scene';
 import { worldBox, type Actor3D, type Vec3Like } from './Actor3D';
 import type { Scene3D } from './Scene3D';
+import { makeCar, makeJoint, type CarOptions, type Joint3D, type Joint3DOptions, type JointKind, type VehicleEntry } from './joints3d';
+export type { CarOptions, Car3D, Joint3D, Joint3DOptions, JointKind } from './joints3d';
 
 let ready: Promise<void> | undefined;
 export function initPhysics3D(): Promise<void> {
@@ -95,6 +97,8 @@ export class World3D implements PhysicsWorld3D {
   private acc = 0;
   private debugLine?: Line;
   private ground?: RAPIER.RigidBody;
+  private anchorBody?: RAPIER.RigidBody;
+  private vehicles: VehicleEntry[] = [];
   paused = false;
 
   constructor(private scene: Scene3D, opts: Physics3DOptions) {
@@ -197,6 +201,17 @@ export class World3D implements PhysicsWorld3D {
     return handle;
   }
 
+  /** The physics body of an actor, if it has one. */
+  bodyOf(a: Actor3D): RAPIER.RigidBody | undefined { return this.entries.get(a)?.body; }
+  /** A body that never moves, for joining things to the world. */
+  anchor(): RAPIER.RigidBody { return (this.anchorBody ??= this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed())); }
+  join(a: Actor3D, b: Actor3D | null, kind: JointKind, o: Joint3DOptions = {}): Joint3D { return makeJoint(this, a, b, kind, o); }
+  addCar(body: Actor3D, wheels: Actor3D[], o: CarOptions, half: Vec3Like) {
+    const { car, entry } = makeCar(this, body, wheels, o, half);
+    this.vehicles.push(entry);
+    return car;
+  }
+
   private shapeFor(actor: Actor3D, o: Body3DOptions, type: string): RAPIER.ColliderDesc {
     const s = actor.obj.scale;
     const info = actor.shapeInfo;
@@ -278,7 +293,13 @@ export class World3D implements PhysicsWorld3D {
       }
     }
     this.acc = Math.min(this.acc + dt, STEP * 5);
+    this.vehicles = this.vehicles.filter((v) => {
+      if (!v.dead()) return true;
+      try { this.world.removeVehicleController(v.ctrl); } catch { /* already gone */ }
+      return false;
+    });
     while (this.acc >= STEP) {
+      for (const v of this.vehicles) v.ctrl.updateVehicle(STEP);
       this.world.step(this.events);
       this.acc -= STEP;
       this.events.drainCollisionEvents((h1, h2, started) => {
@@ -299,6 +320,7 @@ export class World3D implements PhysicsWorld3D {
       quat.toEuler(a.obj.quaternion, a.obj.rotation);
       e.last = this.snapshot(a);
     }
+    for (const v of this.vehicles) v.sync();
     if (this.debugLine) {
       const { vertices } = this.world.debugRender();
       this.debugLine.geometry = new Geometry(new Float32Array(vertices));
