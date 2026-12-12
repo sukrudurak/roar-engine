@@ -35,8 +35,16 @@ export class Renderer {
   post = new Map<string, PostOptions>();
   /** @internal set by the effects module the first time an effect is switched on */
   postChain?: PostChain;
-  /** Seconds, for effects that move (film grain, glitch). */
+  /** Seconds, for effects that move (film grain, glitch, waves). */
   time = 0;
+  /** @internal world features (sky, mirrors, water, bulb shadows), set the first time a game uses one */
+  fx?: typeof import('./worldfx');
+  private frameEnv: { tex: WebGLTexture; maxLod: number; plain: boolean } | null = null;
+  private framePointShadow?: { light: PointLight; far: number };
+  private skyEnv?: { tex: WebGLTexture; fbo: WebGLFramebuffer; version: number };
+  private cubeShadow?: { tex: WebGLTexture; fbo: WebGLFramebuffer; size: number };
+  private mirrors = new WeakMap<Mesh, RenderTarget & { depth: WebGLRenderbuffer; matrix: Mat4; ok: boolean }>();
+  private mirrorCam = new Camera();
   clearColor: [number, number, number] = [0.08, 0.08, 0.12];
   info = { drawCalls: 0 };
 
@@ -134,6 +142,13 @@ export class Renderer {
     const shadowLight = this.shadows ? dirs.find((d) => d.castShadow) : undefined;
     if (shadowLight) this.renderShadow(shadowLight, meshes);
 
+    // ---- Sky picture, bulb shadow and mirrors (world features, once loaded) ----
+    this.frameEnv = this.prepareEnv(scene);
+    this.framePointShadow = this.renderPointShadow(pts, meshes);
+    const lists = { meshes, points, sprites, lines };
+    const lights = { dirs, pts, spots, hemi, ambient, shadowLight };
+    if (this.fx) for (const m of meshes) if (m.material.kind !== 'standard') this.renderReflection(m, scene, camera, lists, lights);
+
     // ---- Main pass ----
     const usePost = this.post.size > 0 && !!this.postChain;
     const useGlow = (!!this.glow && this.hasFloatTargets) || usePost;
@@ -143,8 +158,15 @@ export class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdr!.msFbo);
     } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
+    this.drawWorld(scene, camera, lists, lights, useGlow, false);
+    if (useGlow) this.finishGlow(W, H, camera, usePost);
+  }
+
+  /** Clear, sky, solid things, then see-through things far to near — into whatever is bound. */
+  private drawWorld(scene: Scene, camera: Camera, lists: { meshes: Mesh[]; points: Points[]; sprites: Sprite[]; lines: Line[] }, lights: any, hdr: boolean, reflection: boolean): void {
+    const gl = this.gl;
     const bg = scene.background ?? this.clearColor;
-    if (useGlow) gl.clearColor(bg[0], bg[1], bg[2], 0); // alpha 0 marks the background (see COMPOSITE_FS)
+    if (hdr) gl.clearColor(bg[0], bg[1], bg[2], 0); // alpha 0 marks the background (see COMPOSITE_FS)
     else {
       const enc = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
       gl.clearColor(enc(bg[0]), enc(bg[1]), enc(bg[2]), 1);
@@ -154,35 +176,266 @@ export class Renderer {
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (this.frameEnv && scene.skyBackground) this.drawSkyBackground(camera, hdr);
 
     const camPos = camera.worldPosition();
-    const lights = { dirs, pts, spots, hemi, ambient, shadowLight };
     const viewZ = (n: Node3D) => {
       const m = n.worldMatrix, v = camera.view;
       return v[2] * m[12] + v[6] * m[13] + v[10] * m[14] + v[14];
     };
+    // In a mirror's own picture, mirrors and water are left out (no endless mirror-in-mirror).
+    const meshes = reflection ? lists.meshes.filter((m) => m.material.kind === 'standard') : lists.meshes;
     const opaque = meshes.filter((m) => !m.material.transparent);
     const transparent = meshes.filter((m) => m.material.transparent);
 
     gl.disable(gl.BLEND);
-    for (const m of opaque) this.drawMesh(m, scene, camera, camPos, lights, useGlow);
-    for (const l of lines.filter((l) => !l.material.transparent)) this.drawLine(l, camera, useGlow);
+    for (const m of opaque) this.drawMesh(m, scene, camera, camPos, lights, hdr);
+    for (const l of lists.lines.filter((l) => !l.material.transparent)) this.drawLine(l, camera, hdr);
 
     // Transparent things, far to near.
     type T = { n: Node3D; z: number; draw: () => void };
     const later: T[] = [
-      ...transparent.map((m) => ({ n: m as Node3D, z: viewZ(m), draw: () => this.drawMesh(m, scene, camera, camPos, lights, useGlow) })),
-      ...points.map((p) => ({ n: p as Node3D, z: viewZ(p), draw: () => this.drawPoints(p, camera, useGlow) })),
-      ...sprites.map((s) => ({ n: s as Node3D, z: viewZ(s), draw: () => this.drawSprite(s, camera, useGlow) })),
-      ...lines.filter((l) => l.material.transparent).map((l) => ({ n: l as Node3D, z: viewZ(l), draw: () => this.drawLine(l, camera, useGlow) })),
+      ...transparent.map((m) => ({ n: m as Node3D, z: viewZ(m), draw: () => this.drawMesh(m, scene, camera, camPos, lights, hdr) })),
+      ...lists.points.map((p) => ({ n: p as Node3D, z: viewZ(p), draw: () => this.drawPoints(p, camera, hdr) })),
+      ...lists.sprites.map((s) => ({ n: s as Node3D, z: viewZ(s), draw: () => this.drawSprite(s, camera, hdr) })),
+      ...lists.lines.filter((l) => l.material.transparent).map((l) => ({ n: l as Node3D, z: viewZ(l), draw: () => this.drawLine(l, camera, hdr) })),
     ];
     later.sort((a, b) => a.z - b.z);
     gl.enable(gl.BLEND);
     for (const t of later) t.draw();
     gl.disable(gl.BLEND);
     gl.depthMask(true);
+  }
 
-    if (useGlow) this.finishGlow(W, H, camera, usePost);
+
+  // =====================================================================
+  // World features: sky picture, bulb shadows, mirrors and water (worldfx.ts)
+  // =====================================================================
+
+  /** The 360° sky picture for this frame: a photo, or the painted sky baked when it changes. */
+  private prepareEnv(scene: Scene): { tex: WebGLTexture; maxLod: number; plain: boolean } | null {
+    const gl = this.gl;
+    const pic = scene.skyPicture;
+    if (pic?.source) {
+      const src = pic.source as { width: number; height: number };
+      return { tex: this.texture(pic), maxLod: Math.log2(Math.max(src.width, src.height)), plain: true };
+    }
+    if (!scene.sky || !this.fx) return null;
+    const W = 1024, H = 512, levels = 11;
+    if (!this.skyEnv) {
+      const tex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texStorage2D(gl.TEXTURE_2D, levels, this.hasFloatTargets ? gl.RGBA16F : gl.RGBA8, W, H);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const fbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      this.skyEnv = { tex, fbo, version: -1 };
+    }
+    const sky = scene.sky;
+    if (this.skyEnv.version !== sky.version) {
+      const p = this.program('skybake', this.fx.QUAD_VS, this.fx.SKY_BAKE_FS, []);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.skyEnv.fbo);
+      gl.viewport(0, 0, W, H);
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+      gl.useProgram(p.prog);
+      gl.uniform3fv(this.loc(p, 'uSun'), sky.sun);
+      gl.uniform1f(this.loc(p, 'uClouds'), sky.clouds);
+      gl.uniform1f(this.loc(p, 'uHaze'), sky.haze);
+      gl.uniform1f(this.loc(p, 'uBrightness'), sky.brightness);
+      gl.bindVertexArray(this.quadVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindTexture(gl.TEXTURE_2D, this.skyEnv.tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.enable(gl.DEPTH_TEST);
+      this.skyEnv.version = sky.version;
+    }
+    return { tex: this.skyEnv.tex, maxLod: levels - 1, plain: false };
+  }
+
+  private drawSkyBackground(camera: Camera, hdr: boolean): void {
+    const gl = this.gl, env = this.frameEnv!;
+    const fx = this.fx;
+    if (!fx) return;
+    const p = this.program('skybg', fx.QUAD_VS, fx.SKY_BG_FS, hdr ? ['HDR_OUTPUT'] : []);
+    gl.useProgram(p.prog);
+    const vp = mat4.multiply(mat4.create(), camera.projection, camera.view);
+    this.uMat4(p, 'uInvViewProj', mat4.invert(mat4.create(), vp) ?? mat4.create());
+    this.bindTex(p, 'uEnvMap', env.tex, 0);
+    gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
+    gl.uniform1i(this.loc(p, 'uPlain'), env.plain ? 1 : 0);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.quadVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    this.info.drawCalls++;
+  }
+
+  /** Shadows from the first bulb that casts them: distance pictures in six directions. */
+  private renderPointShadow(pts: PointLight[], meshes: Mesh[]): { light: PointLight; far: number } | undefined {
+    const fx = this.fx;
+    if (!this.shadows || !fx) return undefined;
+    const light = pts.slice(0, S.MAX_POINT).find((l) => l.castShadow);
+    if (!light) return undefined;
+    const gl = this.gl;
+    const size = light.shadow.mapSize;
+    if (!this.cubeShadow || this.cubeShadow.size !== size) {
+      if (this.cubeShadow) { gl.deleteTexture(this.cubeShadow.tex); gl.deleteFramebuffer(this.cubeShadow.fbo); }
+      const tex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.DEPTH_COMPONENT24, size, size);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+      this.cubeShadow = { tex, fbo: gl.createFramebuffer()!, size };
+    }
+    const far = light.range > 0 ? light.range : 50;
+    const pos = light.worldPosition();
+    const proj = mat4.perspective(mat4.create(), Math.PI / 2, 1, light.shadow.near, far);
+    const faces: [number[], number[]][] = [
+      [[1, 0, 0], [0, -1, 0]], [[-1, 0, 0], [0, -1, 0]], [[0, 1, 0], [0, 0, 1]],
+      [[0, -1, 0], [0, 0, -1]], [[0, 0, 1], [0, -1, 0]], [[0, 0, -1], [0, -1, 0]],
+    ];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.cubeShadow.fbo);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    gl.viewport(0, 0, size, size);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    const view = mat4.create(), vp = mat4.create();
+    faces.forEach(([dir, up], i) => {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, this.cubeShadow!.tex, 0);
+      gl.clearDepth(1);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      mat4.lookAt(view, pos, new Vec3(pos.x + dir[0], pos.y + dir[1], pos.z + dir[2]), new Vec3(up[0], up[1], up[2]));
+      mat4.multiply(vp, proj, view);
+      for (const m of meshes) {
+        if (!m.castShadow || m.material.kind !== 'standard') continue;
+        const defs = this.meshDefines(m, false).filter((d) => d === 'SKINNED' || d === 'INSTANCED');
+        const p = this.program('pointdepth', fx.POINT_DEPTH_VS, fx.POINT_DEPTH_FS, defs);
+        gl.useProgram(p.prog);
+        this.uMat4(p, 'uModel', m.worldMatrix);
+        this.uMat4(p, 'uLightViewProj', vp);
+        gl.uniform3f(this.loc(p, 'uLightPos'), pos.x, pos.y, pos.z);
+        gl.uniform1f(this.loc(p, 'uFar'), far);
+        if (m instanceof SkinnedMesh && m.skeleton) this.bindBones(p, m, 1);
+        this.drawGeometry(m.geometry, m instanceof InstancedMesh ? m : undefined, false);
+      }
+    });
+    return { light, far };
+  }
+
+  /** Draw the world seen in a mirror or water surface into that surface's own picture. */
+  private renderReflection(m: Mesh, scene: Scene, camera: Camera, lists: any, lights: any): void {
+    const gl = this.gl;
+    const wm = m.worldMatrix;
+    const p = new Vec3(wm[12], wm[13], wm[14]);
+    const n = new Vec3(wm[8], wm[9], wm[10]).normalize();      // the surface faces its local +Z
+    let r = this.mirrors.get(m);
+    const W = Math.max(1, this.canvas.width >> 1), H = Math.max(1, this.canvas.height >> 1);
+    if (!r || r.w !== W || r.h !== H) {
+      if (r) { this.deleteTarget(r); gl.deleteRenderbuffer(r.depth); }
+      const t = this.makeTarget(W, H);
+      const depth = gl.createRenderbuffer()!;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, W, H);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      r = { ...t, depth, matrix: mat4.create(), ok: false };
+      this.mirrors.set(m, r);
+    }
+    const camPos = camera.worldPosition();
+    r.ok = camPos.clone().sub(p).dot(n) > 0;                   // only from the front
+    if (!r.ok) return;
+
+    // Mirror the camera in the surface.
+    const d = p.dot(n);
+    const R = new Float32Array([
+      1 - 2 * n.x * n.x, -2 * n.x * n.y, -2 * n.x * n.z, 0,
+      -2 * n.x * n.y, 1 - 2 * n.y * n.y, -2 * n.y * n.z, 0,
+      -2 * n.x * n.z, -2 * n.y * n.z, 1 - 2 * n.z * n.z, 0,
+      2 * d * n.x, 2 * d * n.y, 2 * d * n.z, 1,
+    ]);
+    const rc = this.mirrorCam;
+    mat4.multiply(rc.worldMatrix, R, camera.worldMatrix);
+    mat4.invert(rc.view, rc.worldMatrix);
+    rc.projection.set(camera.projection);
+    rc.near = camera.near; rc.far = camera.far;
+    // Cut away everything behind the surface (oblique near plane).
+    const nv = new Vec3(
+      rc.view[0] * n.x + rc.view[4] * n.y + rc.view[8] * n.z,
+      rc.view[1] * n.x + rc.view[5] * n.y + rc.view[9] * n.z,
+      rc.view[2] * n.x + rc.view[6] * n.y + rc.view[10] * n.z,
+    ).normalize();
+    const pv = new Vec3(
+      rc.view[0] * p.x + rc.view[4] * p.y + rc.view[8] * p.z + rc.view[12],
+      rc.view[1] * p.x + rc.view[5] * p.y + rc.view[9] * p.z + rc.view[13],
+      rc.view[2] * p.x + rc.view[6] * p.y + rc.view[10] * p.z + rc.view[14],
+    );
+    const clip = [nv.x, nv.y, nv.z, -nv.dot(pv) - 0.02];
+    const P = rc.projection;
+    const q = [(Math.sign(clip[0]) + P[8]) / P[0], (Math.sign(clip[1]) + P[9]) / P[5], -1, (1 + P[10]) / P[14]];
+    const dot = clip[0] * q[0] + clip[1] * q[1] + clip[2] * q[2] + clip[3] * q[3];
+    const k = 2 / dot;
+    P[2] = clip[0] * k; P[6] = clip[1] * k; P[10] = clip[2] * k + 1; P[14] = clip[3] * k;
+
+    const hdr = this.hasFloatTargets;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, r.fbo);
+    gl.viewport(0, 0, W, H);
+    gl.frontFace(gl.CW);                                        // a mirror swaps left and right
+    this.drawWorld(scene, rc, lists, lights, hdr, true);
+    gl.frontFace(gl.CCW);
+    // World → reflection picture (0..1).
+    const bias = new Float32Array([0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1]);
+    mat4.multiply(r.matrix, bias, mat4.multiply(mat4.create(), rc.projection, rc.view));
+  }
+
+  /** Draw a mirror or a water surface. */
+  private drawReflector(m: Mesh, scene: Scene, camera: Camera, camPos: Vec3, L: any, hdr: boolean): void {
+    const gl = this.gl, fx = this.fx!, mat = m.material;
+    const defs = [mat.kind === 'water' ? 'WATER' : 'MIRROR'];
+    if (hdr) defs.push('HDR_OUTPUT');
+    if (scene.fog) defs.push('FOG');
+    const p = this.program('reflect', fx.REFLECT_VS, fx.REFLECT_FS, defs);
+    gl.useProgram(p.prog);
+    this.uMat4(p, 'uModel', m.worldMatrix);
+    this.uMat4(p, 'uView', camera.view);
+    this.uMat4(p, 'uProj', camera.projection);
+    gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(new Float32Array(9), m.worldMatrix));
+    gl.uniform1f(this.loc(p, 'uTime'), this.time);
+    gl.uniform1f(this.loc(p, 'uWaves'), mat.waves);
+    const r = this.mirrors.get(m);
+    gl.uniform1i(this.loc(p, 'uHasReflection'), r?.ok ? 1 : 0);
+    this.bindTex(p, 'uReflection', r?.ok ? r.tex : this.white, 0);
+    if (r) this.uMat4(p, 'uReflMatrix', r.matrix);
+    gl.uniform3fv(this.loc(p, 'uColor'), mat.color);
+    gl.uniform1f(this.loc(p, 'uOpacity'), mat.opacity);
+    gl.uniform3f(this.loc(p, 'uCameraPos'), camPos.x, camPos.y, camPos.z);
+    gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
+    const sun = L.dirs[0] as DirectionalLight | undefined;
+    if (sun) {
+      const v = sun.worldPosition().sub(sun.target.worldPosition()).normalize();
+      gl.uniform3f(this.loc(p, 'uSunDir'), v.x, v.y, v.z);
+      gl.uniform3f(this.loc(p, 'uSunColor'), sun.color[0] * sun.intensity, sun.color[1] * sun.intensity, sun.color[2] * sun.intensity);
+    } else { gl.uniform3f(this.loc(p, 'uSunDir'), 0, 1, 0); gl.uniform3f(this.loc(p, 'uSunColor'), 0, 0, 0); }
+    gl.uniform3fv(this.loc(p, 'uSkyColor'), scene.background ?? this.clearColor);
+    if (scene.fog) {
+      gl.uniform3fv(this.loc(p, 'uFogColor'), scene.fog.color);
+      gl.uniform2f(this.loc(p, 'uFogRange'), scene.fog.near, scene.fog.far);
+    }
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(!mat.transparent);
+    if (mat.transparent) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawGeometry(m.geometry, undefined, false);
+    this.info.drawCalls++;
   }
 
   // ---------- Shadow map ----------
@@ -253,8 +506,14 @@ export class Renderer {
   private drawMesh(m: Mesh, scene: Scene, camera: Camera, camPos: Vec3, L: any, hdr: boolean): void {
     const gl = this.gl;
     const mat = m.material;
+    if (mat.kind !== 'standard' && this.fx) return this.drawReflector(m, scene, camera, camPos, L, hdr);
     const defs = this.meshDefines(m, hdr);
     if (scene.fog) defs.push('FOG');
+    const env = this.frameEnv && scene.envStrength > 0 ? this.frameEnv : null;
+    if (env) defs.push('ENV_MAP');
+    const ps = this.framePointShadow && m.receiveShadow ? this.framePointShadow : undefined;
+    const psIndex = ps ? L.pts.slice(0, S.MAX_POINT).indexOf(ps.light) : -1;
+    if (psIndex >= 0) defs.push('POINT_SHADOW');
     const p = this.program('standard', S.STANDARD_VS, S.STANDARD_FS, defs);
     gl.useProgram(p.prog);
 
@@ -332,6 +591,18 @@ export class Renderer {
     if (scene.fog) {
       gl.uniform3fv(this.loc(p, 'uFogColor'), scene.fog.color);
       gl.uniform2f(this.loc(p, 'uFogRange'), scene.fog.near, scene.fog.far);
+    }
+    if (env) {
+      this.bindTex(p, 'uEnvMap', env.tex, 3);
+      gl.uniform1f(this.loc(p, 'uEnvMaxLod'), env.maxLod);
+    }
+    if (psIndex >= 0) {
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.cubeShadow!.tex);
+      gl.uniform1i(this.loc(p, 'uPointShadowMap'), 4);
+      gl.uniform1i(this.loc(p, 'uPointShadowIndex'), psIndex);
+      gl.uniform1f(this.loc(p, 'uPointShadowFar'), ps!.far);
+      gl.uniform1f(this.loc(p, 'uPointShadowBias'), ps!.light.shadow.bias);
     }
     if (m instanceof SkinnedMesh && m.skeleton) this.bindBones(p, m, 1);
 

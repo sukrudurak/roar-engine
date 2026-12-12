@@ -1,0 +1,260 @@
+/**
+ * Shaders for the bigger world features of Roar's 3D renderer: the painted sky (realSky), 360° sky
+ * pictures (skybox), mirrors, water with waves and shadows from bulbs. Downloaded the first time a game
+ * uses one of them; the renderer keeps a reference once loaded.
+ * @internal
+ */
+
+const COMMON = /* glsl */ `
+#define PI 3.141592653589793
+vec3 linearToSRGB(vec3 c) {
+  c = max(c, 0.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+vec3 toneMap(vec3 color, float exposure) {
+  color *= exposure / 0.6;
+  const mat3 inM = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+  const mat3 outM = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+  color = inM * color;
+  vec3 a = color * (color + 0.0245786) - 0.000090537;
+  vec3 b = color * (0.983729 * color + 0.4329510) + 0.238081;
+  return clamp(outM * (a / b), 0.0, 1.0);
+}
+vec2 equirectUv(vec3 d) {
+  return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5);
+}
+`;
+
+/** Full-screen triangle strip (same quad as the other passes). */
+export const QUAD_VS = /* glsl */ `
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+/**
+ * Paint the sky into a 360° picture (equirectangular): blue overhead, pale at the horizon,
+ * warm near a low sun, a bright sun disc, soft clouds, dark ground below.
+ */
+export const SKY_BAKE_FS = /* glsl */ `
+precision highp float;
+${COMMON}
+in vec2 vUv;
+uniform vec3 uSun;
+uniform float uClouds;
+uniform float uHaze;
+uniform float uBrightness;
+out vec4 outColor;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
+  return v;
+}
+
+void main() {
+  // Direction for this pixel of the 360° picture.
+  float lon = (vUv.x - 0.5) * 2.0 * PI;
+  float lat = (vUv.y - 0.5) * PI;
+  vec3 d = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+  vec3 sun = normalize(uSun);
+  float sunUp = clamp(sun.y, -0.3, 1.0);
+  float day = smoothstep(-0.15, 0.25, sunUp);            // 0 night … 1 day
+  float low = (1.0 - smoothstep(0.0, 0.45, sunUp)) * smoothstep(-0.2, 0.0, sunUp);  // sunset / sunrise warmth (gone at night)
+  float h = max(d.y, 0.0);
+
+  vec3 zenith = mix(vec3(0.01, 0.015, 0.04), vec3(0.10, 0.28, 0.75), day);
+  vec3 horizon = mix(vec3(0.03, 0.04, 0.08), vec3(0.62, 0.76, 0.95), day);
+  horizon = mix(horizon, vec3(1.0, 0.52, 0.25), low * (0.75 * day + 0.25));
+  vec3 col = mix(horizon, zenith, pow(h, 0.5));
+
+  // Haze: the air near the horizon is paler.
+  col = mix(col, horizon * 1.1, uHaze * exp(-h * 6.0));
+
+  // Glow around the sun and the sun itself.
+  float cosA = dot(d, sun);
+  vec3 sunCol = mix(vec3(1.0, 0.45, 0.2), vec3(1.0, 0.95, 0.85), smoothstep(0.0, 0.5, sunUp));
+  col += sunCol * pow(max(cosA, 0.0), 12.0) * (0.25 + 0.5 * low) * day;
+  col += sunCol * pow(max(cosA, 0.0), 300.0) * 2.0 * day;
+  col += sunCol * smoothstep(0.9993, 0.9996, cosA) * 25.0 * smoothstep(-0.05, 0.02, sunUp);
+
+  // Clouds on a flat ceiling high above.
+  if (d.y > 0.0 && uClouds > 0.0) {
+    vec2 p = d.xz / (d.y + 0.08) * 1.4;
+    float n = fbm(p + 3.7);
+    float cover = smoothstep(1.0 - uClouds * 0.75, 1.0 - uClouds * 0.75 + 0.35, n);
+    float lit = 0.6 + 0.4 * max(dot(normalize(vec3(d.x, 0.4, d.z)), sun), 0.0);
+    vec3 cloud = mix(vec3(0.05, 0.05, 0.08), mix(vec3(1.0, 0.6, 0.4), vec3(1.0), 1.0 - low), day) * lit;
+    col = mix(col, cloud, cover * smoothstep(0.0, 0.15, d.y) * 0.95);
+  }
+
+  // A few stars at night.
+  float stars = step(0.997, hash(floor(vUv * vec2(1024.0, 512.0)))) * (1.0 - day) * smoothstep(0.0, 0.2, d.y);
+  col += vec3(stars) * 3.0;
+
+  // Ground below the horizon: dim and a little of the sky colour.
+  if (d.y < 0.0) col = mix(horizon * 0.35, vec3(0.06, 0.06, 0.07) * (0.3 + day), smoothstep(0.0, 0.25, -d.y));
+
+  outColor = vec4(col * uBrightness, 1.0);
+}`;
+
+/** Draw the 360° sky picture behind everything. */
+export const SKY_BG_FS = /* glsl */ `
+precision highp float;
+${COMMON}
+in vec2 vUv;
+uniform sampler2D uEnvMap;
+uniform mat4 uInvViewProj;
+uniform float uExposure;
+uniform int uPlain;           // 1 = a photo: show its own colours (no tone curve)
+out vec4 outColor;
+void main() {
+  vec4 p = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+  vec4 q = uInvViewProj * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
+  vec3 d = normalize(p.xyz / p.w - q.xyz / q.w);
+  vec3 c = textureLod(uEnvMap, equirectUv(d), 0.0).rgb;
+#ifdef HDR_OUTPUT
+  outColor = vec4(c, uPlain == 1 ? 0.0 : 1.0);
+#else
+  outColor = vec4(uPlain == 1 ? linearToSRGB(c) : linearToSRGB(toneMap(c, uExposure)), 1.0);
+#endif
+}`;
+
+/** Mirrors and water: the world drawn from a mirrored camera, plus waves for water. */
+export const REFLECT_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform mat3 uNormalMat;
+uniform float uTime;
+uniform float uWaves;
+out vec3 vWorldPos;
+out vec3 vNormal;
+out vec3 vFlatPos;
+out float vViewDepth;
+
+// Height of the water at a point (local plane coordinates): a few rolling waves.
+float wave(vec2 p, vec2 dir, float freq, float speed) { return sin(dot(p, dir) * freq + uTime * speed); }
+float height(vec2 p) {
+  return (wave(p, normalize(vec2(1.0, 0.3)), 0.9, 1.3) * 0.5
+        + wave(p, normalize(vec2(-0.4, 1.0)), 1.7, 1.9) * 0.25
+        + wave(p, normalize(vec2(0.7, -0.8)), 3.1, 2.7) * 0.12
+        + wave(p, normalize(vec2(-1.0, -0.2)), 5.3, 3.4) * 0.06) * 0.12 * uWaves;
+}
+
+void main() {
+  vec3 pos = aPosition;
+  vec3 nor = vec3(0.0, 0.0, 1.0);
+#ifdef WATER
+  float h = height(pos.xy);
+  float e = 0.05;
+  float hx = height(pos.xy + vec2(e, 0.0)) - h;
+  float hy = height(pos.xy + vec2(0.0, e)) - h;
+  nor = normalize(vec3(-hx / e, -hy / e, 1.0));
+  pos.z += h;
+#endif
+  vec4 world = uModel * vec4(pos, 1.0);
+  vWorldPos = world.xyz;
+  vFlatPos = (uModel * vec4(aPosition, 1.0)).xyz;
+  vNormal = normalize(uNormalMat * nor);
+  vec4 viewPos = uView * world;
+  vViewDepth = -viewPos.z;
+  gl_Position = uProj * viewPos;
+}`;
+
+export const REFLECT_FS = /* glsl */ `
+precision highp float;
+${COMMON}
+in vec3 vWorldPos;
+in vec3 vNormal;
+in vec3 vFlatPos;
+in float vViewDepth;
+uniform sampler2D uReflection;
+uniform mat4 uReflMatrix;     // world → reflection picture
+uniform int uHasReflection;
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform vec3 uCameraPos;
+uniform float uExposure;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uSkyColor;       // used when there is no reflection picture
+uniform vec3 uFogColor;
+uniform vec2 uFogRange;
+out vec4 outColor;
+void main() {
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(uCameraPos - vWorldPos);
+  vec4 rp = uReflMatrix * vec4(vFlatPos, 1.0);
+  vec2 uv = rp.xy / rp.w;
+#ifdef WATER
+  uv += N.xz * 0.04;            // waves bend the reflection
+#endif
+  vec3 refl = uHasReflection == 1 ? texture(uReflection, clamp(uv, 0.001, 0.999)).rgb : uSkyColor;
+#ifdef WATER
+  float NoV = max(dot(N, V), 0.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
+  vec3 deep = uColor * (0.25 + 0.35 * max(uSunDir.y, 0.0));
+  vec3 color = mix(deep, refl, clamp(fresnel * 1.2 + 0.15, 0.0, 1.0));
+  vec3 H = normalize(uSunDir + V);
+  color += uSunColor * pow(max(dot(N, H), 0.0), 220.0) * 2.5;      // sparkle of the sun
+  float alpha = clamp(uOpacity + fresnel, 0.0, 1.0);
+#else
+  vec3 color = refl * uColor;
+  float alpha = 1.0;
+#endif
+#ifdef FOG
+  color = mix(color, uFogColor, smoothstep(uFogRange.x, uFogRange.y, vViewDepth));
+#endif
+#ifdef HDR_OUTPUT
+  outColor = vec4(color, alpha);
+#else
+  outColor = vec4(linearToSRGB(toneMap(color, uExposure)), alpha);
+#endif
+}`;
+
+/** Bulb shadows: distance from the bulb into a six-sided (cube) depth picture. */
+export const POINT_DEPTH_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+layout(location = 4) in vec4 aJoints;
+layout(location = 5) in vec4 aWeights;
+layout(location = 6) in mat4 aInstance;
+uniform mat4 uModel;
+uniform mat4 uLightViewProj;
+out vec3 vWorld;
+#ifdef SKINNED
+uniform highp sampler2D uBones;
+mat4 boneMatrix(float i) {
+  int b = int(i);
+  return mat4(texelFetch(uBones, ivec2(0, b), 0), texelFetch(uBones, ivec2(1, b), 0),
+              texelFetch(uBones, ivec2(2, b), 0), texelFetch(uBones, ivec2(3, b), 0));
+}
+#endif
+void main() {
+  vec4 pos = vec4(aPosition, 1.0);
+#ifdef SKINNED
+  pos = (aWeights.x * boneMatrix(aJoints.x) + aWeights.y * boneMatrix(aJoints.y)
+       + aWeights.z * boneMatrix(aJoints.z) + aWeights.w * boneMatrix(aJoints.w)) * pos;
+#endif
+  mat4 model = uModel;
+#ifdef INSTANCED
+  model = uModel * aInstance;
+#endif
+  vec4 w = model * pos;
+  vWorld = w.xyz;
+  gl_Position = uLightViewProj * w;
+}`;
+
+export const POINT_DEPTH_FS = /* glsl */ `
+precision highp float;
+in vec3 vWorld;
+uniform vec3 uLightPos;
+uniform float uFar;
+void main() { gl_FragDepth = clamp(length(vWorld - uLightPos) / uFar, 0.0, 1.0); }`;

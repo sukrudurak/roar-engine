@@ -167,6 +167,7 @@ let controlsModule: Promise<typeof import('../engine3d/controls')> | undefined;
 let gltfModule: Promise<typeof import('../engine3d/gltf')> | undefined;
 let engineModule: Promise<typeof import('../engine3d/index')> | undefined;
 let postModule: Promise<typeof import('../engine3d/post')> | undefined;
+let worldfxModule: Promise<typeof import('../engine3d/worldfx')> | undefined;
 
 /**
  * Scene3D — one screen of a 3D game.
@@ -456,7 +457,8 @@ export class Scene3D {
   bulb(x: number, y: number, z: number, opts: { color?: number | string; strength?: number; range?: number; shadows?: boolean } = {}): Actor3D {
     const light = new PointLight(opts.color ?? '#ffffff', opts.strength ?? 20, opts.range ?? 20);
     light.position.set(x, y, z);
-    if (opts.shadows) comingSoon('Shadows from bulbs');
+    // Shadows in every direction (one bulb at a time casts them; the first one wins).
+    if (opts.shadows) { light.castShadow = true; void this.worldFx(); }
     return this.add(new Actor3D(light));
   }
 
@@ -486,33 +488,93 @@ export class Scene3D {
     this.world.envStrength = strength;
   }
 
-  /** A 360° picture as the sky. (Coming soon: keeps the current sky for now.) */
-  async skybox(_url: string, _opts: { light?: boolean; background?: boolean } = {}): Promise<void> {
-    comingSoon('skybox()');
+  /** @internal load the world features (sky, mirrors, water, bulb shadows) once */
+  private async worldFx(): Promise<void> {
+    const r = this.game.renderer;
+    if (r.fx) return;
+    worldfxModule ??= import('../engine3d/worldfx');
+    r.fx = await worldfxModule;
   }
 
   /**
-   * A realistic sky with a sun and clouds.
-   * (Coming soon: shows a clear blue sky for now.)
+   * A 360° photo as the sky (an "equirectangular" picture, twice as wide as tall — search for "HDRI" or
+   * "360 panorama"). Shiny and metal things reflect it.
+   * - `background: false` keeps your sky colour behind and only uses the picture for reflections and light.
+   * - `light: false` shows it but does not light the world with it.
    */
-  async realSky(_opts: { sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number } = {}): Promise<Actor3D> {
-    comingSoon('realSky()');
-    if (!this.world.background) this.sky('#8ec5ff');
-    return this.add(new Actor3D(new Node3D()));
+  async skybox(url: string, opts: { light?: boolean; background?: boolean } = {}): Promise<void> {
+    await this.worldFx();
+    const tex = Texture.fromUrl(url);
+    tex.wrap = 'repeat';
+    this.world.sky = null;
+    this.world.skyPicture = tex;
+    this.world.skyBackground = opts.background !== false;
+    if (opts.light !== false && this.world.envStrength === 0) this.world.envStrength = 1;
+    await tex.ready;
   }
 
-  /** A mirror. (Coming soon: a shiny metal panel for now.) */
-  async mirror(x: number, y: number, z: number, width = 4, height = 3, color: number | string = '#c8d0d8'): Promise<Actor3D> {
-    comingSoon('Real mirrors');
-    return this.panel(x, y, z, width, height, { color, metal: 1, rough: 0.05 });
+  /**
+   * A realistic sky with a sun, haze and clouds — and a matching sunlight with shadows.
+   * Call it again to change the time of day (it moves the same sun).
+   * - `sunHeight`: degrees above the horizon (90 = midday overhead, 5 = sunset, below 0 = night).
+   * - `sunTurn`: compass direction of the sun in degrees.
+   * - `clouds`, `haze`: 0 (none) to 1 (lots). `brightness`: 1 = normal.
+   */
+  async realSky(opts: { sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number } = {}): Promise<Actor3D> {
+    await this.worldFx();
+    const up = (opts.sunHeight ?? 35) * DEG, turn = (opts.sunTurn ?? 30) * DEG;
+    const sun: [number, number, number] = [Math.cos(up) * Math.cos(turn), Math.sin(up), Math.cos(up) * Math.sin(turn)];
+    this.world.skyPicture = null;
+    this.world.skyBackground = true;
+    this.world.sky = {
+      sun,
+      clouds: opts.clouds ?? 0.4,
+      haze: opts.haze ?? 0.3,
+      brightness: opts.brightness ?? 1,
+      version: (this.world.sky?.version ?? 0) + 1,
+    };
+    if (this.world.envStrength === 0) this.world.envStrength = 1;
+    // The sunlight follows the painted sun: warmer and weaker when it is low, off at night.
+    const day = Math.max(0, Math.min(1, (sun[1] + 0.05) / 0.3));
+    const low = 1 - Math.max(0, Math.min(1, sun[1] / 0.45));
+    const color = (255 << 16) | (Math.round(255 - 95 * low) << 8) | Math.round(250 - 150 * low);
+    if (!this.skySun) this.skySun = this.sun(0, 1, 0, { area: 30 });
+    const light = this.skySun.obj as DirectionalLight;
+    light.position.set(sun[0] * 60, sun[1] * 60, sun[2] * 60);
+    light.color = colorToLinear(color);
+    light.intensity = 2.6 * day;
+    return this.skySun;
   }
 
-  /** A lake or sea. (Coming soon: moving waves; a calm see-through surface for now.) */
+  private skySun?: Actor3D;
+
+  /**
+   * A real mirror: it shows the world in front of it (drawn a second time, from a mirrored camera).
+   * It faces +Z; turn it with `ry`. Mirrors do not show other mirrors or water.
+   */
+  async mirror(x: number, y: number, z: number, width = 4, height = 3, color: number | string = '#e8eef2'): Promise<Actor3D> {
+    await this.worldFx();
+    const a = this.shape(shapes.plane(width, height), x, y, z, { color });
+    const mat = (a.obj as Mesh).material;
+    mat.kind = 'mirror';
+    a.shadows(false, false);
+    return a;
+  }
+
+  /**
+   * A lake or sea with moving waves. It reflects the world and the sky, sparkles in the sun and
+   * you can see a little into it. `waves`: 0 (flat) to 3 (rough); `y`: height of the surface.
+   */
   async water(size = 100, opts: { color?: number | string; y?: number; waves?: number } = {}): Promise<Actor3D> {
-    comingSoon('Water with waves and reflections');
-    const w = this.shape(shapes.plane(size, size), 0, opts.y ?? 0, 0, { color: opts.color ?? '#0b3d5c', rough: 0.1, opacity: 0.85, shadows: false });
+    await this.worldFx();
+    const seg = Math.min(200, Math.max(32, Math.round(size * 1.5)));
+    const w = this.shape(shapes.plane(size, size, seg, seg), 0, opts.y ?? 0, 0, { color: opts.color ?? '#0b3d5c', opacity: 0.55 });
     w.rx = -90;
-    w.shadows(false, true);
+    w.shadows(false, false);
+    const mat = (w.obj as Mesh).material;
+    mat.kind = 'water';
+    mat.waves = opts.waves ?? 1;
+    mat.transparent = true;
     return w;
   }
 

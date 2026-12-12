@@ -419,6 +419,10 @@ export class Texture {
 // =====================================================================
 
 export class StandardMaterial {
+  /** standard = lit surface; mirror and water reflect the world (see Reflector). */
+  kind: 'standard' | 'mirror' | 'water' = 'standard';
+  /** water: wave height (0 = flat). */
+  waves = 1;
   color: [number, number, number] = [1, 1, 1];
   map: Texture | null = null;
   metalness = 0;
@@ -546,6 +550,8 @@ export class DirectionalLight extends Light {
 }
 
 export class PointLight extends Light {
+  /** Shadows in every direction (one bulb at a time casts them). */
+  shadow = { mapSize: 512, bias: 0.015, near: 0.1 };
   constructor(color: number | string, intensity: number, public range = 20) { super(color, intensity); }
 }
 
@@ -590,4 +596,20 @@ export class Scene extends Node3D {
   fog: { color: [number, number, number]; near: number; far: number } | null = null;
   /** Soft "room" reflections strength (0 = off). */
   envStrength = 0;
+  /** A painted sky (sun, haze, clouds); the renderer bakes it into a 360° picture. */
+  sky: SkySettings | null = null;
+  /** A 360° photo (equirectangular) as the sky. */
+  skyPicture: Texture | null = null;
+  /** Show the sky / sky picture behind everything (false = only use it for reflections and light). */
+  skyBackground = true;
+}
+
+export interface SkySettings {
+  /** Direction towards the sun (normalised). */
+  sun: [number, number, number];
+  clouds: number;
+  haze: number;
+  brightness: number;
+  /** Change this to bake the sky again. */
+  version: number;
 }

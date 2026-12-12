@@ -48,6 +48,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Keep Android downloads between builds (fewer requests to Maven Central)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: roar-gradle-capacitor8-v1
       - working-directory: test-app
         run: |
           npm install
@@ -55,9 +62,11 @@ jobs:
           npx capacitor-assets generate --android || true
           npx cap sync android
           cd android
-          for try in 1 2 3; do
+          # Maven Central sometimes answers "429 Too Many Requests": wait longer each time.
+          for wait in 60 120 240 0; do
             ./gradlew assembleDebug --no-daemon && exit 0
-            echo "Build failed, trying again in 60 seconds ($try/3)…"; sleep 60
+            [ "$wait" = 0 ] && break
+            echo "Build failed (a download server may be busy), trying again in $wait seconds…"; sleep $wait
           done
           exit 1
       - uses: actions/upload-artifact@v4

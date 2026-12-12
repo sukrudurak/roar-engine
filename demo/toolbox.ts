@@ -9,7 +9,7 @@ const note = (msg: string) => { loadedEl.textContent = msg; };
 
 /** Features still being rebuilt for Roar's own 3D renderer. */
 const SOON = new Set([
-  'Move cube', 'Mirror', 'Download .glb', 'VR button',
+  'Move cube', 'Download .glb', 'VR button',
 ]);
 
 /** A short "ding" sound made in code (so the demo needs no sound files). */
@@ -54,9 +54,8 @@ class Toolbox extends Scene3D {
     const hill = (x: number, z: number) =>
       Math.sin(x * 0.12) * Math.cos(z * 0.1) * 2.2 + Math.sin(x * 0.05 + z * 0.07) * 1.4 + 0.6;
     this.terrain(120, hill, { color: '#5aa35f' });
-    this.skyLight('#dff1ff', '#2f5d34', 1.1);
-    this.sun(30, 40, 20, { strength: 2.5, area: 45 });
-    await this.realSky({ sunHeight: 30, sunTurn: 200 });
+    this.skyLight('#dff1ff', '#2f5d34', 0.5);
+    await this.realSky({ sunHeight: 30, sunTurn: 200 });   // painted sky + matching sunlight with shadows
     await this.water(400, { y: -0.4 });
     await this.reflections(0.6);
 
@@ -152,6 +151,10 @@ class Toolbox extends Scene3D {
       await tl;
     });
     add('world', 'Mirror', async () => { await this.mirror(0, 2.5, -8, 8, 5); });
+    add('world', 'Midday', () => this.realSky({ sunHeight: 60, sunTurn: 200, clouds: 0.3 }).then(() => {}));
+    add('world', 'Sunset', () => this.realSky({ sunHeight: 4, sunTurn: 250, clouds: 0.5, haze: 0.6 }).then(() => {}));
+    add('world', 'Night', () => this.realSky({ sunHeight: -12, sunTurn: 250, clouds: 0.2 }).then(() => {}));
+    add('world', 'Bulb shadows', () => { this.bulb(-1, 3.2, 3.5, { color: '#ffd9a0', strength: 40, range: 18, shadows: true }); });
     add('world', 'Jump hero', () => { if (this.hero.onGround) this.hero.vy = 9; });
     add('world', 'Ding (3D sound)', async () => { const s = await this.sound(dingWav(), { at: this.hero }); s.play(); });
 

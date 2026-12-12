@@ -135,6 +135,30 @@ uniform vec3 uHemiSky;
 uniform vec3 uHemiGround;
 uniform vec3 uAmbient;
 uniform float uEnvStrength;
+#ifdef ENV_MAP
+uniform sampler2D uEnvMap;     // 360° sky picture (realSky or skybox)
+uniform float uEnvMaxLod;
+vec2 equirectUv(vec3 d) { return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
+#endif
+#ifdef POINT_SHADOW
+precision highp samplerCubeShadow;
+uniform samplerCubeShadow uPointShadowMap;
+uniform int uPointShadowIndex;
+uniform float uPointShadowFar;
+uniform float uPointShadowBias;
+float pointShadow(vec3 lightPos) {
+  vec3 L = vWorldPos - lightPos;
+  float d = length(L) / uPointShadowFar - uPointShadowBias;
+  float r = length(L) * 0.015;
+  float lit = 0.0;
+  lit += texture(uPointShadowMap, vec4(L, d));
+  lit += texture(uPointShadowMap, vec4(L + vec3(r, r, r), d));
+  lit += texture(uPointShadowMap, vec4(L + vec3(-r, -r, r), d));
+  lit += texture(uPointShadowMap, vec4(L + vec3(r, -r, -r), d));
+  lit += texture(uPointShadowMap, vec4(L + vec3(-r, r, -r), d));
+  return lit / 5.0;
+}
+#endif
 
 uniform int uShadowLight;
 uniform sampler2DShadow uShadowMap;
@@ -206,6 +230,9 @@ void main() {
     vec3 toL = uPointPos[i] - vWorldPos;
     float d = length(toL);
     vec3 rad = uPointColor[i] * distanceFade(d, uPointRange[i]) / max(d * d, 0.01);
+#ifdef POINT_SHADOW
+    if (i == uPointShadowIndex) rad *= pointShadow(uPointPos[i]);
+#endif
     color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a);
   }
   for (int i = 0; i < ${MAX_SPOT}; i++) {
@@ -235,6 +262,11 @@ void main() {
     vec4 r = rough * c0 + c1;
     float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
     vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw;
+#ifdef ENV_MAP
+    // Reflections and soft light from the real sky picture (blurrier for rough surfaces).
+    env = textureLod(uEnvMap, equirectUv(R), rough * uEnvMaxLod).rgb * uEnvStrength;
+    envDiffuse = textureLod(uEnvMap, equirectUv(N), uEnvMaxLod - 1.0).rgb * uEnvStrength;
+#endif
     color += env * (f0 * ab.x + ab.y) + envDiffuse * diffuse;
   }
 #endif

@@ -138,13 +138,12 @@ Try them in the [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.ht
 | ✨ Screen effects | `bloom()` or `effect(name, options)`: `bloom` (glow), `outline`, `focus` (depth of field), `ao` (soft shade), `film`, `glitch`, `pixel`, `trail`, `smooth`, `halftone`, `dots`, `vignette`, `sepia`, `rgbShift` — mix as many as you like; `effectOff(name)` | |
 | 🎮 Controls | `orbit()` (drag to spin, scroll or pinch to zoom), `firstPerson()` (mouse look, WASD, Shift runs, walks on terrain), `fly()` (E / Space up, Q / Shift down), `drag(actors)` (pick up and slide things; they follow hills) — each returns `{ stop() }` | `gizmo(actor)` |
 | 📦 Models | `model(url)` opens `.glb` and `.gltf` (with animations and skins); `copy(actor)` clones animated models | compressed `.glb`, `.fbx`, `.obj`, `.stl`, `.ply` |
-| 🌅 Sky and light | `sky()`, `fog()`, `skyLight()`, `sun()`, `bulb()`, `spotlight()`, `reflections()` | `realSky()`, `skybox()`, real `water()` waves, real `mirror()` |
+| 🌅 Sky and light | `sky()`, `fog()`, `skyLight()`, `sun()`, `bulb()` (with `shadows: true` for shadows in every direction), `spotlight()`, `reflections()`, `realSky({ sunHeight, sunTurn, clouds, haze })` (painted sky, sunset and night, with a matching sun), `skybox(url)` (360° photo), `water()` (waves, reflections, sun sparkle), `mirror()` (real reflections) | |
 | 🔤 Text | `text(x, y, 'Score')` on screen, `label(actor, 'Name')` name tags that follow actors | `text3d()` 3D letters |
 | 🔊 Sound | `sound(url, { at: actor, loop })` — 3D sound gets quieter far away | |
 | 🛠️ Tools | `debug()` (FPS, grid, axes), `advanced()` (Roar's own engine pieces for full control) | `vr()`, `exportModel()` |
 
-Coming-soon methods already exist, so games keep running: they show a short note in the console and do nothing harmful
-(`water()` and `mirror()` give a simple surface for now).
+Coming-soon methods already exist, so games keep running: they show a short note in the console and do nothing harmful.
 
 Built-in and always ready (no download): `terrain(size, heightRule)`, `many(shape, count, place)` for thousands of copies,
 `particles()` for snow, rain, stars and sparks, `billboard(picture)`, `line(points)`.
