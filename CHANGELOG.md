@@ -3,7 +3,9 @@
 Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
 [docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
 
-## Next (on GitHub, not yet on npm)
+## 0.3.2 — 12 December 2026 · Safe, tested and measured
+
+### Stabilisation and production readiness (findings ROAR-001 to ROAR-043)
 
 - **Loop guard:** a loop in a script that never ends is stopped after 1.5 seconds with a clear message, instead of
   freezing the page (in the editor and in exported games; games with scripts download 35 KB more)
@@ -38,7 +40,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - **Honest documentation:** feature status labels (docs/FEATURES.md); browser support says which devices are really tested; export and security claims match what is verified
 - New `npm run stress`: 100 scene changes in 2D and 3D, 100 Play and Stop cycles, counted WebGL objects and memory, in three browsers (docs/LIFECYCLE.md)
 
-## 0.3.2 — 12 December 2026 · Safe, tested and measured
+### Also in 0.3.2
 
 - **2D games work on websites with a strict security policy** (no `eval` needed), such as school portals
 - Every page of the site and editor has a content security policy; CodeQL scanning, Dependabot and a threat model

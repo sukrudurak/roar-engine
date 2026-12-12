@@ -2,6 +2,8 @@
 
 Date: 12 December 2026. Candidate: version 0.3.2 plus the stabilisation programme (PR1–PR9, stacked drafts #11–#18 and the PR9 pull request). **Nothing is merged, published or released.**
 
+> **Update, 12 December 2026, 23:45 (London):** the owner approved the release. PRs #11–#19 were merged into `main` in order and 0.3.2 was released. This happened **before** an independent review and **without** branch protection. Both remain recommended follow-ups (see below). Findings therefore stay "Fixed but awaiting independent verification".
+
 ## Recommendation
 
 **Not ready to release yet. Ready for independent review.**
