@@ -171,6 +171,18 @@ class Toolbox extends Scene3D {
     });
     add('tools', 'Download .glb', () => this.exportModel('roar-toolbox.glb').then(() => {}));
     add('tools', 'VR button', () => this.vr());
+    add('tools', '.fbx model', async () => {
+      // Left: the .fbx file. Right: the same Blender scene saved as .glb, for comparison.
+      await this.model('./models/blender-scene.fbx', -3, 2.2, 7, { scale: 0.7 });
+      await this.model('./models/blender-scene.glb', 3, 2.2, 7, { scale: 0.7 });
+      note('Left: .fbx from Blender. Right: the same scene as .glb.');
+    });
+    add('tools', 'Compressed models', async () => {
+      // Draco and meshopt: each decoder downloads only now.
+      const d = await this.model('./models/shapes-draco.glb', -6, 0, 6, { scale: 0.8 });
+      const m = await this.model('./models/shapes-meshopt.glb', 6, 0, 6, { scale: 0.8 });
+      note(`Loaded a Draco model (${d.obj.children.length} parts) and a meshopt model (${m.obj.children.length} parts).`);
+    });
   }
 }
 

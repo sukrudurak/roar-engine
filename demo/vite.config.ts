@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { wasmBytesVite } from '../scripts/wasm-bytes.mjs';
 
 // In the demo, "roar-engine" points to the engine source code,
 // so you can change the engine and see it in the game straight away.
 export default defineConfig({
   base: './',
+  plugins: [wasmBytesVite()],
   resolve: {
     alias: [
       { find: /^roar-engine\/motion$/, replacement: fileURLToPath(new URL('../src/motion.ts', import.meta.url)) },

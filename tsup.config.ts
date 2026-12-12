@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsup';
+import { wasmBytesEsbuild } from './scripts/wasm-bytes.mjs';
 
 export default defineConfig({
   entry: ['src/index.ts', 'src/3d.ts', 'src/motion.ts'],
@@ -8,7 +9,10 @@ export default defineConfig({
   clean: true,
   target: 'es2020',
   // The 2D renderer and the physics engine are built INTO Roar.js, so users install only one package.
-  noExternal: ['pixi.js', '@dimforge/rapier2d-compat', '@dimforge/rapier3d-compat'],
+  noExternal: ['pixi.js', '@dimforge/rapier2d-compat', '@dimforge/rapier3d-compat', 'meshoptimizer', 'draco3d'],
+  // The Draco decoder's WebAssembly is built in as bytes; its Node-only branch is never used in browsers.
+  esbuildPlugins: [wasmBytesEsbuild],
+  external: ['node:fs'],
   splitting: true,
   minify: true,
 });

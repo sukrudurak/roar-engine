@@ -242,6 +242,7 @@ let gltfModule: Promise<typeof import('../engine3d/gltf')> | undefined;
 let engineModule: Promise<typeof import('../engine3d/index')> | undefined;
 let postModule: Promise<typeof import('../engine3d/post')> | undefined;
 let worldfxModule: Promise<typeof import('../engine3d/worldfx')> | undefined;
+let fbxModule: Promise<typeof import('../engine3d/fbx')> | undefined;
 let loadersModule: Promise<typeof import('../engine3d/loaders')> | undefined;
 
 /**
@@ -557,7 +558,7 @@ export class Scene3D {
 
   /**
    * Load a 3D model. Use await.
-   * Works with .glb and .gltf files.
+   * Works with .glb, .gltf (compressed ones too), .fbx, .obj, .stl and .ply files. Animations come from .glb/.gltf.
    */
   async model(
     url: string,
@@ -583,8 +584,11 @@ export class Scene3D {
       const mat = this.material({ color: geo.color ? '#ffffff' : '#c8ccd4', rough: 0.6, ...(opts.look ?? {}) });
       if (geo.color) mat.vertexColors = true;
       root = new Mesh(geo, mat);
+    } else if (ext === 'fbx') {
+      fbxModule ??= import('../engine3d/fbx');
+      root = (await (await fbxModule).loadFBX(url)).scene;
     } else {
-      comingSoon(`Loading .${ext} models (use .glb, .gltf, .obj, .stl or .ply)`);
+      comingSoon(`Loading .${ext} models (use .glb, .gltf, .fbx, .obj, .stl or .ply)`);
       root = new Node3D();
     }
     root.position.set(x, y, z);

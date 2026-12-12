@@ -16,7 +16,7 @@ const COMPONENT: Record<number, any> = {
   5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array,
 };
 const SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
-const SUPPORTED = new Set(['KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'KHR_texture_transform', 'KHR_materials_unlit']);
+const SUPPORTED = new Set(['KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'KHR_texture_transform', 'KHR_materials_unlit', 'EXT_meshopt_compression', 'KHR_meshopt_compression', 'KHR_draco_mesh_compression']);
 
 export async function loadGLTF(url: string): Promise<LoadedModel> {
   const res = await fetch(url);
@@ -46,7 +46,7 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = ''): Promise<Loaded
   const required: string[] = json.extensionsRequired ?? [];
   const missing = required.filter((e) => !SUPPORTED.has(e));
   if (missing.length) {
-    throw new Error(`[Roar.js] This model uses ${missing.join(', ')}, which Roar's renderer cannot open yet (compressed models are coming soon). Try an uncompressed .glb.`);
+    throw new Error(`[Roar.js] This model uses ${missing.join(', ')}, which Roar's renderer cannot open yet. Try saving it without that option.`);
   }
 
   const base = baseUrl.includes('/') ? baseUrl.slice(0, baseUrl.lastIndexOf('/') + 1) : '';
@@ -55,6 +55,8 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = ''): Promise<Loaded
     (json.buffers ?? []).map(async (b: any, i: number) => {
       if (b.uri === undefined) {
         if (i === 0 && bin) return bin;
+        // A stand-in for meshopt data that is only filled in after unpacking.
+        if (b.extensions?.EXT_meshopt_compression?.fallback || b.extensions?.KHR_meshopt_compression?.fallback) return new ArrayBuffer(0);
         throw new Error('[Roar.js] Model buffer is missing.');
       }
       const r = await fetch(b.uri.startsWith('data:') ? b.uri : base + b.uri);
@@ -62,11 +64,37 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = ''): Promise<Loaded
     }),
   );
 
+  // ---------- Compressed data (each decoder downloads only when a model needs it) ----------
+  const usedExt: string[] = json.extensionsUsed ?? [];
+  if (usedExt.includes('EXT_meshopt_compression') || usedExt.includes('KHR_meshopt_compression')) {
+    const { unpackMeshopt } = await import('./meshopt');
+    await unpackMeshopt(json, buffers);
+  }
+  // Draco parts are decoded up front; their accessors then read from here.
+  const decoded = new Map<number, any>();
+  if (usedExt.includes('KHR_draco_mesh_compression')) {
+    const { decodeDraco } = await import('./draco');
+    for (const mesh of json.meshes ?? []) for (const prim of mesh.primitives) {
+      const ext = prim.extensions?.KHR_draco_mesh_compression;
+      if (!ext) continue;
+      const bv = json.bufferViews[ext.bufferView];
+      const r = await decodeDraco(new Uint8Array(buffers[bv.buffer], bv.byteOffset ?? 0, bv.byteLength), ext.attributes);
+      if (prim.indices !== undefined && r.indices) decoded.set(prim.indices, r.indices);
+      for (const [name, data] of Object.entries(r.attributes)) if (prim.attributes[name] !== undefined) decoded.set(prim.attributes[name], data);
+    }
+  }
+
   // ---------- Accessors ----------
   const accessorCache = new Map<number, Float32Array | Uint16Array | Uint32Array | Uint8Array | Int16Array | Int8Array>();
   const readAccessor = (index: number, asFloat = true): any => {
     const key = index * 2 + (asFloat ? 1 : 0);
     if (accessorCache.has(key)) return accessorCache.get(key);
+    if (decoded.has(index)) {
+      const d = decoded.get(index);
+      const out = asFloat && !(d instanceof Float32Array) ? Float32Array.from(d) : d;
+      accessorCache.set(key, out);
+      return out;
+    }
     const acc = json.accessors[index];
     const size = SIZE[acc.type];
     const Type = COMPONENT[acc.componentType];

@@ -239,3 +239,39 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+
+## meshoptimizer decoder (`meshoptimizer`)
+
+Used by `scene.model()` for meshopt-compressed .glb files; downloaded only when such a model loads.
+https://github.com/zeux/meshoptimizer — Copyright (c) 2016-2026 Arseny Kapoulkine. Licensed under the MIT License:
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Draco decoder (`draco3d`)
+
+Used by `scene.model()` for Draco-compressed .glb files; downloaded only when such a model loads.
+https://github.com/google/draco — Copyright Google LLC (the Draco authors). Licensed under the Apache License 2.0
+(the full text is in the Rapier section above; the same licence applies).
