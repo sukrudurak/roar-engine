@@ -160,6 +160,19 @@ float pointShadow(vec3 lightPos) {
 }
 #endif
 
+#ifdef WEATHER
+uniform float uWear;
+uniform float uRust;
+float wHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float wNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(wHash(i), wHash(i + vec3(1, 0, 0)), f.x), mix(wHash(i + vec3(0, 1, 0)), wHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(wHash(i + vec3(0, 0, 1)), wHash(i + vec3(1, 0, 1)), f.x), mix(wHash(i + vec3(0, 1, 1)), wHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float wFbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * wNoise(p); p *= 2.07; a *= 0.5; } return v; }
+#endif
+
 uniform int uShadowLight;
 uniform sampler2DShadow uShadowMap;
 uniform vec2 uShadowTexel;
@@ -214,9 +227,24 @@ void main() {
   if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(uCameraPos - vWorldPos);
   float rough = clamp(uRoughness, 0.04, 1.0);
+  float metal = uMetalness;
+#ifdef WEATHER
+  // Rust: brown patches that are rough and no longer metal.
+  float rustMask = smoothstep(1.0 - uRust * 0.85, 1.15 - uRust * 0.85, wFbm(vWorldPos * 1.7));
+  vec3 rustCol = mix(vec3(0.18, 0.05, 0.02), vec3(0.45, 0.16, 0.05), wFbm(vWorldPos * 9.0));
+  base.rgb = mix(base.rgb, rustCol, rustMask);
+  rough = mix(rough, 0.92, rustMask);
+  metal = mix(metal, 0.05, rustMask);
+  // Wear: grime in patches, lighter scuffs, and a calmer, less glaring shine.
+  float grime = wFbm(vWorldPos * 3.1 + 7.0);
+  float scuff = smoothstep(0.62, 0.72, wFbm(vWorldPos * 11.0 + 3.0));
+  base.rgb *= 1.0 - uWear * 0.45 * grime;
+  base.rgb = mix(base.rgb, base.rgb * 1.2 + 0.02, scuff * uWear * 0.35);
+  rough = clamp(mix(rough, rough + 0.35, uWear * grime), max(rough, 0.3 * uWear), 1.0);
+#endif
   float a = rough * rough;
-  vec3 diffuse = base.rgb * (1.0 - uMetalness);
-  vec3 f0 = mix(vec3(0.04), base.rgb, uMetalness);
+  vec3 diffuse = base.rgb * (1.0 - metal);
+  vec3 f0 = mix(vec3(0.04), base.rgb, metal);
 
   vec3 color = vec3(0.0);
   for (int i = 0; i < ${MAX_DIR}; i++) {
@@ -451,6 +479,7 @@ uniform float uThreshold;
 out vec4 outColor;
 void main() {
   vec3 c = texture(uTex, vUv).rgb;
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);     // one broken pixel must not spread through the glow
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float k = smoothstep(uThreshold, uThreshold + 0.01, l);
   outColor = vec4(c * k, 1.0);
@@ -494,6 +523,7 @@ float mixW(float f) { return mix(f, 1.2 - f, uRadius); }
 void main() {
   vec4 s = texture(uScene, vUv);
   vec3 c = s.rgb;
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
   if (uGlowOn == 1) {
     vec3 g = mixW(1.0) * texture(uGlow0, vUv).rgb + mixW(0.8) * texture(uGlow1, vUv).rgb
            + mixW(0.6) * texture(uGlow2, vUv).rgb + mixW(0.4) * texture(uGlow3, vUv).rgb

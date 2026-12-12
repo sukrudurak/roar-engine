@@ -15,6 +15,7 @@ export {
   type EffectOptions,
   type CinematicOptions,
   type SkyTime,
+  type Shot,
   type ParticleOptions,
 } from './world3d/Scene3D';
 export { Actor3D, type Vec3 } from './world3d/Actor3D';

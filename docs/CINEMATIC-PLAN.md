@@ -20,6 +20,22 @@ Demo: [cinematic.html](https://sukrudurak.github.io/roar-engine/cinematic.html).
 | Time of day | `realSky({ time: 'dawn' / 'morning' / 'midday' / 'golden' / 'sunset' / 'blue' / 'night' })` |
 | Film rendering | `game.renderFrames({ fps, seconds, type, onFrame })` — exact steps, any computer speed |
 
+## Done in part 2
+
+| Feature | Roar API |
+|---|---|
+| Shot lists with captions | `await this.shots([{ seconds, lens, from, to, look, lookTo, focus, handheld, caption, start }])` |
+| Live drifting clouds (lit from the sun, darker underneath) | every `realSky()`, `wind` = drift speed |
+| Storms | `realSky({ storm: true })` — grey sky, dark clouds, lightning (often a double flash), rain, slate mist |
+| Fire | `await this.flame(x, y, z, { size, color })` — flame card facing the camera, glows, flickering light |
+| Birds | `this.flock({ count, centre, area, speed })` — boids that flap their wings |
+| Dust in the light | `this.dust()` |
+| Old materials | Look `{ wear: 0–1, rust: 0–1 }` — grime, scuffs, calmer shine; rust patches |
+| Snow and rock | `terrain(size, height, { snow: 9, rock: true })` |
+
+Still to do: true volumetric (ray-marched) clouds, cloth, falling leaves and grass, cloud shadows on the ground,
+and an AI loop that compares key frames with a reference picture.
+
 Already there from Phase 4: bloom, smooth edges (FXAA), focus, film grain, vignette, real sky, water, mirrors.
 
 **Source of ideas:** [threejs-cinematic-skill-for-agents](https://github.com/michaelheina/threejs-cinematic-skill-for-agents)

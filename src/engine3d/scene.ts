@@ -420,7 +420,11 @@ export class Texture {
 
 export class StandardMaterial {
   /** standard = lit surface; mirror and water reflect the world (see Reflector). */
-  kind: 'standard' | 'mirror' | 'water' = 'standard';
+  kind: 'standard' | 'mirror' | 'water' | 'flame' = 'standard';
+  /** Dirt, scuffs and dull spots (0–1). */
+  wear = 0;
+  /** Patches of rust (0–1). */
+  rust = 0;
   /** water: wave height (0 = flat). */
   waves = 1;
   color: [number, number, number] = [1, 1, 1];
@@ -614,6 +618,12 @@ export interface SkySettings {
   clouds: number;
   haze: number;
   brightness: number;
+  /** Dark storm clouds (0–1). */
+  storm: number;
+  /** Lightning flash brightness right now (0 = none). */
+  flash: number;
+  /** Cloud drift speed. */
+  wind: number;
   /** Change this to bake the sky again. */
   version: number;
 }

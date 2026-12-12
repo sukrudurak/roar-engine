@@ -53,6 +53,10 @@ export interface Look {
   unlit?: boolean;
   /** Cast and receive shadows (default true). */
   shadows?: boolean;
+  /** Old and used: dirt, scuffs and calmer shine (0–1). */
+  wear?: number;
+  /** Patches of rust (0–1), best on metal. */
+  rust?: number;
 }
 
 export interface HudStyle {
@@ -179,6 +183,33 @@ interface Timer {
   repeat: boolean;
 }
 
+/** One camera shot for scene.shots([...]). Points are [x, y, z]. */
+export interface Shot {
+  /** How long the shot lasts. */
+  seconds: number;
+  /** Where the camera starts (and ends, if `to` is missing). */
+  from: [number, number, number];
+  /** Where the camera ends. */
+  to?: [number, number, number];
+  /** What the camera looks at (a point or an actor). */
+  look: [number, number, number] | Actor3D;
+  /** What it looks at by the end (for a pan). */
+  lookTo?: [number, number, number] | Actor3D;
+  /** Lens in mm (24 wide … 85 close … 200 long). */
+  lens?: number;
+  /** Keep this sharp (rack focus to it). */
+  focus?: Actor3D | number;
+  focusSeconds?: number;
+  /** Hand-held sway (0 = on a tripod). */
+  handheld?: number;
+  /** Words on screen during the shot. */
+  caption?: string;
+  /** 'smooth' (default) or 'linear'. */
+  ease?: 'smooth' | 'linear';
+  /** Called when the shot starts (change the sky, start an animation…). */
+  start?: () => void;
+}
+
 /** Times of day for realSky({ time }). */
 export type SkyTime = 'dawn' | 'morning' | 'midday' | 'golden' | 'sunset' | 'blue' | 'night';
 const SKY_TIMES: Record<SkyTime, { sunHeight: number; clouds: number; haze: number; brightness: number }> = {
@@ -301,13 +332,36 @@ export class Scene3D {
    * Hills and valleys. height(x, z) returns how high the land is at that spot.
    * Actors with gravity walk on it.
    */
-  terrain(size: number, height: (x: number, z: number) => number, look: Look = {}, detail = 128): Actor3D {
+  terrain(size: number, height: (x: number, z: number) => number, look: Look & { snow?: number; rock?: number | string | boolean } = {}, detail = 128): Actor3D {
     const geo = shapes.plane(size, size, detail, detail).rotateX(-Math.PI / 2);
     const p = geo.position;
     for (let i = 0; i < p.length; i += 3) p[i + 1] = height(p[i], p[i + 2]);
     geo.computeNormals();
     geo.computeBounds();
-    const a = this.shape(geo, 0, 0, 0, { color: '#4c9a52', rough: 0.95, ...look });
+    // Steep slopes show bare rock; above the snow line, flat-enough ground is white.
+    const paint = look.snow !== undefined || look.rock;
+    if (paint) {
+      const grass = colorToLinear(look.color ?? '#4c9a52');
+      const rock = colorToLinear(typeof look.rock === 'string' || typeof look.rock === 'number' ? look.rock : '#6f6a62');
+      const snow = colorToLinear('#f4f7fb');
+      const col = new Float32Array(p.length);
+      const n = geo.normal!;
+      const noise = (x: number, z: number) => Math.sin(x * 0.37 + z * 0.21) * 0.6 + Math.sin(x * 0.11 - z * 0.53) * 0.4;
+      for (let i = 0; i < p.length; i += 3) {
+        const slope = n[i + 1];
+        const steep = look.rock ? 1 - Math.max(0, Math.min(1, (slope - 0.62) / 0.15)) : 0;
+        let c = grass.map((v, k) => v + (rock[k] - v) * steep);
+        if (look.snow !== undefined) {
+          const above = (p[i + 1] + noise(p[i], p[i + 2]) * 1.2 - look.snow) / 1.5;
+          const white = Math.max(0, Math.min(1, above)) * Math.max(0, Math.min(1, (slope - 0.45) / 0.2));
+          c = c.map((v, k) => v + (snow[k] - v) * white);
+        }
+        col.set(c, i);
+      }
+      geo.color = col;
+    }
+    const a = this.shape(geo, 0, 0, 0, { color: '#4c9a52', rough: 0.95, ...look, ...(paint ? { color: '#ffffff' } : {}) });
+    if (paint) (a.obj as Mesh).material.vertexColors = true;
     a.shadows(false, true);
     this.groundFn = height;
     this.groundY = 0;
@@ -573,8 +627,9 @@ export class Scene3D {
    * - `sunTurn`: compass direction of the sun in degrees.
    * - `clouds`, `haze`: 0 (none) to 1 (lots). `brightness`: 1 = normal.
    * - `time`: a ready time of day — 'dawn', 'morning', 'midday', 'golden' (golden hour), 'sunset', 'blue' (blue hour), 'night'.
+   * - `storm`: true (or 0–1) for dark clouds, lightning and rain. `wind`: how fast the clouds drift (1 = gentle).
    */
-  async realSky(opts: { time?: SkyTime; sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number } = {}): Promise<Actor3D> {
+  async realSky(opts: { time?: SkyTime; sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number; storm?: boolean | number; wind?: number } = {}): Promise<Actor3D> {
     await this.worldFx();
     const preset = opts.time ? SKY_TIMES[opts.time] : undefined;
     if (preset) opts = { ...preset, ...opts, sunHeight: opts.sunHeight ?? preset.sunHeight };
@@ -587,22 +642,232 @@ export class Scene3D {
       clouds: opts.clouds ?? 0.4,
       haze: opts.haze ?? 0.3,
       brightness: opts.brightness ?? 1,
+      storm: opts.storm === true ? 1 : opts.storm === false || opts.storm === undefined ? 0 : opts.storm,
+      flash: 0,
+      wind: opts.wind ?? (opts.storm ? 4 : 1),
       version: (this.world.sky?.version ?? 0) + 1,
     };
+    this._setStorm(this.world.sky.storm);
     if (this.world.envStrength === 0) this.world.envStrength = 1;
     // The sunlight follows the painted sun: warmer and weaker when it is low, off at night.
     const day = Math.max(0, Math.min(1, (sun[1] + 0.05) / 0.3));
     const low = 1 - Math.max(0, Math.min(1, sun[1] / 0.45));
     const color = (255 << 16) | (Math.round(255 - 95 * low) << 8) | Math.round(250 - 150 * low);
-    if (!this.skySun) this.skySun = this.sun(0, 1, 0, { area: 30 });
-    const light = this.skySun.obj as DirectionalLight;
+    if (!this._skySun) this._skySun = this.sun(0, 1, 0, { area: 30 });
+    const light = this._skySun.obj as DirectionalLight;
     light.position.set(sun[0] * 60, sun[1] * 60, sun[2] * 60);
     light.color = colorToLinear(color);
-    light.intensity = 2.6 * day;
-    return this.skySun;
+    light.intensity = 2.6 * day * (1 - 0.75 * this.world.sky.storm);
+    return this._skySun;
   }
 
-  private skySun?: Actor3D;
+  private _skySun?: Actor3D;
+  private _storm?: { rain: Actor3D; bolt: Actor3D; stop: () => void };
+
+  /** Lightning now and then, a white flash light and falling rain (or switch them off with 0). */
+  private _setStorm(power: number): void {
+    this._storm?.stop();
+    this._storm = undefined;
+    if (power <= 0) return;
+    // A storm turns the mist slate grey (and gives it back afterwards).
+    const fog = this.world.fog;
+    const oldFog = fog ? { color: [...fog.color] as [number, number, number], near: fog.near, far: fog.far } : null;
+    if (fog) {
+      const slate = colorToLinear('#4d535c');
+      fog.color = fog.color.map((v, k) => v + (slate[k] - v) * power) as [number, number, number];
+      fog.near *= 1 - 0.4 * power; fog.far *= 1 - 0.3 * power;
+    }
+    const rain = this.particles({ count: Math.round(2500 * power), color: '#aab6c8', size: 0.05, area: { x: 70, y: 30, z: 70 }, centre: { x: 0, y: 14, z: 0 }, speed: { x: -2, y: -22, z: 0 } });
+    const flashLight = new DirectionalLight('#dfe8ff', 0);
+    flashLight.position.set(-20, 40, -10);
+    this.world.add(flashLight.target);
+    const bolt = this.add(new Actor3D(flashLight));
+    let next = 1.5 + Math.random() * 3, t = 0, flash = 0;
+    const tick = (dt: number) => {
+      t += dt;
+      if (t > next) {
+        t = 0;
+        next = 2.5 + Math.random() * 6 / power;
+        flash = 1;
+        // Often a quick double flash, like real lightning.
+        if (Math.random() < 0.6) this.after(0.12, () => { flash = 0.8; });
+      }
+      flash = Math.max(0, flash - dt * 5);
+      if (this.world.sky) this.world.sky.flash = flash;
+      flashLight.intensity = flash * 6;
+    };
+    this.game.onFrame.add(tick);
+    const stop = () => {
+      this.game.onFrame.delete(tick); rain.destroy(); bolt.destroy();
+      if (this.world.sky) this.world.sky.flash = 0;
+      if (oldFog && this.world.fog) Object.assign(this.world.fog, oldFog);
+    };
+    this.cleanups.push(stop);
+    this._storm = { rain, bolt, stop };
+  }
+
+  /**
+   * A fire: flickering flames that always face the camera, glow (with bloom) and light up what is around them.
+   * `size` = height in units. `light: false` gives flames without a light. Returns the flame; its light follows it.
+   */
+  async flame(x: number, y: number, z: number, opts: { size?: number; color?: number | string; light?: boolean; strength?: number } = {}): Promise<Actor3D> {
+    await this.worldFx();
+    const size = opts.size ?? 1;
+    const geo = shapes.plane(1, 1).translate(0, 0.5, 0);
+    this.owned.add(geo);
+    const mat = new StandardMaterial();
+    mat.kind = 'flame';
+    mat.transparent = true;
+    mat.setColor(opts.color ?? '#ffa030');
+    const mesh = new Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(size * 0.6, size, 1);
+    const a = this.add(new Actor3D(mesh));
+    a.shadows(false, false);
+    if (opts.light !== false) {
+      const bulb = this.bulb(x, y + size * 0.5, z, { color: opts.color ?? '#ff9a40', strength: (opts.strength ?? 12) * size, range: 10 * size });
+      const base = bulb.obj as PointLight;
+      const strength = base.intensity;
+      let t = Math.random() * 10;
+      bulb.onUpdate = (dt) => {
+        t += dt;
+        base.intensity = strength * (0.8 + 0.12 * Math.sin(t * 13) + 0.08 * Math.sin(t * 31 + 1.7));
+        bulb.x = a.x; bulb.y = a.y + size * 0.5; bulb.z = a.z;
+      };
+      a.data.light = bulb;
+    }
+    return a;
+  }
+
+  /**
+   * A flock of birds that fly together (boids: they keep apart, line up and stay together) and flap their wings.
+   * They stay inside `area` around `centre`.
+   */
+  flock(opts: { count?: number; centre?: Vec3Like; area?: Vec3Like; speed?: number; color?: number | string; size?: number } = {}): Actor3D {
+    const count = opts.count ?? 60, speed = opts.speed ?? 6, size = opts.size ?? 0.5;
+    const c = opts.centre ?? { x: 0, y: 12, z: 0 }, area = opts.area ?? { x: 50, y: 10, z: 50 };
+    // One bird: a body and two wings in a shallow V (tips up); squashing it flips the wings up and down = flapping.
+    const geo = new Geometry(new Float32Array([
+      0, 0, 0.45,  -1, 0.35, -0.1,  0, 0.02, -0.25,
+      0, 0, 0.45,  0, 0.02, -0.25,  1, 0.35, -0.1,
+    ]), { index: new Uint16Array([0, 1, 2, 3, 4, 5]) });
+    this.owned.add(geo);
+    const mat = this.material({ color: opts.color ?? '#1c1c22', rough: 0.9 });
+    mat.doubleSided = true;
+    const mesh = new InstancedMesh(geo, mat, count);
+    const a = this.add(new Actor3D(mesh));
+    a.shadows(false, false);
+    const pos = Array.from({ length: count }, () => new Vec3(c.x + (Math.random() - 0.5) * area.x, c.y + (Math.random() - 0.5) * area.y, c.z + (Math.random() - 0.5) * area.z));
+    const vel = Array.from({ length: count }, () => new Vec3(Math.random() - 0.5, (Math.random() - 0.5) * 0.2, Math.random() - 0.5).normalize().scale(speed));
+    const phase = Array.from({ length: count }, () => Math.random() * 6.28);
+    const m = mat4.create(), q = quat.create();
+    const tmp = new Vec3(), sep = new Vec3(), ali = new Vec3(), coh = new Vec3();
+    a.onUpdate = (dt) => {
+      for (let i = 0; i < count; i++) {
+        sep.set(0, 0, 0); ali.set(0, 0, 0); coh.set(0, 0, 0);
+        let n = 0;
+        for (let j = 0; j < count; j++) {
+          if (i === j) continue;
+          tmp.copy(pos[i]).sub(pos[j]);
+          const d = tmp.length();
+          if (d > 6) continue;
+          n++;
+          if (d < 1.6) sep.add(tmp.scale(1 / Math.max(d * d, 0.05)));
+          ali.add(vel[j]);
+          coh.add(pos[j]);
+        }
+        const v = vel[i];
+        if (n) {
+          v.add(sep.scale(2.2 * dt));
+          v.add(ali.scale(1 / n).sub(v).scale(0.9 * dt));
+          v.add(coh.scale(1 / n).sub(pos[i]).scale(0.6 * dt));
+        }
+        // Stay in the area, above the ground.
+        const p = pos[i];
+        if (Math.abs(p.x - c.x) > area.x / 2) v.x -= Math.sign(p.x - c.x) * 6 * dt;
+        if (Math.abs(p.y - c.y) > area.y / 2) v.y -= Math.sign(p.y - c.y) * 6 * dt;
+        if (Math.abs(p.z - c.z) > area.z / 2) v.z -= Math.sign(p.z - c.z) * 6 * dt;
+        const ground = this.groundAt(p.x, p.z);
+        if (ground !== null && p.y < ground + 3) v.y += 8 * dt;
+        const sp = v.length();
+        v.scale(Math.min(Math.max(sp, speed * 0.6), speed * 1.3) / (sp || 1));
+        p.add(tmp.copy(v).scale(dt));
+        // Face where it flies and flap (faster when climbing).
+        phase[i] += dt * (9 + Math.max(0, v.y) * 2);
+        const yaw = Math.atan2(v.x, v.z), pitch = -Math.asin(Math.max(-1, Math.min(1, v.y / (v.length() || 1))));
+        quat.fromEuler(q, pitch, yaw, 0);
+        const flap = Math.sin(phase[i]);
+        mat4.compose(m, p, q, new Vec3(size, size * Math.sign(flap || 1) * Math.max(Math.abs(flap), 0.12), size));   // never flat: a zero size breaks the lighting maths
+        mesh.setMatrixAt(i, m);
+      }
+    };
+    return a;
+  }
+
+  /** Floating specks of dust in the light (a ready mix of particles). */
+  dust(opts: { count?: number; centre?: Vec3Like; area?: Vec3Like; color?: number | string } = {}): Actor3D {
+    return this.particles({ count: opts.count ?? 500, color: opts.color ?? '#ffe2b0', size: 0.045, area: opts.area ?? { x: 30, y: 8, z: 30 }, centre: opts.centre ?? { x: 0, y: 4, z: 0 }, speed: { x: 0.15, y: 0.04, z: 0.1 }, glow: true });
+  }
+
+  /**
+   * Play camera shots one after another, like a film: each shot moves the camera, chooses a lens, keeps something
+   * sharp and can show a caption. Resolves when the last shot ends.
+   *
+   * ```js
+   * await this.shots([
+   *   { seconds: 4, lens: 24, from: [-30, 10, 30], to: [-20, 8, 22], look: [0, 2, 0], caption: 'THE VALLEY' },
+   *   { seconds: 3, lens: 85, from: [6, 2, 8], look: hero, focus: hero, handheld: 0.8 },
+   * ]);
+   * ```
+   */
+  async shots(list: Shot[]): Promise<void> {
+    const cap = this._captionEl();
+    for (const s of list) {
+      if (s.lens) this.camera.lens(s.lens);
+      this.camera.handheld(s.handheld ?? 0);
+      if (s.focus !== undefined) this.camera.focusOn(s.focus, s.focusSeconds ?? 1);
+      cap.textContent = s.caption ?? '';
+      cap.style.opacity = s.caption ? '1' : '0';
+      s.start?.();
+      const start = this.game.time;
+      const to = s.to ?? s.from;
+      const lookAt = (k: number) => {
+        const l = s.look, l2 = s.lookTo ?? s.look;
+        const pt = (v: Actor3D | [number, number, number]) => (v instanceof Actor3D ? [v.x, v.y, v.z] : v);
+        const a = pt(l), b = pt(l2);
+        return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+      };
+      await new Promise<void>((done) => {
+        const step = () => {
+          if (this.game.scene !== this) { this.game.onFrame.delete(step); done(); return; }
+          const t = Math.min(1, (this.game.time - start) / Math.max(0.01, s.seconds));
+          const e = s.ease === 'linear' ? t : t * t * (3 - 2 * t);
+          this.camera.moveTo(s.from[0] + (to[0] - s.from[0]) * e, s.from[1] + (to[1] - s.from[1]) * e, s.from[2] + (to[2] - s.from[2]) * e);
+          const l = lookAt(e);
+          this.camera.lookAt(l[0], l[1], l[2]);
+          if (t > 0.8) cap.style.opacity = '0';
+          if (t >= 1) { this.game.onFrame.delete(step); done(); }
+        };
+        this.game.onFrame.add(step);
+      });
+    }
+    cap.style.opacity = '0';
+  }
+
+  private _caption?: HTMLDivElement;
+  private _captionEl(): HTMLDivElement {
+    if (this._caption) return this._caption;
+    const el = document.createElement('div');
+    Object.assign(el.style, {
+      position: 'absolute', left: '0', right: '0', top: '13%', textAlign: 'center', color: '#fff', pointerEvents: 'none',
+      font: '300 clamp(16px, 2.6vw, 32px) Georgia, "Times New Roman", serif', letterSpacing: '.18em',
+      textShadow: '0 2px 18px #000a', opacity: '0', transition: 'opacity 1s',
+    });
+    this.game.hud.appendChild(el);
+    this._caption = el;
+    this.cleanups.push(() => el.remove());
+    return el;
+  }
 
   /**
    * A real mirror: it shows the world in front of it (drawn a second time, from a mirrored camera).
@@ -1244,6 +1509,8 @@ export class Scene3D {
     }
     m.metalness = look.metal ?? 0;
     m.roughness = look.rough ?? 0.6;
+    m.wear = look.wear ?? 0;
+    m.rust = look.rust ?? 0;
     if (look.glow !== undefined) {
       m.setEmissive(look.glow);
       m.emissiveIntensity = look.glowStrength ?? 1;

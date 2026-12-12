@@ -104,7 +104,7 @@ void main() {
   outColor = vec4(col * uBrightness, 1.0);
 }`;
 
-/** Draw the 360° sky picture behind everything. */
+/** Draw the 360° sky picture behind everything; a painted sky also gets live, drifting clouds. */
 export const SKY_BG_FS = /* glsl */ `
 precision highp float;
 ${COMMON}
@@ -113,16 +113,108 @@ uniform sampler2D uEnvMap;
 uniform mat4 uInvViewProj;
 uniform float uExposure;
 uniform int uPlain;           // 1 = a photo: show its own colours (no tone curve)
+uniform vec3 uSun;
+uniform float uClouds;
+uniform float uStorm;
+uniform float uFlash;
+uniform float uTime;
+uniform float uWind;
+uniform float uBrightness;
 out vec4 outColor;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.02 + 3.1; a *= 0.5; } return v; }
+float density(vec2 p) {
+  float cover = mix(uClouds, 1.0, uStorm * 0.85);
+  return smoothstep(1.0 - cover * 0.8, 1.25 - cover * 0.8, fbm(p));
+}
+
 void main() {
   vec4 p = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
   vec4 q = uInvViewProj * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
   vec3 d = normalize(p.xyz / p.w - q.xyz / q.w);
   vec3 c = textureLod(uEnvMap, equirectUv(d), 0.0).rgb;
+  if (uPlain == 0) {
+    c = mix(c, vec3(0.16, 0.17, 0.2) * uBrightness, uStorm * 0.7);   // a storm turns the whole sky grey and dark
+    if (d.y > 0.0 && (uClouds > 0.0 || uStorm > 0.0)) {
+      // A cloud ceiling high above: soft edges, lit from the sun's side, darker underneath (fake volume).
+      vec2 at = d.xz / (d.y + 0.08) * 1.3 + vec2(uTime * 0.012, uTime * 0.004) * uWind;
+      float dens = density(at);
+      vec3 sun = normalize(uSun);
+      vec2 toSun = normalize(sun.xz + 1e-4) * 0.12;
+      float shade = density(at + toSun) * 0.6 + density(at + toSun * 2.0) * 0.4;    // more cloud towards the sun = darker
+      float day = smoothstep(-0.15, 0.25, sun.y);
+      float low = (1.0 - smoothstep(0.0, 0.45, sun.y)) * smoothstep(-0.2, 0.0, sun.y);
+      vec3 lit = mix(vec3(1.0), vec3(1.0, 0.62, 0.42), low) * (0.75 + 0.5 * max(dot(d, sun), 0.0));
+      vec3 dark = mix(vec3(0.32, 0.34, 0.4), vec3(0.42, 0.3, 0.32), low);
+      vec3 cloud = mix(lit, dark, clamp(shade * 0.9 + uStorm * 0.6, 0.0, 1.0));
+      cloud *= mix(0.04, 1.0, day) * (1.0 - uStorm * 0.55) * uBrightness;
+      cloud += vec3(0.75, 0.8, 1.0) * uFlash * dens * 3.0;       // lightning lights the clouds from inside
+      c = mix(c, cloud, dens * smoothstep(0.0, mix(0.12, 0.03, uStorm), d.y) * 0.97);
+    }
+    c += vec3(0.6, 0.65, 0.8) * uFlash * 0.25;
+  }
 #ifdef HDR_OUTPUT
   outColor = vec4(c, uPlain == 1 ? 0.0 : 1.0);
 #else
   outColor = vec4(uPlain == 1 ? linearToSRGB(c) : linearToSRGB(toneMap(c, uExposure)), 1.0);
+#endif
+}`;
+
+/** Fire: a picture of flames on a card that always faces the camera, drawn with added light. */
+export const FLAME_VS = /* glsl */ `
+layout(location = 0) in vec3 aPosition;
+layout(location = 2) in vec2 aUv;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+out vec2 vUv;
+void main() {
+  vec3 centre = (uModel * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float sx = length(uModel[0].xyz), sy = length(uModel[1].xyz);
+  vec3 right = vec3(uView[0][0], uView[1][0], uView[2][0]);
+  vec3 world = centre + right * aPosition.x * sx + vec3(0.0, 1.0, 0.0) * aPosition.y * sy;
+  vUv = aUv;
+  gl_Position = uProj * uView * vec4(world, 1.0);
+}`;
+
+export const FLAME_FS = /* glsl */ `
+precision highp float;
+${COMMON}
+in vec2 vUv;
+uniform float uTime;
+uniform float uSeed;
+uniform vec3 uColor;
+uniform float uExposure;
+out vec4 outColor;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.1; a *= 0.5; } return v; }
+void main() {
+  vec2 uv = vUv;
+  float t = uTime * 1.6 + uSeed * 10.0;
+  // Rising, curling noise; the flame is wide at the bottom and pointed at the top.
+  float n = fbm(vec2(uv.x * 3.0 + uSeed, uv.y * 2.2 - t));
+  float shape = 1.0 - abs(uv.x - 0.5) * 2.0 / max(0.08, (1.0 - uv.y) * 0.9 + 0.1);
+  float heat = clamp(shape * (1.2 - uv.y) + (n - 0.5) * 1.1 - uv.y * 0.25, 0.0, 1.0);
+  heat *= smoothstep(0.0, 0.08, uv.y);
+  vec3 col = mix(uColor * vec3(0.8, 0.15, 0.02), uColor, smoothstep(0.15, 0.55, heat));
+  col = mix(col, vec3(1.0, 0.95, 0.8), smoothstep(0.6, 0.95, heat));
+  float alpha = smoothstep(0.08, 0.35, heat);
+  vec3 glow = col * (1.0 + 4.0 * heat * heat);
+#ifdef HDR_OUTPUT
+  outColor = vec4(glow * alpha, alpha);
+#else
+  outColor = vec4(linearToSRGB(toneMap(glow, uExposure)) * alpha, alpha);
 #endif
 }`;
 

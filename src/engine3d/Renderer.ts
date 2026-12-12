@@ -48,6 +48,7 @@ export class Renderer {
   private cubeShadow?: { tex: WebGLTexture; fbo: WebGLFramebuffer; size: number };
   private mirrors = new WeakMap<Mesh, RenderTarget & { depth: WebGLRenderbuffer; matrix: Mat4; ok: boolean }>();
   private mirrorCam = new Camera();
+  private flameSeeds = new WeakMap<Mesh, number>();
   clearColor: [number, number, number] = [0.08, 0.08, 0.12];
   info = { drawCalls: 0 };
 
@@ -158,7 +159,7 @@ export class Renderer {
     this.framePointShadow = this.renderPointShadow(pts, meshes);
     const lists = { meshes, points, sprites, lines };
     const lights = { dirs, pts, spots, hemi, ambient, shadowLight };
-    if (this.fx) for (const m of meshes) if (m.material.kind !== 'standard') this.renderReflection(m, scene, camera, lists, lights);
+    if (this.fx) for (const m of meshes) if (m.material.kind === 'mirror' || m.material.kind === 'water') this.renderReflection(m, scene, camera, lists, lights);
 
     // ---- Main pass ----
     const t = this.target;
@@ -198,7 +199,7 @@ export class Renderer {
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (this.frameEnv && scene.skyBackground) this.drawSkyBackground(camera, hdr);
+    if (this.frameEnv && scene.skyBackground) this.drawSkyBackground(scene, camera, hdr);
 
     const camPos = camera.worldPosition();
     const viewZ = (n: Node3D) => {
@@ -206,7 +207,7 @@ export class Renderer {
       return v[2] * m[12] + v[6] * m[13] + v[10] * m[14] + v[14];
     };
     // In a mirror's own picture, mirrors and water are left out (no endless mirror-in-mirror).
-    const meshes = reflection ? lists.meshes.filter((m) => m.material.kind === 'standard') : lists.meshes;
+    const meshes = reflection ? lists.meshes.filter((m) => m.material.kind !== 'mirror' && m.material.kind !== 'water') : lists.meshes;
     const opaque = meshes.filter((m) => !m.material.transparent);
     const transparent = meshes.filter((m) => m.material.transparent);
 
@@ -265,9 +266,9 @@ export class Renderer {
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       gl.useProgram(p.prog);
       gl.uniform3fv(this.loc(p, 'uSun'), sky.sun);
-      gl.uniform1f(this.loc(p, 'uClouds'), sky.clouds);
+      gl.uniform1f(this.loc(p, 'uClouds'), 0);                // clouds are drawn live (drawSkyBackground)
       gl.uniform1f(this.loc(p, 'uHaze'), sky.haze);
-      gl.uniform1f(this.loc(p, 'uBrightness'), sky.brightness);
+      gl.uniform1f(this.loc(p, 'uBrightness'), sky.brightness * (1 - 0.6 * sky.storm));
       gl.bindVertexArray(this.quadVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.bindTexture(gl.TEXTURE_2D, this.skyEnv.tex);
@@ -278,7 +279,7 @@ export class Renderer {
     return { tex: this.skyEnv.tex, maxLod: levels - 1, plain: false };
   }
 
-  private drawSkyBackground(camera: Camera, hdr: boolean): void {
+  private drawSkyBackground(scene: Scene, camera: Camera, hdr: boolean): void {
     const gl = this.gl, env = this.frameEnv!;
     const fx = this.fx;
     if (!fx) return;
@@ -289,6 +290,14 @@ export class Renderer {
     this.bindTex(p, 'uEnvMap', env.tex, 0);
     gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
     gl.uniform1i(this.loc(p, 'uPlain'), env.plain ? 1 : 0);
+    const sky = scene.sky;
+    gl.uniform3fv(this.loc(p, 'uSun'), sky?.sun ?? [0, 1, 0]);
+    gl.uniform1f(this.loc(p, 'uClouds'), sky?.clouds ?? 0);
+    gl.uniform1f(this.loc(p, 'uStorm'), sky?.storm ?? 0);
+    gl.uniform1f(this.loc(p, 'uFlash'), sky?.flash ?? 0);
+    gl.uniform1f(this.loc(p, 'uWind'), sky?.wind ?? 1);
+    gl.uniform1f(this.loc(p, 'uBrightness'), sky?.brightness ?? 1);
+    gl.uniform1f(this.loc(p, 'uTime'), this.time);
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -420,6 +429,29 @@ export class Renderer {
     mat4.multiply(r.matrix, bias, mat4.multiply(mat4.create(), rc.projection, rc.view));
   }
 
+  /** Draw a flame card (always facing the camera, added light). */
+  private drawFlame(m: Mesh, camera: Camera, hdr: boolean): void {
+    const gl = this.gl, fx = this.fx!;
+    const p = this.program('flame', fx.FLAME_VS, fx.FLAME_FS, hdr ? ['HDR_OUTPUT'] : []);
+    gl.useProgram(p.prog);
+    this.uMat4(p, 'uModel', m.worldMatrix);
+    this.uMat4(p, 'uView', camera.view);
+    this.uMat4(p, 'uProj', camera.projection);
+    gl.uniform1f(this.loc(p, 'uTime'), this.time);
+    let seed = this.flameSeeds.get(m);
+    if (seed === undefined) { seed = Math.random(); this.flameSeeds.set(m, seed); }
+    gl.uniform1f(this.loc(p, 'uSeed'), seed);
+    gl.uniform3fv(this.loc(p, 'uColor'), m.material.color);
+    gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE);       // fire adds light
+    this.drawGeometry(m.geometry, undefined, false);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.info.drawCalls++;
+  }
+
   /** Draw a mirror or a water surface. */
   private drawReflector(m: Mesh, scene: Scene, camera: Camera, camPos: Vec3, L: any, hdr: boolean): void {
     const gl = this.gl, fx = this.fx!, mat = m.material;
@@ -528,6 +560,7 @@ export class Renderer {
   private drawMesh(m: Mesh, scene: Scene, camera: Camera, camPos: Vec3, L: any, hdr: boolean): void {
     const gl = this.gl;
     const mat = m.material;
+    if (mat.kind === 'flame') { if (this.fx) this.drawFlame(m, camera, hdr); return; }
     if (mat.kind !== 'standard' && this.fx) return this.drawReflector(m, scene, camera, camPos, L, hdr);
     const defs = this.meshDefines(m, hdr);
     if (scene.fog) defs.push('FOG');
@@ -536,6 +569,7 @@ export class Renderer {
     const ps = this.framePointShadow && m.receiveShadow ? this.framePointShadow : undefined;
     const psIndex = ps ? L.pts.slice(0, S.MAX_POINT).indexOf(ps.light) : -1;
     if (psIndex >= 0) defs.push('POINT_SHADOW');
+    if (mat.wear > 0 || mat.rust > 0) defs.push('WEATHER');
     const p = this.program('standard', S.STANDARD_VS, S.STANDARD_FS, defs);
     gl.useProgram(p.prog);
 
@@ -613,6 +647,10 @@ export class Renderer {
     if (scene.fog) {
       gl.uniform3fv(this.loc(p, 'uFogColor'), scene.fog.color);
       gl.uniform2f(this.loc(p, 'uFogRange'), scene.fog.near, scene.fog.far);
+    }
+    if (mat.wear > 0 || mat.rust > 0) {
+      gl.uniform1f(this.loc(p, 'uWear'), mat.wear);
+      gl.uniform1f(this.loc(p, 'uRust'), mat.rust);
     }
     if (env) {
       this.bindTex(p, 'uEnvMap', env.tex, 3);
