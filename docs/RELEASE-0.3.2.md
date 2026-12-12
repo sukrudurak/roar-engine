@@ -25,5 +25,5 @@ particles, a Unity starter for 3D games, an editor welcome card and an API refer
 - `npm run check`, `npm test` (82 tests), `npm run build`, size budget, `npm audit --omit=dev` (0 vulnerabilities in what users install; the full audit of development tools then reported 6, see [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md))
 - End-to-end tests pass in Chromium, Firefox, WebKit and an iPhone 13 profile, on GitHub and locally
 - Device check and performance page on a real Windows laptop with Intel UHD graphics: everything draws correctly;
-  25,500 2D sprites and 775 3D boxes at 60 fps
+  25,500 2D sprites and 775 3D boxes at 60 fps *(correction: measured with a lenient 18.5 ms rule, about 54 fps; withdrawn until measured again, see [PERFORMANCE.md](PERFORMANCE.md))*
 - CodeQL: 20 findings, 16 fixed, 4 dismissed with reasons

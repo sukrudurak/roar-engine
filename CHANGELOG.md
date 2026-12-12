@@ -21,6 +21,8 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - New `npm run renderers`: WebGPU failure modes, lost graphics, reference pictures for 17 features, WebGL 2 and WebGPU compared
 - **Models:** damaged, cut-short and oversized files stop with a clear message; a load budget limits what a model unpacks into (corners, triangles, animation, picture size read before unpacking); OBJ faces and PLY counts are checked; about 2,300 damaged files are tested on every run (docs/ASSETS.md)
 - **Supply chain:** full `npm audit` from 6 findings to 1 documented exception (typedoc's minimatch, docs tool only); a software bill of materials (`sbom.cdx.json`) ships in the package; seven libraries bundled through PixiJS are now credited; GitHub actions pinned to commits, narrower permissions (docs/SUPPLY-CHAIN.md)
+- **Performance page:** a true 60 fps rule (average ≥ 59 fps and ≤ 1% of frames over 25 ms; the old page used 18.5 ms, about 54 fps), percentiles, 1% low, dropped frames, CPU time, draw calls, triangles, textures, memory, warm-up, repeats, seeded scenes and the device recorded; new fixed tests (shadows, lights, screen effects, a 4096 picture, animated characters, a large scene) and loading times; `npm run bench`. The 0.3.2 figures are withdrawn until measured again (docs/PERFORMANCE.md)
+- **Faster 3D drawing:** camera, lights, fog and shadow settings are sent once per pass instead of once per object (300 boxes with 8 lights: about 2–2.5 times less processor time; 5,000 objects: about 17% less); pictures unchanged
 - New `npm run stress`: 100 scene changes in 2D and 3D, 100 Play and Stop cycles, counted WebGL objects and memory, in three browsers (docs/LIFECYCLE.md)
 
 ## 0.3.2 — 12 December 2026 · Safe, tested and measured

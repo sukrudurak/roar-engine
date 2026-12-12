@@ -1,0 +1,1071 @@
+{
+  "chromium": {
+    "device": {
+      "roar": "0.3.2",
+      "date": "2026-12-12T21:38:48.918Z",
+      "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.8195.19 Safari/537.36",
+      "screen": "1280 × 800",
+      "devicePixelRatio": 1,
+      "canvas": "640 × 360 CSS pixels",
+      "graphics": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "software": true,
+      "cpuThreads": 2,
+      "memoryGB": 8,
+      "gpuTiming": "not measured (timer queries are rarely available; CPU time per frame is measured instead)",
+      "method": "warm-up 30 frames, measuring window 1500 ms, seeded random, holds 60 fps = average ≥ 59 fps and ≤ 1% of frames over 25 ms",
+      "repeats": 3
+    },
+    "runs": [
+      [
+        {
+          "test": "2D: time to first picture",
+          "kind": "time",
+          "ms": 77.90000000037253,
+          "note": "(webgl)"
+        },
+        {
+          "test": "2D: moving sprites",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 90,
+            "avgFps": 59.34326783594883,
+            "medianFps": 59.88023952095874,
+            "low1Fps": 30.030030030029867,
+            "p95Ms": 16.700000000000273,
+            "p99Ms": 16.800000000000182,
+            "droppedPct": 1.1111111111111112,
+            "cpuMs": 0.12527472522764743,
+            "drawsPerFrame": 0,
+            "trianglesPerFrame": 0,
+            "textures": 1,
+            "heapMB": 6,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "2D physics: falling boxes",
+          "kind": "ramp",
+          "objects": 69,
+          "stats": {
+            "frames": 90,
+            "avgFps": 59.99999999999999,
+            "medianFps": 59.880239520962,
+            "low1Fps": 59.52380952380566,
+            "p95Ms": 16.80000000000109,
+            "p99Ms": 16.80000000000109,
+            "droppedPct": 0,
+            "cpuMs": 0.5054945054535682,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 140,
+            "textures": 2,
+            "heapMB": 16,
+            "holds60": true
+          },
+          "note": "held 60 fps; 75 did not"
+        },
+        {
+          "test": "3D WebGL 2: time to first picture",
+          "kind": "time",
+          "ms": 21.899999999441206
+        },
+        {
+          "test": "3D WebGL 2: moving, turning boxes (each its own object)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 73,
+            "avgFps": 48.13398391138065,
+            "medianFps": 59.880239520962,
+            "low1Fps": 15.015015015014523,
+            "p95Ms": 49.900000000001455,
+            "p99Ms": 66.60000000000218,
+            "droppedPct": 15.068493150684931,
+            "cpuMs": 0.15405405403391734,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 2,
+            "heapMB": 15,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D WebGPU: time to first picture",
+          "kind": "time",
+          "ms": 1672.8999999994412
+        },
+        {
+          "test": "3D WebGPU: moving, turning boxes (each its own object)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 30,
+            "avgFps": 14.063378961185093,
+            "medianFps": 14.992503748125774,
+            "low1Fps": 10,
+            "p95Ms": 83.40000000000146,
+            "p99Ms": 100,
+            "droppedPct": 100,
+            "cpuMs": 0.4290322580585076,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 8,
+            "heapMB": 17,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D WebGL 2 physics: falling boxes",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 59,
+            "avgFps": 38.90537421694692,
+            "medianFps": 59.88023952095548,
+            "low1Fps": 11.990407673861226,
+            "p95Ms": 50,
+            "p99Ms": 83.20000000000073,
+            "droppedPct": 35.59322033898305,
+            "cpuMs": 0.3683333333892127,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 10,
+            "heapMB": 23,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D instancing: boxes drawn together (scene.many)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 86,
+            "avgFps": 56.709528519617535,
+            "medianFps": 59.880239520968516,
+            "low1Fps": 20,
+            "p95Ms": 16.799999999999272,
+            "p99Ms": 33.39999999999782,
+            "droppedPct": 4.651162790697675,
+            "cpuMs": 0.1942528735460906,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 12,
+            "heapMB": 22,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D particles",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 73,
+            "avgFps": 48.66666666666655,
+            "medianFps": 59.88023952095548,
+            "low1Fps": 14.992503748126591,
+            "p95Ms": 50,
+            "p99Ms": 50.10000000000582,
+            "droppedPct": 13.698630136986301,
+            "cpuMs": 0.14189189185413556,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 14,
+            "heapMB": 22,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D: 300 boxes, shadows off",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 38,
+            "avgFps": 24.784763892512437,
+            "medianFps": 59.880239520968516,
+            "low1Fps": 4.284490145672638,
+            "p95Ms": 100.09999999999854,
+            "p99Ms": 183.1999999999971,
+            "droppedPct": 26.31578947368421,
+            "cpuMs": 2.8564102564675684,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 16,
+            "heapMB": 25,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes, shadows on",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 41,
+            "avgFps": 24.84999090854,
+            "medianFps": 59.88023952094243,
+            "low1Fps": 4,
+            "p95Ms": 100,
+            "p99Ms": 216.6999999999971,
+            "droppedPct": 29.268292682926827,
+            "cpuMs": 2.130952380974555,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 18,
+            "heapMB": 26,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes and 8 coloured lights",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 39,
+            "avgFps": 25.162913736370065,
+            "medianFps": 59.880239520968516,
+            "low1Fps": 8.56898029134501,
+            "p95Ms": 100.09999999999854,
+            "p99Ms": 116.69999999999709,
+            "droppedPct": 30.76923076923077,
+            "cpuMs": 5.064999999990687,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 20,
+            "heapMB": 27,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes with screen effects (bloom, outline, film)",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 30,
+            "avgFps": 15.254754398454196,
+            "medianFps": 59.880239520968516,
+            "low1Fps": 1.8185124568103244,
+            "p95Ms": 216.6999999999971,
+            "p99Ms": 216.6999999999971,
+            "droppedPct": 23.333333333333332,
+            "cpuMs": 3.774193548357054,
+            "drawsPerFrame": 615,
+            "trianglesPerFrame": 7230,
+            "textures": 39,
+            "heapMB": 29,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 4 boxes with a 4096 × 4096 picture",
+          "kind": "fixed",
+          "objects": 4,
+          "stats": {
+            "frames": 54,
+            "avgFps": 35.6036131074043,
+            "medianFps": 30.03003003004053,
+            "low1Fps": 19.96007984032284,
+            "p95Ms": 50,
+            "p99Ms": 50.09999999999127,
+            "droppedPct": 53.70370370370371,
+            "cpuMs": 0.3563636364245957,
+            "drawsPerFrame": 9,
+            "trianglesPerFrame": 98,
+            "textures": 42,
+            "heapMB": 23,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 20 animated characters (skeletal animation)",
+          "kind": "fixed",
+          "objects": 20,
+          "stats": {
+            "frames": 30,
+            "avgFps": 6.741724533135563,
+            "medianFps": 59.880239520968516,
+            "low1Fps": 0.7317430118542336,
+            "p95Ms": 450.1000000000058,
+            "p99Ms": 466.6999999999971,
+            "droppedPct": 26.666666666666668,
+            "cpuMs": 1.8064516128130979,
+            "drawsPerFrame": 41,
+            "trianglesPerFrame": 395202,
+            "textures": 63,
+            "heapMB": 39,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: large scene, 5,000 still objects",
+          "kind": "fixed",
+          "objects": 5000,
+          "stats": {
+            "frames": 30,
+            "avgFps": 3.461724862107961,
+            "medianFps": 12.004801920767887,
+            "low1Fps": 1.0169836265636243,
+            "p95Ms": 816.7000000000116,
+            "p99Ms": 900,
+            "droppedPct": 100,
+            "cpuMs": 300.2774193547065,
+            "drawsPerFrame": 10001,
+            "trianglesPerFrame": 120002,
+            "textures": 65,
+            "heapMB": 41,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D WebGPU: 300 boxes, shadows on",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 30,
+            "avgFps": 7.6925049360240125,
+            "medianFps": 8.568980291344475,
+            "low1Fps": 5.998800239952638,
+            "p95Ms": 166.60000000000582,
+            "p99Ms": 166.60000000000582,
+            "droppedPct": 100,
+            "cpuMs": 4.719354838703669,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 77,
+            "heapMB": 24,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: scene loading, 2,000 objects (go() to first picture, median of 5)",
+          "kind": "time",
+          "ms": 84.59999999962747
+        },
+        {
+          "test": "Asset loading: Blender scene .glb (31 KB) (median of 5)",
+          "kind": "time",
+          "ms": 67.79999999981374
+        },
+        {
+          "test": "Asset loading: Draco .glb (9 KB) (median of 5)",
+          "kind": "time",
+          "ms": 25.59999999962747
+        },
+        {
+          "test": "Asset loading: meshopt .glb (21 KB) (median of 5)",
+          "kind": "time",
+          "ms": 16
+        },
+        {
+          "test": "Asset loading: rigged character .glb (319 KB) (median of 5)",
+          "kind": "time",
+          "ms": 16.299999999813735
+        }
+      ],
+      [
+        {
+          "test": "2D: time to first picture",
+          "kind": "time",
+          "ms": 4299.399999999441,
+          "note": "(webgl)"
+        },
+        {
+          "test": "2D: moving sprites",
+          "kind": "ramp",
+          "objects": 1500,
+          "stats": {
+            "frames": 91,
+            "avgFps": 60.00263747857025,
+            "medianFps": 59.8802395210207,
+            "low1Fps": 59.52380952374765,
+            "p95Ms": 16.70000000001164,
+            "p99Ms": 16.79999999998836,
+            "droppedPct": 0,
+            "cpuMs": 0.6358695651465298,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 3000,
+            "textures": 80,
+            "heapMB": 32,
+            "holds60": true
+          },
+          "note": "held 60 fps; 1,700 did not"
+        },
+        {
+          "test": "2D physics: falling boxes",
+          "kind": "ramp",
+          "objects": 57,
+          "stats": {
+            "frames": 90,
+            "avgFps": 59.99999999999999,
+            "medianFps": 59.8802395210207,
+            "low1Fps": 59.52380952374765,
+            "p95Ms": 16.70000000001164,
+            "p99Ms": 16.79999999998836,
+            "droppedPct": 0,
+            "cpuMs": 0.21538461537028736,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 116,
+            "textures": 80,
+            "heapMB": 35,
+            "holds60": true
+          },
+          "note": "held 60 fps; 63 did not"
+        },
+        {
+          "test": "3D WebGL 2: time to first picture",
+          "kind": "time",
+          "ms": 10
+        },
+        {
+          "test": "3D WebGL 2: moving, turning boxes (each its own object)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 91,
+            "avgFps": 60.00263747857025,
+            "medianFps": 59.8802395210207,
+            "low1Fps": 59.52380952374765,
+            "p95Ms": 16.70000000001164,
+            "p99Ms": 16.800000000017462,
+            "droppedPct": 0,
+            "cpuMs": 0.13152173912638557,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 80,
+            "heapMB": 27,
+            "holds60": true
+          },
+          "note": "held 60 fps; 4 did not"
+        },
+        {
+          "test": "3D WebGPU: time to first picture",
+          "kind": "time",
+          "ms": 1277
+        },
+        {
+          "test": "3D WebGPU: moving, turning boxes (each its own object)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 30,
+            "avgFps": 15.000750037501701,
+            "medianFps": 14.99250374812332,
+            "low1Fps": 11.990407673861748,
+            "p95Ms": 83.29999999998836,
+            "p99Ms": 83.29999999998836,
+            "droppedPct": 100,
+            "cpuMs": 0.5741935483510455,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 86,
+            "heapMB": 25,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D WebGL 2 physics: falling boxes",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 74,
+            "avgFps": 48.265066527523764,
+            "medianFps": 59.8802395210207,
+            "low1Fps": 10.010010010010593,
+            "p95Ms": 33.39999999999418,
+            "p99Ms": 50.10000000000582,
+            "droppedPct": 14.864864864864865,
+            "cpuMs": 0.27333333340783916,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 88,
+            "heapMB": 24,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D instancing: boxes drawn together (scene.many)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 71,
+            "avgFps": 47.333333333333336,
+            "medianFps": 59.8802395210207,
+            "low1Fps": 11.990407673861748,
+            "p95Ms": 50,
+            "p99Ms": 50.10000000000582,
+            "droppedPct": 16.901408450704224,
+            "cpuMs": 0.23194444442116138,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 90,
+            "heapMB": 24,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D particles",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 75,
+            "avgFps": 48.39021872378881,
+            "medianFps": 59.8802395210207,
+            "low1Fps": 14.992503748129861,
+            "p95Ms": 50,
+            "p99Ms": 50.10000000000582,
+            "droppedPct": 14.666666666666666,
+            "cpuMs": 0.11578947369401392,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 92,
+            "heapMB": 17,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D: 300 boxes, shadows off",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 46,
+            "avgFps": 28.751796987311813,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 5.002501250625459,
+            "p95Ms": 83.39999999999418,
+            "p99Ms": 166.60000000000582,
+            "droppedPct": 28.26086956521739,
+            "cpuMs": 1.721276595812053,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 94,
+            "heapMB": 20,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes, shadows on",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 40,
+            "avgFps": 26.374785704866046,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 3.529827038474897,
+            "p95Ms": 83.30000000001746,
+            "p99Ms": 133.39999999999418,
+            "droppedPct": 25,
+            "cpuMs": 2.5097560975246314,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 96,
+            "heapMB": 23,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes and 8 coloured lights",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 36,
+            "avgFps": 21.386562110140574,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 3.1565656565654825,
+            "p95Ms": 116.70000000001164,
+            "p99Ms": 133.39999999999418,
+            "droppedPct": 27.77777777777778,
+            "cpuMs": 11.354054054119498,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 98,
+            "heapMB": 23,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes with screen effects (bloom, outline, film)",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 30,
+            "avgFps": 16.822744350361525,
+            "medianFps": 59.8802395210207,
+            "low1Fps": 2.3073373327179194,
+            "p95Ms": 133.29999999998836,
+            "p99Ms": 400,
+            "droppedPct": 26.666666666666668,
+            "cpuMs": 2.2225806452333927,
+            "drawsPerFrame": 615,
+            "trianglesPerFrame": 7230,
+            "textures": 117,
+            "heapMB": 23,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 4 boxes with a 4096 × 4096 picture",
+          "kind": "fixed",
+          "objects": 4,
+          "stats": {
+            "frames": 57,
+            "avgFps": 38,
+            "medianFps": 59.52380952385077,
+            "low1Fps": 19.960079840317043,
+            "p95Ms": 50,
+            "p99Ms": 50,
+            "droppedPct": 49.122807017543856,
+            "cpuMs": 0.30344827575930233,
+            "drawsPerFrame": 9,
+            "trianglesPerFrame": 98,
+            "textures": 120,
+            "heapMB": 24,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 20 animated characters (skeletal animation)",
+          "kind": "fixed",
+          "objects": 20,
+          "stats": {
+            "frames": 30,
+            "avgFps": 7.317430118542389,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 1.153934918070613,
+            "p95Ms": 450.0999999999767,
+            "p99Ms": 483.29999999998836,
+            "droppedPct": 26.666666666666668,
+            "cpuMs": 2.2451612904607767,
+            "drawsPerFrame": 41,
+            "trianglesPerFrame": 395202,
+            "textures": 141,
+            "heapMB": 33,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: large scene, 5,000 still objects",
+          "kind": "fixed",
+          "objects": 5000,
+          "stats": {
+            "frames": 30,
+            "avgFps": 4.663381573424959,
+            "medianFps": 15.015015015020264,
+            "low1Fps": 1.4285714285714286,
+            "p95Ms": 633.2000000000116,
+            "p99Ms": 633.2000000000116,
+            "droppedPct": 100,
+            "cpuMs": 223.7387096775215,
+            "drawsPerFrame": 10001,
+            "trianglesPerFrame": 120002,
+            "textures": 143,
+            "heapMB": 47,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D WebGPU: 300 boxes, shadows on",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 30,
+            "avgFps": 8.4908864485452,
+            "medianFps": 8.576329331043743,
+            "low1Fps": 6.662225183212226,
+            "p95Ms": 133.40000000002328,
+            "p99Ms": 133.40000000002328,
+            "droppedPct": 100,
+            "cpuMs": 3.0806451612001946,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 155,
+            "heapMB": 20,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: scene loading, 2,000 objects (go() to first picture, median of 5)",
+          "kind": "time",
+          "ms": 82.70000000018626
+        },
+        {
+          "test": "Asset loading: Blender scene .glb (31 KB) (median of 5)",
+          "kind": "time",
+          "ms": 49.59999999962747
+        },
+        {
+          "test": "Asset loading: Draco .glb (9 KB) (median of 5)",
+          "kind": "time",
+          "ms": 12.199999999254942
+        },
+        {
+          "test": "Asset loading: meshopt .glb (21 KB) (median of 5)",
+          "kind": "time",
+          "ms": 6
+        },
+        {
+          "test": "Asset loading: rigged character .glb (319 KB) (median of 5)",
+          "kind": "time",
+          "ms": 11.199999999254942
+        }
+      ],
+      [
+        {
+          "test": "2D: time to first picture",
+          "kind": "time",
+          "ms": 2617.4000000003725,
+          "note": "(webgl)"
+        },
+        {
+          "test": "2D: moving sprites",
+          "kind": "ramp",
+          "objects": 1500,
+          "stats": {
+            "frames": 91,
+            "avgFps": 60.0026374785714,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 59.52380952385077,
+            "p95Ms": 16.70000000001164,
+            "p99Ms": 16.79999999998836,
+            "droppedPct": 0,
+            "cpuMs": 0.47608695652983757,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 3000,
+            "textures": 158,
+            "heapMB": 40,
+            "holds60": true
+          },
+          "note": "held 60 fps; 1,700 did not"
+        },
+        {
+          "test": "2D physics: falling boxes",
+          "kind": "ramp",
+          "objects": 875,
+          "stats": {
+            "frames": 91,
+            "avgFps": 60.0026374785691,
+            "medianFps": 59.880239521125056,
+            "low1Fps": 59.52380952385077,
+            "p95Ms": 16.70000000001164,
+            "p99Ms": 16.79999999998836,
+            "droppedPct": 0,
+            "cpuMs": 2.921739130463127,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 1752,
+            "textures": 158,
+            "heapMB": 38,
+            "holds60": true
+          },
+          "note": "held 60 fps; 975 did not"
+        },
+        {
+          "test": "3D WebGL 2: time to first picture",
+          "kind": "time",
+          "ms": 10.599999999627471
+        },
+        {
+          "test": "3D WebGL 2: moving, turning boxes (each its own object)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 77,
+            "avgFps": 51.333333333333336,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 12.004801920769985,
+            "p95Ms": 33.300000000046566,
+            "p99Ms": 50,
+            "droppedPct": 11.688311688311687,
+            "cpuMs": 0.255128205085221,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 158,
+            "heapMB": 27,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D WebGPU: time to first picture",
+          "kind": "time",
+          "ms": 1384.9000000003725
+        },
+        {
+          "test": "3D WebGPU: moving, turning boxes (each its own object)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 30,
+            "avgFps": 15.790304752881537,
+            "medianFps": 14.992503748136404,
+            "low1Fps": 14.970059880242129,
+            "p95Ms": 66.70000000001164,
+            "p99Ms": 66.70000000001164,
+            "droppedPct": 96.66666666666667,
+            "cpuMs": 0.3193548386315665,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 164,
+            "heapMB": 28,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D WebGL 2 physics: falling boxes",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 64,
+            "avgFps": 42.202439828552585,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 10.01001001001351,
+            "p95Ms": 33.40000000002328,
+            "p99Ms": 50.09999999997672,
+            "droppedPct": 32.8125,
+            "cpuMs": 0.4338461538920036,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 166,
+            "heapMB": 17,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D instancing: boxes drawn together (scene.many)",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 76,
+            "avgFps": 49.56952778502629,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 15.015015015020264,
+            "p95Ms": 33.40000000002328,
+            "p99Ms": 50.100000000034925,
+            "droppedPct": 17.105263157894736,
+            "cpuMs": 0.1753246753730557,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 168,
+            "heapMB": 17,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D particles",
+          "kind": "ramp",
+          "objects": 0,
+          "stats": {
+            "frames": 75,
+            "avgFps": 50,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 14.99250374812332,
+            "p95Ms": 33.40000000002328,
+            "p99Ms": 50,
+            "droppedPct": 14.666666666666666,
+            "cpuMs": 0.1973684210281231,
+            "drawsPerFrame": 1,
+            "trianglesPerFrame": 2,
+            "textures": 170,
+            "heapMB": 18,
+            "holds60": false
+          },
+          "note": "not 60 fps even when empty"
+        },
+        {
+          "test": "3D: 300 boxes, shadows off",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 43,
+            "avgFps": 27.44622454841366,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 4.284490145673306,
+            "p95Ms": 99.89999999996508,
+            "p99Ms": 100.10000000003492,
+            "droppedPct": 25.581395348837212,
+            "cpuMs": 2.57954545463012,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 172,
+            "heapMB": 19,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes, shadows on",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 42,
+            "avgFps": 28,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 5,
+            "p95Ms": 83.30000000004657,
+            "p99Ms": 83.39999999996508,
+            "droppedPct": 30.952380952380953,
+            "cpuMs": 1.8860465115975849,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 174,
+            "heapMB": 20,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes and 8 coloured lights",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 36,
+            "avgFps": 23.737307134378987,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 4,
+            "p95Ms": 116.70000000001164,
+            "p99Ms": 116.70000000001164,
+            "droppedPct": 25,
+            "cpuMs": 4.021621621616587,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 176,
+            "heapMB": 24,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 300 boxes with screen effects (bloom, outline, film)",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 30,
+            "avgFps": 19.566918862510377,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 2.2222222222222223,
+            "p95Ms": 150,
+            "p99Ms": 183.29999999998836,
+            "droppedPct": 20,
+            "cpuMs": 1.9419354837868483,
+            "drawsPerFrame": 615,
+            "trianglesPerFrame": 7230,
+            "textures": 195,
+            "heapMB": 25,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 4 boxes with a 4096 × 4096 picture",
+          "kind": "fixed",
+          "objects": 4,
+          "stats": {
+            "frames": 50,
+            "avgFps": 33.333333333333336,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 7.501875468867872,
+            "p95Ms": 50.100000000034925,
+            "p99Ms": 66.70000000001164,
+            "droppedPct": 42,
+            "cpuMs": 0.3058823530069169,
+            "drawsPerFrame": 9,
+            "trianglesPerFrame": 98,
+            "textures": 198,
+            "heapMB": 22,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: 20 animated characters (skeletal animation)",
+          "kind": "fixed",
+          "objects": 20,
+          "stats": {
+            "frames": 30,
+            "avgFps": 5.882468283691877,
+            "medianFps": 59.88023952091634,
+            "low1Fps": 1.76491351923763,
+            "p95Ms": 500,
+            "p99Ms": 516.6999999999534,
+            "droppedPct": 40,
+            "cpuMs": 2.1322580645341547,
+            "drawsPerFrame": 41,
+            "trianglesPerFrame": 395202,
+            "textures": 219,
+            "heapMB": 31,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: large scene, 5,000 still objects",
+          "kind": "fixed",
+          "objects": 5000,
+          "stats": {
+            "frames": 30,
+            "avgFps": 4.018054458031427,
+            "medianFps": 14.99250374812332,
+            "low1Fps": 1.3954786491765996,
+            "p95Ms": 683.2000000000116,
+            "p99Ms": 716.5999999999767,
+            "droppedPct": 100,
+            "cpuMs": 262.30967741934285,
+            "drawsPerFrame": 10001,
+            "trianglesPerFrame": 120002,
+            "textures": 221,
+            "heapMB": 40,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D WebGPU: 300 boxes, shadows on",
+          "kind": "fixed",
+          "objects": 300,
+          "stats": {
+            "frames": 30,
+            "avgFps": 7.692702189855913,
+            "medianFps": 7.501875468867872,
+            "low1Fps": 5.99880023995159,
+            "p95Ms": 149.90000000002328,
+            "p99Ms": 150.10000000003492,
+            "droppedPct": 100,
+            "cpuMs": 3.893548387012655,
+            "drawsPerFrame": 601,
+            "trianglesPerFrame": 7202,
+            "textures": 233,
+            "heapMB": 20,
+            "holds60": false
+          }
+        },
+        {
+          "test": "3D: scene loading, 2,000 objects (go() to first picture, median of 5)",
+          "kind": "time",
+          "ms": 87
+        },
+        {
+          "test": "Asset loading: Blender scene .glb (31 KB) (median of 5)",
+          "kind": "time",
+          "ms": 116.5
+        },
+        {
+          "test": "Asset loading: Draco .glb (9 KB) (median of 5)",
+          "kind": "time",
+          "ms": 19.299999999813735
+        },
+        {
+          "test": "Asset loading: meshopt .glb (21 KB) (median of 5)",
+          "kind": "time",
+          "ms": 16.899999999441206
+        },
+        {
+          "test": "Asset loading: rigged character .glb (319 KB) (median of 5)",
+          "kind": "time",
+          "ms": 80.30000000074506
+        }
+      ]
+    ]
+  }
+}

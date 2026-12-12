@@ -27,8 +27,9 @@ See [SECURITY.md](../SECURITY.md) for the threat model and the table of all 17 r
 ## Performance
 
 Measured on an ordinary Intel UHD laptop ([PERFORMANCE.md](PERFORMANCE.md); measure any device at the [performance page](https://sukrudurak.github.io/roar-engine/bench.html)):
-**25,500** moving 2D sprites, **2,375** 2D physics boxes, **775** moving 3D boxes (WebGL 2 and WebGPU) and **630** 3D physics
-boxes at 60 frames a second. A whole 2D game downloads about **200 KB** (gzip), a 3D game about **240 KB**; CI fails
+the figures published for 0.3.2 (25,500 sprites, 775 3D boxes and others) used a lenient rule (frames under 18.5 ms on
+average, about 54 fps) and are **withdrawn until measured again** with the corrected benchmark (true 60 fps, percentiles,
+repeated runs; see PERFORMANCE.md). A whole 2D game downloads about **200 KB** (gzip), a 3D game about **240 KB**; CI fails
 if these grow past their budget.
 
 ## Cross-platform
