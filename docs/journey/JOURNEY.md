@@ -28,6 +28,7 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 | 2026-12-12 | **Phase 6 starts** — **Export** from the editor: web game `.zip` (about 500 KB, plays from disk, itch.io ready), installable phone app (PWA, offline), one HTML file, embed code; small player without physics, full player when needed; licences included | 142d876 | ![](img/2026-12-12-phase6-export-dialog.jpg) ![](img/2026-12-12-phase6-exported-game-from-disk.jpg) |
 | 2026-12-12 | **Phone apps** — Export → Phone app makes a Capacitor 8 project with a free GitHub cloud build and `codemagic.yaml`; the **Export Guide** shows one path per computer and phone, step by step. Proof: the *Phone app check* workflow built a real 4.7 MB Android `.apk` and an iPhone simulator app from the starter game | ad0c2a1 | ![](img/2026-12-12-phase6-phone-app-guide.jpg) ![](img/2026-12-12-phase6-phone-app-guide-iphone.jpg) |
 | 2026-12-12 | **Moodle (SCORM)** export: score from a variable, completion rules, pass mark; tested against pretend SCORM 1.2 and 2004 platforms (5 of 5 coins → 100 %, completed). README gains the Roar family table and messages | 9964303 | ![](img/2026-12-12-phase6-scorm-moodle.jpg) |
+| 2026-12-12 | **Desktop apps** — Export → Desktop app (Electron); GitHub builds a Windows .exe, a Mac .dmg and a Linux AppImage. The *Desktop app check* built all three from the starter game and the real Linux app was started and played | DSK | ![](img/2026-12-12-phase6-desktop-export.jpg) ![](img/2026-12-12-phase6-desktop-app-running-linux.jpg) |
 
 ## Numbers worth showing in the clip
 
@@ -44,5 +45,5 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 - Record each demo on a real computer with a GPU (smooth 60 fps): Coin Catcher, Lion Leap, Gem Garden, 3D Toolbox, Motion.
 - Show the Three.js → Roar renderer side-by-side (`img/2026-12-08-own-renderer-vs-threejs.jpg`).
 - Show "light by design": the network panel when a feature is first used.
-- Show the logos and the slogans: *Build lighter. Create smarter. Interact naturally.* · *Build once. Roar everywhere.*
+- Show the logos and the slogans: Roar.js *Build lighter. Create smarter. Interact naturally. Small code, big roar.* · Roar Engine *Build once. Roar everywhere.* · family *Four products. Four different purposes. One shared identity.*
 - Story line: idea → first coin → 3D → own renderer → 2D engine → editor → export → release.

@@ -9,6 +9,7 @@ Exports contain only game files for a web browser: no programs that install them
 | + **Installable app (PWA)** | adds `manifest.webmanifest`, `sw.js` and two icons | "Add to Home Screen" on phones and tablets, plays offline after the first visit — free, no app store |
 | **One HTML file** | everything in one `.html` | emailing, sharing on a USB stick, a quick test |
 | **Phone app** | an app project (Capacitor 8) with your game, icon, splash, a free GitHub cloud build, `codemagic.yaml` and `GUIDE.md` | a real Android app (.apk) today; iPhone/TestFlight and the stores with developer accounts |
+| **Desktop app** | an Electron project with your game, an icon, a free GitHub cloud build and `GUIDE.md` | a Windows `.exe`, a Mac `.dmg` and a Linux AppImage (about 110–125 MB each) |
 | **Moodle (SCORM)** | a SCORM 1.2 package (`imsmanifest.xml` at the top) that also speaks SCORM 2004 | a Moodle activity that sends the score and completion to the gradebook |
 | **Embed code** | an `<iframe>` for your hosted game | putting the game inside a school site, blog or portfolio |
 
@@ -60,7 +61,16 @@ Google Play needs a developer account (25 USD once). The installable web app (PW
 **Proof it works:** the roar-engine repository runs the *Phone app check* workflow, which makes the app project for the
 starter game exactly like the editor and builds both the Android `.apk` and the iPhone simulator app.
 
+## Desktop apps (Windows, Mac, Linux)
+
+Choose **Export → Desktop app**, upload the unzipped project to a GitHub repository and open **Actions → Build desktop apps**.
+About 5–10 minutes later you can download **windows-app** (.exe, runs without installing), **mac-app** (.dmg) and **linux-app** (AppImage).
+The apps are not signed, so the first time Windows asks *More info → Run anyway* and macOS needs *System Settings → Privacy &
+Security → Open Anyway*. F11 switches full screen. The game runs in a locked-down window (no access to the computer's files).
+
+**Proof it works:** the *Desktop app check* workflow builds all three from the starter game. The Linux AppImage was also started
+here and the game was running inside it.
+
 ## Coming next (Phase 6)
 
-Windows/Mac/Linux apps
-and a Unity starter export.
+A Unity starter export.
