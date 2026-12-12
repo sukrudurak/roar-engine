@@ -7,11 +7,12 @@
  * Every download shows its name, size and what is inside first.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileCode2, Package, Smartphone, X, Code2 } from 'lucide-react';
+import { Download, FileCode2, Package, Smartphone, X, Code2, TabletSmartphone } from 'lucide-react';
 import { strToU8, zipSync } from 'fflate';
 import type { RoarProject } from 'roar-engine';
+import { MobileExport } from './MobileGuide';
 
-type Kind = 'zip' | 'html' | 'embed';
+type Kind = 'zip' | 'html' | 'mobile' | 'embed';
 
 const slug = (s: string) => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'game';
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -176,6 +177,7 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
         <div className="export-kinds">
           <button className={kind === 'zip' ? 'on' : ''} onClick={() => setKind('zip')} data-testid="kind-zip"><Package size={18} /> Web game (.zip)<small>itch.io, any website, offline</small></button>
           <button className={kind === 'html' ? 'on' : ''} onClick={() => setKind('html')} data-testid="kind-html"><FileCode2 size={18} /> One HTML file<small>easy to email or share</small></button>
+          <button className={kind === 'mobile' ? 'on' : ''} onClick={() => setKind('mobile')} data-testid="kind-mobile"><TabletSmartphone size={18} /> Phone app<small>Android and iPhone, with a guide</small></button>
           <button className={kind === 'embed' ? 'on' : ''} onClick={() => setKind('embed')} data-testid="kind-embed"><Code2 size={18} /> Embed code<small>put it on another page</small></button>
         </div>
 
@@ -197,6 +199,7 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
             <p>One file, <code>{name}.html</code> (about {kb(htmlSize)}): your game, the Roar player and the licences. Double-click it to play.</p>
           </div>
         )}
+        {kind === 'mobile' && <MobileExport project={project} player={player} licences={licences} />}
         {kind === 'embed' && (
           <div className="inside">
             <p>First put the Web game online (for example on itch.io or GitHub Pages). Then paste its address here and copy the code into another page.</p>
@@ -206,13 +209,13 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
           </div>
         )}
 
-        {kind !== 'embed' && (
+        {(kind === 'zip' || kind === 'html') && (
           <div className="modal-foot">
             <span className="hint">{player ? (kind === 'zip' ? `${name}-web.zip` : `${name}.html`) : 'Preparing the Roar player…'}</span>
             <button className="play-btn" disabled={!player || busy} onClick={() => void download()} data-testid="export-download"><Download size={16} /> {busy ? 'Making…' : 'Download'}</button>
           </div>
         )}
-        <p className="hint small-print">Coming next: Android and iPhone app projects, Windows/Mac/Linux apps, SCORM for Moodle and a Unity starter.</p>
+        <p className="hint small-print">Coming next: Windows/Mac/Linux apps, SCORM for Moodle and a Unity starter.</p>
       </div>
     </div>
   );

@@ -82,9 +82,14 @@ jobs:
         run: npx capacitor-assets generate --android
         continue-on-error: true
       - run: npx cap sync android
-      - name: Build the app
+      - name: Build the app (tries again if a download server is busy)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          for try in 1 2 3; do
+            ./gradlew assembleDebug --no-daemon && exit 0
+            echo "Build failed, trying again in 60 seconds ($try/3)…"; sleep 60
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: android-app
@@ -180,6 +185,8 @@ App id: \`${s.appId}\` · version ${s.version}
    including the hidden \`.github\` folder (Mac: press Cmd+Shift+. to show hidden files;
    Windows: View → Show → Hidden items). Press **Commit changes**.
 3. Open the **Actions** tab. If GitHub asks, allow workflows to run. "Build apps" starts by itself.
+   No "Build apps"? The hidden folder was not uploaded: choose **Add file → Create new file**, name it
+   \`.github/workflows/build-apps.yml\` and paste in the text of that file from this folder.
 4. Wait for the green tick (about 5–15 minutes), open the run and download:
    - **android-app** → unzip → \`app-debug.apk\`
    - **iphone-simulator-app** → a test build that proves the iPhone version works
