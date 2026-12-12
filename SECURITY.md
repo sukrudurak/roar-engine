@@ -20,3 +20,38 @@ Only the newest version on npm (`npm install roar-engine`) gets security fixes.
 - The editor keeps projects in your own browser. The AI helper's key stays in your browser and is only sent to
   Anthropic. See [Privacy](docs/PRIVACY.md).
 - Exported desktop and phone apps contain only your game's files; nothing runs on its own when you download them.
+- **Play runs in a locked box.** The editor plays games in a sandboxed frame with its own origin and rules that block
+  the network. Game code there cannot reach the editor, your saved work, your AI key, cookies or the internet. A
+  project opened from a file that contains code asks once before it plays.
+- **Event sheets never run code.** Values like `score + 1` are worked out by a tiny calculator that only knows maths,
+  comparisons, game variables, the object's own values and a short list of maths functions.
+- **Project files are checked** before they open or play: their shape, kinds of object, numbers and limits, unique ids,
+  events and tile maps. Saved work in your own browser always reopens.
+- **Model files** have a size limit (256 MB by default, `maxMB` to change it) and stop downloading when their scene ends.
+- **Nothing reaches the public site untested:** every deploy runs the type checks, the unit tests and a browser smoke
+  test first.
+
+## Security review (December 2026)
+
+An outside review of the code found 17 points. All were fixed in the release after 0.3.1:
+
+| Id | What was found | What changed |
+|---|---|---|
+| ROAR-001 | Project scripts ran with the editor's own access | Play runs in a sandboxed frame with no network; opened files with code ask first |
+| ROAR-002 | Event values were run as JavaScript | A safe calculator works them out (`src/expr.ts`), with tests that try to break out |
+| ROAR-003 | Project files were only lightly checked | Full check of shapes, kinds, numbers, limits, ids, events and tile maps; notes for missing pictures |
+| ROAR-004 | Two quick 2D scene changes could finish in the wrong order | The newest change wins; abandoned scenes are cleared away |
+| ROAR-005 | An abandoned 3D scene was not cleaned up | Abandoned and failed 3D scenes are cleaned up |
+| ROAR-006 | A WebGPU start-up error could stop a game | Errors keep WebGL 2; a lost graphics card switches to WebGL 2 |
+| ROAR-007 | Game code shared the page with the AI key | Game code runs in its own origin and cannot see the key |
+| ROAR-008 | The site could deploy without tests | Type checks, unit tests and a browser smoke test gate every deploy |
+| ROAR-009 | The AI key can be kept in the browser | Still your choice, now with a clear warning; games cannot read it |
+| ROAR-010 | The editor changed the page's console during Play | The console is only changed inside the locked frame |
+| ROAR-011 | The expression cache could grow without end | It keeps at most 500 sums |
+| ROAR-012 | Model loading had no size limit or cancel | 256 MB limit and downloads stop when the scene ends |
+| ROAR-013 | Model paths were joined by hand | Paths are joined with the URL standard |
+| ROAR-014 | A scene that failed to load was not cleaned up | Failed scenes are cleared away and the game says why on screen |
+| ROAR-015 | No source maps | The package has source maps for Roar.js's own code |
+| ROAR-016 | A Python cache file was in the repository | Removed and ignored |
+| ROAR-017 | Graphics not checked on real devices | A [device check page](https://sukrudurak.github.io/roar-engine/check.html) and a [device list](docs/DEVICES.md) |
+

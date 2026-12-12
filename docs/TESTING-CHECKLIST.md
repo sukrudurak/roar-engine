@@ -3,6 +3,11 @@
 Everything below has been tested in a browser **with software graphics** (no graphics card). These checks need real
 machines. Tick each one, and note the browser and device in an issue if something goes wrong.
 
+**First, on every device:** open the **device check** <https://sukrudurak.github.io/roar-engine/check.html>, press
+**Copy results** and add them to [DEVICES.md](DEVICES.md) (or an issue).
+
+Automatic checks: every deploy runs the type checks, the unit tests and a browser smoke test (`npm run smoke`).
+
 Pages: Home <https://sukrudurak.github.io/roar-engine/> · Editor `…/editor/` · 3D demo `…/3d.html` ·
 Cinematic `…/cinematic.html` · Roar Create `…/create.html` · Rig `…/rig.html`
 
@@ -12,7 +17,7 @@ Cinematic `…/cinematic.html` · Roar Create `…/create.html` · Rig `…/rig.
 - [ ] **New → 3D: Coin Run**: the 3D view appears, drag to look round, click the hero, move it with the arrows
 - [ ] **Play** the 3D game: the hero walks and collects coins; no red messages at the bottom
 - [ ] **Export → Web game (.zip)**: unzip, double-click `index.html`, the game plays
-- [ ] Browser console (F12): `roarGame.rendererName` says `webgpu` on a machine with a graphics card
+- [ ] The device check page says which graphics the games use (`webgpu` on a machine with a graphics card)
 - [ ] Close the tab, open the editor again: the project is still there (autosave)
 - [ ] AI helper: paste a key **without** ticking Remember, close the tab, reopen → the key is gone
 - [ ] If the college blocks GitHub Pages or WebGPU, note it here: ____________

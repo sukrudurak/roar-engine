@@ -17,7 +17,7 @@ Written in plain words for learners, teachers and parents. Last updated 12 Decem
 | Your project (scenes, objects, scripts, pictures, sounds, models) | Kept in this browser's storage (IndexedDB) on this computer, so work is not lost when the page closes. Nobody else can see it. Clearing the browser's site data removes it |
 | Save | Downloads a `.roar.json` file to your computer |
 | Export | Builds files on your computer. Nothing is uploaded |
-| Play | Runs in your browser |
+| Play | Runs in your browser, in a locked box that cannot reach the editor, your saved work, your AI key or the internet |
 
 The editor page itself comes from GitHub Pages (GitHub may keep normal web server logs, like any website).
 

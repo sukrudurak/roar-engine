@@ -5,6 +5,10 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next (on GitHub, not yet on npm)
 
+- **Security review fixes** (all 17 points, see [SECURITY.md](SECURITY.md)): Play runs in a locked box, event values use a
+  safe calculator, full project file checks, safe scene changes, WebGPU fallbacks, model size limits, deploy gates,
+  source maps and a [device check page](https://sukrudurak.github.io/roar-engine/check.html)
+- 2D games skip software-only WebGPU in `'auto'` (like 3D games)
 - **API reference** for coders at [/api/](https://sukrudurak.github.io/roar-engine/api/): every class, method and option
 - **Tile maps in the 2D editor**: press **Tiles** and paint a level (ground, brick, water, spikes or your own tile picture)
 - **Unity starter for 3D games** (Unity 6, Universal 3D): shapes, models, lights, 3D text, particles, physics, sky and camera

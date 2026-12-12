@@ -1,0 +1,9 @@
+# Devices Roar has been checked on
+
+Anyone can check their own device at **https://sukrudurak.github.io/roar-engine/check.html**: it draws a 2D scene and
+a 3D scene with WebGL 2 and with WebGPU, reads the pictures back and says whether they are right. Press **Copy results**
+and add them to an issue to grow this list.
+
+| Date | Device | Browser | 2D | 3D WebGL 2 | 3D WebGPU | Notes |
+|---|---|---|---|---|---|---|
+| 2026-12-12 | Linux test machine, software graphics (llvmpipe / SwiftShader) | Chromium 158 headless | ✅ | ✅ | ✅ (software, games use WebGL 2) | Runs before every deploy |
