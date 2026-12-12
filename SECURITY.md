@@ -54,7 +54,8 @@ What Roar protects, from whom, and how. "Project" means a `.roar.json` file or a
 | An outside script is injected into the editor or site | A bug, or a compromised outside service | Every page has a content security policy: only this site's own code runs; the editor may contact only Anthropic's API (AI helper) and Roar Create only Hugging Face |
 | A dependency has a known security hole | Upstream libraries | `npm audit` (production and full) runs on every push, with a software bill of materials and licence check; actions are pinned to commits; Dependabot proposes updates; CodeQL scans the code weekly and on every change |
 | A changed or fake npm package | Someone with stolen credentials | Only this repository's workflow can publish (npm trusted publishing with signed provenance) and the owner approves every version |
-| Untested code reaches the public site | Mistakes | Type checks, unit tests and a browser smoke test must pass before every deploy; full tests in four browsers run on every push |
+| Untested code reaches the public site or npm | Mistakes | The website and npm releases go ahead only when the full Tests workflow and CodeQL passed on that exact commit (`scripts/require-checks.mjs`). Branch protection for `main` must still be turned on by the owner ([RELEASING.md](docs/RELEASING.md)) |
+| A token reaches the wrong server | A changed or hostile outside service | Roar Create sends a Hugging Face token only to Hugging Face's own https addresses |
 
 Out of scope: games you export run their own code on purpose (that is what a game is). Only open and play exported
 games from people you trust, as with any program.
@@ -72,7 +73,7 @@ An outside review of the code found 17 points, and a second look found three mor
 | ROAR-005 | An abandoned 3D scene was not cleaned up | Abandoned and failed 3D scenes are cleaned up |
 | ROAR-006 | A WebGPU start-up error could stop a game | Errors keep WebGL 2; a lost graphics card switches to WebGL 2 |
 | ROAR-007 | Game code shared the page with the AI key | Game code runs in its own origin and cannot see the key |
-| ROAR-008 | The site could deploy without tests | Type checks, unit tests and a browser smoke test gate every deploy |
+| ROAR-008 | The site could deploy without tests | The website and npm releases go ahead only when the full Tests workflow and CodeQL passed on that exact commit (`scripts/require-checks.mjs`) |
 | ROAR-009 | The AI key can be kept in the browser | Still your choice, now with a clear warning; games cannot read it |
 | ROAR-010 | The editor changed the page's console during Play | The console is only changed inside the locked frame |
 | ROAR-011 | The expression cache could grow without end | It keeps at most 500 sums |
@@ -85,4 +86,9 @@ An outside review of the code found 17 points, and a second look found three mor
 | ROAR-021 | `===` and `!==` behaved like `==` and `!=` in event values | Now strict, as in JavaScript (`==` and `!=` stay friendly); a single `=` is left as text |
 | ROAR-022 | Objects without `x`/`y`, or numbers set to `null`, passed the file check | `x` and `y` are required; numbers that are present must be real numbers |
 | ROAR-017 | Graphics not checked on real devices | A [device check page](https://sukrudurak.github.io/roar-engine/check.html) and a [device list](docs/DEVICES.md) |
+| ROAR-038 | Roar Create sent the Hugging Face token to any download address the remote service returned | The token only goes to Hugging Face's own https addresses (`demo/hfauth.ts`, tested) |
+| ROAR-039 | A full browser storage made autosave hang and kept an old "Saved" label | Autosave reports the failure; the editor says "Not saved in this browser: press Save" |
+| ROAR-043 | Exported games run their scripts with full page access | By design: an exported game is the author's own page. Only the editor's Play runs in the locked frame |
+
+The full list, with evidence and status for every finding (ROAR-001 to ROAR-043), is in [ROAR_STABILISATION_REPORT.md](ROAR_STABILISATION_REPORT.md).
 

@@ -59,6 +59,16 @@ Browser suites save each run in its own folder.
 - turned models and height scaling;
 - six kinds of bad input, refused with a clear message.
 
+## Running the browser suites on Linux
+
+Firefox (and sometimes WebKit) needs a display to use WebGL. Without one, the 3D checks fail with "WebGL 2 is not available". Run the browser suites inside a virtual display, as CI does:
+
+```sh
+xvfb-run -a npm run e2e
+xvfb-run -a node scripts/e2e-editor.mjs
+xvfb-run -a npm run consumer
+```
+
 ## Test quality (stabilisation programme, phase 9)
 
 - **Fixed waits replaced with conditions the page shows.** Opening a file now waits until the editor shows *that* project's name. Before, a fixed 500 ms wait could open the next probe before the last game had closed. Other examples: the export download is ready; the stored key has changed; the player has moved.
