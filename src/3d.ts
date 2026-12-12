@@ -19,6 +19,7 @@ export {
   type ParticleOptions,
 } from './world3d/Scene3D';
 export { Actor3D, type Vec3 } from './world3d/Actor3D';
+export type { Body3D, Body3DOptions, PhysicsWorld3D, Physics3DOptions } from './world3d/physics3d';
 export { Camera3D, type FollowOptions } from './world3d/Camera3D';
 export { Input, type Pointer } from './Input';
 export { Tween, Ease, type EaseFn, type TweenOptions } from './Tween';

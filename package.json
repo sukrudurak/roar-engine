@@ -1,7 +1,7 @@
 {
   "name": "roar-engine",
   "version": "0.2.0",
-  "description": "Roar.js — a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
+  "description": "Roar.js \u2014 a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
   "keywords": [
     "2d",
     "3d",
@@ -64,12 +64,13 @@
     "demo:build": "vite build demo && node editor/build-player.mjs && vite build editor",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs",
+    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs",
     "editor": "node editor/build-player.mjs && vite editor",
     "check": "tsc --noEmit && tsc -p editor/tsconfig.json"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",

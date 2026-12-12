@@ -54,6 +54,12 @@ export class Actor3D {
   alive = true;
   /** Your own logic for this actor, called every frame. */
   onUpdate?(dt: number, self: this): void;
+  /** Called when this actor's physics body bumps into another actor (or the ground: null). Needs physics(). */
+  onHit?: (other: Actor3D | null) => void;
+  /** @internal true while a physics body moves this actor (so step() does not move it again) */
+  physicsDriven = false;
+  /** @internal the shape it was made as, for physics */
+  shapeInfo?: import('./physics3d').ShapeInfo;
   /** Names of the animations inside a loaded model. */
   animations: string[] = [];
 
@@ -227,7 +233,26 @@ export class Actor3D {
   }
 
   /** @internal */
+  /**
+   * Give this actor a real physics body (it falls, bounces, stacks and gets pushed). Turns the scene's physics on
+   * if needed. Returns { velocity, setVelocity, push, spin, onGround, remove }.
+   *
+   * ```js
+   * const body = await crate.physics({ bounce: 0.3 });
+   * body.push(0, 6, 0);    // jump
+   * ```
+   */
+  async physics(opts: import('./physics3d').Body3DOptions = {}): Promise<import('./physics3d').Body3D> {
+    const world = await this.scene.physicsWorld();
+    return world.add(this, opts);
+  }
+
   step(dt: number, gravity: number, groundY: number | null): void {
+    if (this.physicsDriven) {
+      this.player?.update(dt);
+      this.onUpdate?.(dt, this);
+      return;
+    }
     if (this.gravity) this.vy += gravity * dt;
     this.x += this.vx * dt;
     this.y += this.vy * dt;

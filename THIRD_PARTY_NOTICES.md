@@ -31,9 +31,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## Rapier 2D (physics, `@dimforge/rapier2d-compat`)
+## Rapier 2D and Rapier 3D (physics, `@dimforge/rapier2d-compat` and `@dimforge/rapier3d-compat`)
 
-Used by `scene.physics()` and `actor.physics()`; downloaded only when a game uses physics.
+Used by `scene.physics()` and `actor.physics()` in 2D and 3D; downloaded only when a game uses physics.
 https://github.com/dimforge/rapier — Copyright 2020 Dimforge EURL. Licensed under the Apache License 2.0:
 
 ```

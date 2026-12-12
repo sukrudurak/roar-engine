@@ -290,27 +290,37 @@ export class Scene3D {
   /** A box. Size is width, height, depth. */
   box(x: number, y: number, z: number, size: Vec3Like | number = 1, look: Look = {}): Actor3D {
     const s = typeof size === 'number' ? { x: size, y: size, z: size } : size;
-    return this.shape(shapes.box(s.x, s.y, s.z), x, y, z, look);
+    const a = this.shape(shapes.box(s.x, s.y, s.z), x, y, z, look);
+    a.shapeInfo = { kind: 'box', x: s.x, y: s.y, z: s.z };
+    return a;
   }
 
   /** A ball. */
   sphere(x: number, y: number, z: number, radius = 0.5, look: Look = {}): Actor3D {
-    return this.shape(shapes.sphere(radius, 32, 16), x, y, z, look).hitRadius(radius);
+    const a = this.shape(shapes.sphere(radius, 32, 16), x, y, z, look).hitRadius(radius);
+    a.shapeInfo = { kind: 'ball', r: radius };
+    return a;
   }
 
   /** A tube / pillar. */
   cylinder(x: number, y: number, z: number, radius = 0.5, height = 1, look: Look = {}): Actor3D {
-    return this.shape(shapes.cylinder(radius, radius, height, 32), x, y, z, look);
+    const a = this.shape(shapes.cylinder(radius, radius, height, 32), x, y, z, look);
+    a.shapeInfo = { kind: 'cylinder', r: radius, h: height };
+    return a;
   }
 
   /** A cone (party hat, tree top, spike). */
   cone(x: number, y: number, z: number, radius = 0.5, height = 1, look: Look = {}): Actor3D {
-    return this.shape(shapes.cylinder(0, radius, height, 32), x, y, z, look);
+    const a = this.shape(shapes.cylinder(0, radius, height, 32), x, y, z, look);
+    a.shapeInfo = { kind: 'cone', r: radius, h: height };
+    return a;
   }
 
   /** A pill shape — great for simple characters. */
   capsule(x: number, y: number, z: number, radius = 0.4, height = 1, look: Look = {}): Actor3D {
-    return this.shape(shapes.capsule(radius, height, 8, 16), x, y, z, look);
+    const a = this.shape(shapes.capsule(radius, height, 8, 16), x, y, z, look);
+    a.shapeInfo = { kind: 'capsule', r: radius, h: height };
+    return a;
   }
 
   /** A ring / doughnut. */
@@ -365,7 +375,37 @@ export class Scene3D {
     a.shadows(false, true);
     this.groundFn = height;
     this.groundY = 0;
+    this._terrain = { size, height, detail };
+    this._physics?.rebuildGround();
     return a;
+  }
+
+  private _terrain?: { size: number; height: (x: number, z: number) => number; detail: number };
+  private _physics?: import('./physics3d').World3D;
+  private _physicsLoading?: Promise<import('./physics3d').World3D>;
+  /** @internal for physics: the terrain's size and height rule */
+  terrainInfo() { return this._terrain; }
+
+  /**
+   * Switch on real 3D physics (about 1.6 MB compressed, downloaded the first time). Units are metres.
+   * The terrain or flat ground becomes solid. Then give actors bodies with actor.physics().
+   * Returns { gravity, paused, debug(), ray(from, dir) }.
+   */
+  async physics(opts: import('./physics3d').Physics3DOptions = {}): Promise<import('./physics3d').PhysicsWorld3D> {
+    const w = await this.physicsWorld(opts);
+    if (opts.gravity !== undefined) w.gravity = opts.gravity;
+    return w;
+  }
+
+  /** @internal the physics world, made once */
+  physicsWorld(opts: import('./physics3d').Physics3DOptions = {}): Promise<import('./physics3d').World3D> {
+    if (this._physics) return Promise.resolve(this._physics);
+    this._physicsLoading ??= import('./physics3d').then(async ({ makePhysics3D }) => {
+      this._physics = await makePhysics3D(this, opts);
+      this.cleanups.push(() => { this._physics?.dispose(); this._physics = undefined; });
+      return this._physics;
+    });
+    return this._physicsLoading;
   }
 
   /** How high the floor is at a spot (flat ground or terrain). */
@@ -1109,6 +1149,13 @@ export class Scene3D {
     return null;
   }
 
+  /** The line from the camera through the mouse or finger: where it starts and which way it points (for throwing, shooting, aiming). */
+  pointerRay(): { origin: Vec3Like; dir: Vec3Like } {
+    const p = this.input.pointer;
+    const r = cameraRay(this.camera.cam, p.nx, p.ny);
+    return { origin: { x: r.origin.x, y: r.origin.y, z: r.origin.z }, dir: { x: r.dir.x, y: r.dir.y, z: r.dir.z } };
+  }
+
   /** The point on the ground under the mouse or finger, or null. */
   pickGround(): Vec3Like | null {
     if (this.groundY === null) return null;
@@ -1540,6 +1587,7 @@ export class Scene3D {
   /** @internal */
   tick(dt: number): void {
     this.update(dt);
+    this._physics?.step(dt);
     for (const a of [...this.actors]) if (a.alive) a.step(dt, this.gravityStrength, a.gravity ? this.groundAt(a.x, a.z) : null);
     this.motion.tick(dt);
     for (const t of this.tweens) t.step(dt);
