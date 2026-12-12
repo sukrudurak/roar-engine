@@ -1,7 +1,7 @@
-# Roar Engine 0.2.0 — ready to publish
+# Roar Engine 0.2.0 — published 12 December 2026
 
-Everything since 0.1.0 (the only version on npm so far). The package is built and checked; only the owner's approval is
-missing, because publishing needs Sukru's security key.
+Everything since 0.1.0. Published to npm on 12 December 2026 (approved by Sukru with his security key; npm held it
+as a staged package first).
 
 ## Checks done (12 December 2026)
 
