@@ -1,0 +1,107 @@
+/**
+ * Roar Engine — the editor. Build scenes by hand, give objects behaviours, physics and
+ * Roar.js scripts, then press Play. Saves itself in the browser; Save downloads a .roar.json file.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen } from 'lucide-react';
+import { checkProject } from 'roar-engine';
+import { useEditor, newId, uniqueName } from './store';
+import { SceneView } from './SceneView';
+import { Hierarchy } from './Hierarchy';
+import { Inspector } from './Inspector';
+import { AssetsPanel } from './assets';
+import { PlayOverlay } from './Play';
+
+export function App() {
+  const ed = useEditor();
+  const [playing, setPlaying] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  // Keyboard shortcuts (not while typing in a box).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest('input, textarea, select');
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? ed.redo() : ed.undo(); return; }
+      if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); ed.redo(); return; }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+      if (mod && e.key === 'Enter') { e.preventDefault(); setPlaying((p) => !p); return; }
+      if (typing || playing) return;
+      const o = ed.object;
+      if (!o) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        ed.update((p) => { const s = p.scenes.find((x) => x.id === ed.sceneId)!; s.objects = s.objects.filter((x) => x.id !== o.id); });
+        ed.select(null);
+      } else if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const copy = { ...structuredClone(o), id: newId('obj'), name: uniqueName(ed.scene!, o.name), x: o.x + 24, y: o.y + 24 };
+        ed.update((p) => { p.scenes.find((x) => x.id === ed.sceneId)!.objects.push(copy); });
+        ed.select(copy.id);
+      } else if (e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        ed.updateObject(o.id, (x) => { x.x += dx; x.y += dy; }, `nudge-${o.id}`);
+      } else if (e.key === 'Escape') ed.select(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (!ed.project || !ed.scene) return <div className="loading">Loading Roar Engine…</div>;
+  const project = ed.project;
+
+  function save() {
+    const p = ed.project!;
+    const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${p.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'game'}.roar.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function open(f: File) {
+    try {
+      const p = JSON.parse(await f.text());
+      const problems = checkProject(p);
+      if (problems.length) return window.alert(`Cannot open "${f.name}":\n${problems.join('\n')}`);
+      ed.replace(p);
+    } catch {
+      window.alert(`"${f.name}" is not a Roar project file.`);
+    }
+  }
+
+  return (
+    <div className="app">
+      <header className="toolbar">
+        <img src="./roar-icon.png" alt="" className="logo" />
+        <b className="brand">Roar Engine</b>
+        <input className="project-name" value={project.name} onChange={(e) => ed.update((p) => { p.name = e.target.value; }, 'pname')} aria-label="Project name" />
+        <button onClick={() => { if (window.confirm('Start a new, empty project? (Save first if you want to keep this one.)')) ed.newProject(); }} title="New project"><FilePlus size={16} /> New</button>
+        <button onClick={() => fileInput.current?.click()} title="Open a .roar.json file"><FolderOpen size={16} /> Open</button>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} />
+        <button onClick={save} title="Download the project file (Ctrl+S)"><Save size={16} /> Save</button>
+        <span className="sep" />
+        <button onClick={ed.undo} disabled={!ed.canUndo} title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
+        <button onClick={ed.redo} disabled={!ed.canRedo} title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
+        <span className="sep" />
+        <button className="play-btn" onClick={() => setPlaying(true)} title="Play this scene (Ctrl+Enter)" data-testid="play"><Play size={16} /> Play</button>
+        <span className="grow" />
+        <span className="saved">{ed.savedAt ? 'Saved in this browser ✓' : ''}</span>
+        <a className="docs" href="https://github.com/sukrudurak/roar-engine#readme" target="_blank" rel="noreferrer"><BookOpen size={16} /> Docs</a>
+      </header>
+      <main className="workspace">
+        <Hierarchy ed={ed} />
+        <section className="centre">
+          <SceneView ed={ed} />
+          <AssetsPanel ed={ed} />
+          {playing && <PlayOverlay project={project} sceneId={ed.sceneId} onStop={() => setPlaying(false)} />}
+        </section>
+        <Inspector ed={ed} />
+      </main>
+    </div>
+  );
+}

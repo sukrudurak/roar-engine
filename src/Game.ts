@@ -68,7 +68,7 @@ export class Game {
 
     if (this.opts.fit !== false) {
       this.fit();
-      window.addEventListener('resize', () => this.fit());
+      window.addEventListener('resize', this.onResize);
     }
 
     this.app.ticker.add((ticker) => {
@@ -87,6 +87,21 @@ export class Game {
   /** @internal Sharp pixels for pixel-art games. */
   get pixelArt(): boolean {
     return !!this.opts.pixelArt;
+  }
+
+  private onResize = () => this.fit();
+  private destroyed = false;
+
+  /** Stop the game and remove it from the page (for example when an editor stops playing). */
+  async destroy(): Promise<void> {
+    await this.ready;
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.scene?.teardown();
+    this.scene = undefined;
+    window.removeEventListener('resize', this.onResize);
+    this.input.destroy();
+    this.app.destroy(true, { children: true });
   }
 
   /** The game's <canvas> element. */
@@ -120,6 +135,7 @@ export class Game {
       this.app.stage.removeChild(this.scene.stage);
       this.scene.stage.destroy({ children: true });
     }
+    if (this.destroyed) return;
     const scene = typeof next === 'function' ? new next() : next;
     scene.game = this;
     this.scene = undefined; // no updates while the new scene is loading

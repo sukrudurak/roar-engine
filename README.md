@@ -13,8 +13,10 @@ Make 2D and 3D browser games with a few lines of JavaScript. One package, nothin
 teachers and students. Short, plain method names make it quick to write by hand and easy for an AI to get right.
 
 > **Roar.js on Roar Engine is like C# on Unity:** you write your game's code with Roar.js, and Roar Engine is the full engine you build it in
-> (its browser editor arrives in Phase 2). Part of the [ClassRoar](https://classroar.com) family.
+> ([open the editor](https://sukrudurak.github.io/roar-engine/editor/), early preview). Part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
+
+**🛠️ Open the editor:** [Roar Engine editor](https://sukrudurak.github.io/roar-engine/editor/) — build scenes, add behaviours, physics and Roar.js scripts, then press Play.
 
 **▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [2D Platformer](https://sukrudurak.github.io/roar-engine/platformer.html) · [Physics Playground](https://sukrudurak.github.io/roar-engine/physics.html) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
@@ -39,6 +41,19 @@ Roar.js only downloads what your game actually uses.
 | 3D (`roar-engine/3d`): Roar's own renderer, shapes, lights, camera, shadows, glow, gravity, picking | 3D extras: the model loader, orbit controls, the advanced toolkit |
 
 2D games never load the 3D engine, because it lives in `roar-engine/3d`.
+
+## Roar Engine — the editor (early)
+
+Build games in the browser, nothing to install: [open the editor](https://sukrudurak.github.io/roar-engine/editor/).
+
+- **Scene view:** click to select, drag to move, pull the corner to resize, scroll to zoom, right-drag or Space to look around, snap to grid.
+- **Objects:** boxes, balls, text and pictures (sprite sheets with animations). Drag pictures from your computer straight in.
+- **Inspector:** position, look, tags, ready-made behaviours, real physics and a **Roar.js script** for each object — like C# scripts on Unity objects.
+- **Scenes:** several scenes, a start scene, camera follow and zoom, scene scripts.
+- **Play / Stop** runs the real engine inside the editor; script mistakes appear in a console strip.
+- **Undo / redo**, keyboard shortcuts (Delete, Ctrl+D, arrows, Ctrl+S, Ctrl+Enter), **autosave** in your browser, **Save / Open** `.roar.json` files.
+
+One project file holds the whole game: see [the project format](docs/PROJECT-FORMAT.md). Run it on any page with `playProject(project)`.
 
 ## Your first game (15 lines)
 
@@ -240,7 +255,7 @@ npm run dev
 
 - **Phase 0** ✅ Game loop, scenes, shapes, input, tweens, demo game
 - **Phase 1** ✅ Sprite-sheet animations, tile maps, sound, camera, behaviours, real 2D physics
-- **Phase 2** Roar Engine editor in the browser (drag and drop)
+- **Phase 2** ✅ Roar Engine editor in the browser (early): scene view, objects, inspector, assets, behaviours, physics, scripts, Play — next: tile maps and 3D in the editor
 - **Phase 3** Event sheets (no-code logic)
 - **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
 - **Phase 4b** 🎬 Roar Cinematic: film-look 3D (lens effects, volumetric sky, golden light, camera shots) — see [the plan](docs/CINEMATIC-PLAN.md)
