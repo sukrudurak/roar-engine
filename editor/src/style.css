@@ -213,3 +213,4 @@ input.bad { border-color: var(--coral); }
   .guide button:not(.tick) { display: none; }
   .step-body { color: #000; }
 }
+.inside ol.plain { margin: 6px 0 10px; padding-left: 20px; }

@@ -29,6 +29,7 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 | 2026-12-12 | **Phone apps** — Export → Phone app makes a Capacitor 8 project with a free GitHub cloud build and `codemagic.yaml`; the **Export Guide** shows one path per computer and phone, step by step. Proof: the *Phone app check* workflow built a real 4.7 MB Android `.apk` and an iPhone simulator app from the starter game | ad0c2a1 | ![](img/2026-12-12-phase6-phone-app-guide.jpg) ![](img/2026-12-12-phase6-phone-app-guide-iphone.jpg) |
 | 2026-12-12 | **Moodle (SCORM)** export: score from a variable, completion rules, pass mark; tested against pretend SCORM 1.2 and 2004 platforms (5 of 5 coins → 100 %, completed). README gains the Roar family table and messages | 9964303 | ![](img/2026-12-12-phase6-scorm-moodle.jpg) |
 | 2026-12-12 | **Desktop apps** — Export → Desktop app (Electron); GitHub builds a Windows .exe, a Mac .dmg and a Linux AppImage. The *Desktop app check* built all three from the starter game and the real Linux app was started and played | 1a7cd6c | ![](img/2026-12-12-phase6-desktop-export.jpg) ![](img/2026-12-12-phase6-desktop-app-running-linux.jpg) |
+| 2026-12-12 | **Unity starter** — Export → Unity starter gives a Unity 6 project kit: **Roar → Build scenes** makes the scenes, event sheets become readable C#, Roar.js scripts come as comments to rewrite. Tested in real Unity 6 on a Windows laptop: no compile errors, the player runs and jumps, a coin is collected (*Coins: 1 / 5*) and R restarts. The test found two fixes: one file per component (Unity links scripts by file name) and support for the new Input System | UNITYSHA | ![](img/2026-12-12-phase6-unity-export-tab.jpg) ![](img/2026-12-12-phase6-unity-built.jpg) ![](img/2026-12-12-phase6-unity-coin-editor.jpg) ![](img/2026-12-12-phase6-unity-coin-game.jpg) |
 
 ## Numbers worth showing in the clip
 
@@ -46,4 +47,5 @@ Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs 
 - Show the Three.js → Roar renderer side-by-side (`img/2026-12-08-own-renderer-vs-threejs.jpg`).
 - Show "light by design": the network panel when a feature is first used.
 - Show the logos and the slogans: Roar.js *Build lighter. Create smarter. Interact naturally. Small code, big roar.* · Roar Engine *Build once. Roar everywhere.* · family *Four products. Four different purposes. One shared identity.*
+- Personal details (account names, file paths, desktop, taskbar) are blurred in every screenshot taken on a real computer.
 - Story line: idea → first coin → 3D → own renderer → 2D engine → editor → export → release.

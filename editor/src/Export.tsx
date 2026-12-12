@@ -7,14 +7,15 @@
  * Every download shows its name, size and what is inside first.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileCode2, Package, Smartphone, X, Code2, TabletSmartphone, GraduationCap, Monitor } from 'lucide-react';
+import { Download, FileCode2, Package, Smartphone, X, Code2, TabletSmartphone, GraduationCap, Monitor, Boxes } from 'lucide-react';
 import { strToU8, zipSync } from 'fflate';
 import type { RoarProject } from 'roar-engine';
 import { MobileExport } from './MobileGuide';
 import { ScormExport } from './ScormExport';
 import { DesktopExport } from './DesktopExport';
+import { UnityExport } from './UnityExport';
 
-type Kind = 'zip' | 'html' | 'mobile' | 'desktop' | 'scorm' | 'embed';
+type Kind = 'zip' | 'html' | 'mobile' | 'desktop' | 'scorm' | 'unity' | 'embed';
 
 const slug = (s: string) => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'game';
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -182,6 +183,7 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
           <button className={kind === 'mobile' ? 'on' : ''} onClick={() => setKind('mobile')} data-testid="kind-mobile"><TabletSmartphone size={18} /> Phone app<small>Android and iPhone, with a guide</small></button>
           <button className={kind === 'desktop' ? 'on' : ''} onClick={() => setKind('desktop')} data-testid="kind-desktop"><Monitor size={18} /> Desktop app<small>Windows, Mac and Linux</small></button>
           <button className={kind === 'scorm' ? 'on' : ''} onClick={() => setKind('scorm')} data-testid="kind-scorm"><GraduationCap size={18} /> Moodle (SCORM)<small>scores to the gradebook</small></button>
+          <button className={kind === 'unity' ? 'on' : ''} onClick={() => setKind('unity')} data-testid="kind-unity"><Boxes size={18} /> Unity starter<small>from Roar.js to C#</small></button>
           <button className={kind === 'embed' ? 'on' : ''} onClick={() => setKind('embed')} data-testid="kind-embed"><Code2 size={18} /> Embed code<small>put it on another page</small></button>
         </div>
 
@@ -206,6 +208,7 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
         {kind === 'mobile' && <MobileExport project={project} player={player} licences={licences} />}
         {kind === 'desktop' && <DesktopExport project={project} player={player} licences={licences} />}
         {kind === 'scorm' && <ScormExport project={project} player={player} licences={licences} />}
+        {kind === 'unity' && <UnityExport project={project} />}
         {kind === 'embed' && (
           <div className="inside">
             <p>First put the Web game online (for example on itch.io or GitHub Pages). Then paste its address here and copy the code into another page.</p>
@@ -221,7 +224,6 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
             <button className="play-btn" disabled={!player || busy} onClick={() => void download()} data-testid="export-download"><Download size={16} /> {busy ? 'Making…' : 'Download'}</button>
           </div>
         )}
-        <p className="hint small-print">Coming next: a Unity starter export.</p>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { mobileFiles, defaultAppId } from '../src/mobile';
 import { desktopFiles } from '../src/desktop';
+import { unityFiles } from '../src/unity';
 import { starterProject } from '../src/starter';
 
 const out = process.argv[2] ?? 'test-app';
@@ -20,7 +21,10 @@ const parts = {
   icon: readFileSync(here('./test-icon.png')),
   splash: readFileSync(here('./test-splash.png')),
 };
-const files = kind === 'desktop' ? desktopFiles(project, settings, parts) : mobileFiles(project, settings, parts);
+const files =
+  kind === 'desktop' ? desktopFiles(project, settings, parts)
+  : kind === 'unity' ? unityFiles(project, { square: readFileSync(here('./test-square.png')), circle: readFileSync(here('./test-circle.png')) })
+  : mobileFiles(project, settings, parts);
 for (const [path, data] of Object.entries(files)) {
   const full = join(out, path);
   mkdirSync(dirname(full), { recursive: true });

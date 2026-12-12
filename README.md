@@ -261,7 +261,7 @@ npm run dev
 - **Phase 3** ✅ Event sheets (no-code logic) in the editor
 - **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
 - **Phase 4b** 🎬 Roar Cinematic: film-look 3D (lens effects, volumetric sky, golden light, camera shots) — see [the plan](docs/CINEMATIC-PLAN.md)
-- **Phase 6** (nearly done) ✅ Web, PWA, single file, phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux) and Moodle (SCORM) — next: Unity starter
+- **Phase 6** ✅ Web, PWA, single file, phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
 - **Phase 5** Templates and an AI helper
 - **Phase 7** 🦴 Roar Rig: automatic rigging, skin weights, retargeting and validation — see [the plan](docs/ROAR-RIG-PLAN.md)
 - **Phase 8** ⚡ WebGPU for 2D and 3D, with automatic WebGL 2 fallback — see [the plan](docs/WEBGPU-PLAN.md)

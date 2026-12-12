@@ -71,6 +71,19 @@ Security → Open Anyway*. F11 switches full screen. The game runs in a locked-d
 **Proof it works:** the *Desktop app check* workflow builds all three from the starter game. The Linux AppImage was also started
 here and the game was running inside it.
 
-## Coming next (Phase 6)
+## Unity starter (Unity 6)
 
-A Unity starter export.
+Choose **Export → Unity starter**. In Unity Hub make a new **Universal 2D** project with Unity 6, copy the zip's **Assets**
+folder into it, wait for the import, then choose the menu **Roar → Build scenes** and press **Play**.
+
+It is a **starter**, not a perfect copy:
+
+- Scenes, objects, pictures, sounds, tags, solids, physics, the camera and the ready-made behaviours come across.
+- Each scene's **event sheet becomes readable C#** (`Assets/Roar/Events`), one `if (conditions) { actions }` block per event.
+- Roar.js scripts arrive as **comments inside C# classes**, ready to rewrite (`Assets/Roar/Scripts`).
+- Positions: 100 pixels = 1 Unity unit and y goes up.
+- It works with both of Unity's input systems (the new Input System package and the old Input Manager).
+
+**Proof it works:** the starter game was exported, opened in a new Unity 6 (6000.0) project on a Windows laptop and built
+with **Roar → Build scenes**. It compiled with no errors. In Play mode the player ran and jumped, touching a coin destroyed it
+with a burst and changed the text to *Coins: 1 / 5*, and **R** restarted the game.
