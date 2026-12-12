@@ -7,3 +7,4 @@ and add them to an issue to grow this list.
 | Date | Device | Browser | 2D | 3D WebGL 2 | 3D WebGPU | Notes |
 |---|---|---|---|---|---|---|
 | 2026-12-12 | Linux test machine, software graphics (llvmpipe / SwiftShader) | Chromium 158 headless | ✅ | ✅ | ✅ (software, games use WebGL 2) | Runs before every deploy |
+| 2026-12-12 | Windows 10/11 laptop, Intel UHD Graphics (gen-12lp), 1920×1080 | Chrome 158 | ✅ (WebGPU) | ✅ about 91 fps | ✅ about 142 fps | The owner's laptop; WebGPU is the faster one |
