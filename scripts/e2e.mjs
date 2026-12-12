@@ -69,7 +69,9 @@ async function run(name, launcher, contextOpts, base) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // Anything a page's security policy blocks is a mistake too.
-  page.on('console', (m) => { if (/Content.Security.Policy|Refused to/i.test(m.text()) && !/\bhttps:\/\/example\.com\/x\b/.test(m.text())) errors.push(`blocked: ${m.text().slice(0, 160)}`); });
+  // (Except during the probe test, whose game tries to break out on purpose.)
+  let probing = false;
+  page.on('console', (m) => { if (!probing && /Content.Security.Policy|Refused to/i.test(m.text())) errors.push(`blocked: ${m.text().slice(0, 160)}`); });
   try {
     for (const [path, title] of [['/', /Roar/], ['/api/', /Roar/], ['/privacy.html', /Privacy/], ['/check.html', /Device check/]]) {
       const r = await page.goto(base + path);
@@ -121,11 +123,14 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForTimeout(800);
       await page.click('[data-testid="play"]');
       check(await page.locator('[data-testid="play-ask"]').count() === 1, 'an opened file with code asks before playing');
+      probing = true;
       await page.click('[data-testid="play-ok"]');
       let text = '';
       for (let t = 0; t < 15000 && !/network/.test(text); t += 500) { await page.waitForTimeout(500); text = (await page.locator('.play-console').allInnerTexts()).join(' '); }
       check(/storage blocked/.test(text) && /editor blocked/.test(text) && /network blocked/.test(text) && !/OPEN/.test(text), `game code is locked in (${text.replace(/\s+/g, ' ').slice(0, 80)})`);
       await page.click('[data-testid="stop"]');
+      await page.waitForTimeout(300);
+      probing = false;
 
       // Export a web game, unzip it, serve it and play it.
       await newGame(page, 'catcher');
