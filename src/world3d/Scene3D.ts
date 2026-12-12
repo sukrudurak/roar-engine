@@ -30,6 +30,9 @@ import type { Playable, Timeline, Targets, AnimVars, TimelineVars } from '../mot
 import { SceneMotion } from '../motion/SceneMotion';
 import { fetchBytes } from '../engine3d/fetchfile';
 
+/** An audio context that was closed (scene ended) or not allowed yet rejects; that is expected, not an error. */
+const quietAudio = () => undefined;
+
 /** How a shape looks. */
 export interface Look {
   /** Main colour, e.g. '#3ee6b0' or 0x3ee6b0. */
@@ -402,11 +405,17 @@ export class Scene3D {
   /** @internal the physics world, made once */
   physicsWorld(opts: import('./physics3d').Physics3DOptions = {}): Promise<import('./physics3d').World3D> {
     if (this._physics) return Promise.resolve(this._physics);
+    if (this.ended) return Promise.reject(ended3D());
     this._physicsLoading ??= import('./physics3d').then(async ({ makePhysics3D }) => {
-      this._physics = await makePhysics3D(this, opts);
+      if (this.ended) throw ended3D();
+      const w = await makePhysics3D(this, opts);
+      // The scene ended while physics was starting: its cleanups already ran, so free this world now.
+      if (this.ended) { w.dispose(); throw ended3D(); }
+      this._physics = w;
       this.cleanups.push(() => { this._physics?.dispose(); this._physics = undefined; });
       return this._physics;
     });
+    this._physicsLoading.catch(() => { /* reported to whoever awaits it */ });
     return this._physicsLoading;
   }
 
@@ -1320,9 +1329,11 @@ export class Scene3D {
    * Browsers only play sound after the player clicks or taps once.
    */
   async sound(url: string, opts: { at?: Actor3D; loop?: boolean; volume?: number; range?: number; autoplay?: boolean } = {}): Promise<Sound> {
+    if (this.ended) throw ended3D();
     const ctx = (this.audio ??= new AudioContext());
-    if (this.game.muted) void ctx.suspend();
+    if (this.game.muted) ctx.suspend().catch(quietAudio);
     const buffer = await ctx.decodeAudioData(await fetchBytes(url, { signal: this.loads.signal, maxBytes: 64 * 1024 * 1024 }));
+    if (this.ended) throw ended3D();
     const gain = ctx.createGain();
     gain.gain.value = opts.volume ?? 1;
     let out: AudioNode = gain;
@@ -1349,7 +1360,7 @@ export class Scene3D {
     const stop = () => { try { src?.stop(); } catch { /* not started */ } src = null; };
     const play = () => {
       stop();
-      if (ctx.state === 'suspended') void ctx.resume();
+      if (ctx.state === 'suspended') ctx.resume().catch(quietAudio);
       src = ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = !!opts.loop;
@@ -1501,6 +1512,7 @@ export class Scene3D {
   static maxObjects = 100_000;
 
   add(actor: Actor3D): Actor3D {
+    if (this.ended) throw ended3D();   // a closed scene never gets new things
     if (this.actors.length >= Scene3D.maxObjects) {
       throw new Error(`[Roar.js] This scene already has ${Scene3D.maxObjects.toLocaleString('en-GB')} objects. Remove objects you no longer need (actor.destroy()), or use scene.many() for crowds of the same shape.`);
     }
@@ -1699,6 +1711,11 @@ export class Scene3D {
   /** @internal Downloads for this scene; stopped when the scene ends. */
   private loads = new AbortController();
 
+  /** Aborted when the scene ends. Pass it to fetch() and check it in long work. */
+  get signal(): AbortSignal { return this.loads.signal; }
+  /** True once the scene has ended. */
+  get ended(): boolean { return this.loads.signal.aborted; }
+
   teardown(): void {
     this.loads.abort(); // stop models and sounds still downloading for this scene
     this.destroy();
@@ -1707,7 +1724,7 @@ export class Scene3D {
     this.cleanups.forEach((fn) => { try { fn(); } catch { /* already gone */ } });
     this.camera.orbitControls?.dispose();
     this.sounds.forEach((s) => s.stop());
-    void this.audio?.close();
+    this.audio?.close().catch(quietAudio);
     const r = this.game.renderer;
     this.world.traverse((n) => {
       const geo = (n as any).geometry as Geometry | undefined;
@@ -1721,3 +1738,9 @@ export class Scene3D {
 }
 
 export type Scene3DClass = new () => Scene3D;
+
+function ended3D(): Error {
+  const e = new Error('[Roar.js] The scene ended before this finished loading.');
+  e.name = 'AbortError';
+  return e;
+}

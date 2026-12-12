@@ -39,10 +39,19 @@ export function startPreview(play: Play): void {
     if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) { e.preventDefault(); send({ type: 'stop' }); }
   });
 
-  let started = false;
+  let started = false, ended = false;
   addEventListener('message', (e) => {
     const d = e.data as { roarPreview?: boolean; type?: string; project?: unknown; scene?: string } | null;
-    if (e.source !== parent || !d || d.roarPreview !== true || d.type !== 'play' || started) return;
+    if (e.source !== parent || !d || d.roarPreview !== true) return;
+    // Stop: free the game's graphics, physics and sounds now, then tell the editor it can close the frame.
+    if (d.type === 'end') {
+      if (ended) return;
+      ended = true;
+      const game = (window as any).roarGame as { destroy?: () => Promise<void> } | undefined;
+      Promise.resolve(game?.destroy?.()).catch(() => undefined).finally(() => send({ type: 'ended' }));
+      return;
+    }
+    if (d.type !== 'play' || started || ended) return;
     started = true;
     try {
       (window as any).roarGame = play(d.project, { parent: box, scene: d.scene });

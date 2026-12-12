@@ -201,6 +201,8 @@ async function run(name, launcher, contextOpts, base) {
       const ticking = lf ? await lf.evaluate(() => new Promise((r) => { let k = 0; const f = () => (++k < 10 ? requestAnimationFrame(f) : r(true)); requestAnimationFrame(f); })) : false;
       check(ticking === true, 'the game keeps running after the loop was stopped');
       await page.click('[data-testid="stop"]');
+      // Stop first lets the game free its graphics (at most 400 ms), then closes the frame.
+      await page.waitForSelector('[data-testid="play-area"]', { state: 'detached', timeout: 2000 }).catch(() => undefined);
       check(await page.locator('[data-testid="play-area"]').count() === 0, 'Stop works after a stuck loop');
 
       // Closed while playing (a frozen tab): next time the editor says so and asks before playing.

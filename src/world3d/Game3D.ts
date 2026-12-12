@@ -3,6 +3,9 @@ import { colorToLinear } from '../engine3d/math';
 import { Renderer } from '../engine3d/Renderer';
 import type { Scene3D, Scene3DClass } from './Scene3D';
 
+/** An audio context that was closed (scene ended) or not allowed yet rejects; that is expected, not an error. */
+const quietAudio = () => undefined;
+
 export interface Game3DOptions {
   /** Fixed game width. Leave out to fill the whole page / parent. */
   width?: number;
@@ -49,7 +52,7 @@ export class Game3D {
   set muted(on: boolean) {
     this.quiet = on;
     const ctx = (this.scene as unknown as { audio?: AudioContext } | undefined)?.audio;
-    if (ctx) void (on ? ctx.suspend() : ctx.resume());
+    if (ctx) (on ? ctx.suspend() : ctx.resume()).catch(quietAudio);
   }
 
   /** @internal (the WebGPU renderer takes the same place when it is used) */
