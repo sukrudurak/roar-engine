@@ -202,11 +202,32 @@ async function touch() {
   await browser.close();
 }
 
-const wanted = (process.env.BROWSERS ?? 'chromium,firefox,webkit,phone,touch').split(',');
+/** ROAR-039: when the browser refuses to store the project (storage full), the editor says "Not saved" instead of an old "Saved". */
+async function storageFull() {
+  console.log('\nStorage full (Chromium)');
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await (await browser.newContext({ viewport: { width: 1300, height: 820 } })).newPage();
+  // Every write transaction aborts with QuotaExceededError, as browsers do when storage is full.
+  await page.addInitScript(() => {
+    const real = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (names, mode, ...rest) {
+      const tx = real.call(this, names, mode, ...rest);
+      if (mode === 'readwrite') queueMicrotask(() => { try { tx.abort(); } catch { /* already finished */ } });
+      return tx;
+    };
+  });
+  check(!!(await openProject(page)), 'the project opens');
+  check(!!(await until(page, () => !!document.querySelector('[data-testid="not-saved"]'))), 'the editor warns that the project is not saved');
+  check((await page.locator('text=Saved in this browser ✓').count()) === 0, 'no "Saved" label is shown');
+  await browser.close();
+}
+
+const wanted = (process.env.BROWSERS ?? 'chromium,firefox,webkit,phone,touch,storage').split(',');
 for (const n of wanted) {
   try {
     if (n === 'phone') await phone();
     else if (n === 'touch') await touch();
+    else if (n === 'storage') await storageFull();
     else await desktop(n, { chromium, firefox, webkit }[n]);
   } catch (e) { check(false, `${n} stopped: ${e.message.split('\n')[0]}`); }
 }

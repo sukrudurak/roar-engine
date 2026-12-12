@@ -154,6 +154,8 @@ export class Game3D {
   /** Frames that threw an error (only the first 3 are reported). */
   private frameErrors = 0;
   private destroyed = false;
+  /** True once destroy() has started: the game cannot be used again (same as the 2D Game). */
+  get isDestroyed(): boolean { return this.destroyed; }
 
   /**
    * Stop the game and free everything it used: the scene, the graphics card memory, the keys and mouse,

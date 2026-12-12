@@ -27,6 +27,12 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - Fixed: the 3D camera came back to a different place after `shake()`; the editor now fits the view again when a project of another size is opened
 - Roar Rig warns when it cannot tell the legs apart (it used to report success with misplaced joints) and explains missing or damaged files plainly
 - **Tests:** coverage floor enforced in CI; real pointer, drag, undo/redo, autosave and reload, import, key and touch tests in the editor; a clean-consumer test (pack, install, import, strict types, Vite build, play); Roar Rig runs in its own CI workflow with new body shapes, weight, saved-file and bad-input checks; guessed waits replaced with page conditions (docs/TESTING.md)
+- **Independent audit fixes (ROAR-035 to ROAR-041):**
+  - Autosave failure: when storage is full, autosave now reports a failure instead of never finishing, and the editor shows "Not saved in this browser: press Save" instead of an old "Saved".
+  - New object, scene and asset ids are random, so a reopened project can no longer get an id it already uses (that made the file impossible to reopen).
+  - Roar Create sends a Hugging Face token only to Hugging Face's own addresses.
+  - `Game3D.isDestroyed` matches the 2D `Game`.
+  - Two runtime import cycles were removed.
 - **Releases and the website:** both now go ahead only when the full Tests workflow and CodeQL have passed on that exact commit (`scripts/require-checks.mjs`); a release check covers version, changelog, metadata, licences, notices, document links, repository hygiene and provenance settings (docs/RELEASING.md)
 - **Exports verified:** every export is downloaded from the editor and checked (web, PWA offline, one HTML file, game website packs, SCORM with a stand-in platform, phone and desktop projects, Unity starter); the desktop app is run with Electron on Linux
 - **Honest documentation:** feature status labels (docs/FEATURES.md); browser support says which devices are really tested; export and security claims match what is verified

@@ -4,6 +4,7 @@
  * The picture goes straight from this page to Hugging Face; a token, if given, stays in this page's memory only.
  */
 import { Game3D, Scene3D, type Actor3D } from 'roar-engine/3d';
+import { downloadHeaders } from './hfauth';
 
 /** The 3D makers. TRELLIS (Hugging Face's community copy) asks for 2 minutes of GPU, so free turns work;
  *  TRELLIS.2 asks for 6, which Hugging Face only allows PRO accounts. */
@@ -137,6 +138,7 @@ void game.start(stage);
 function usePicture(blob: Blob) {
   picture = blob;
   const img = $<HTMLImageElement>('thumb');
+  if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); // free the previous picture
   img.src = URL.createObjectURL(blob);
   img.style.display = 'block';
   ($('make') as HTMLButtonElement).disabled = false;
@@ -193,7 +195,7 @@ $('make').onclick = async () => {
     if (!file?.url) throw new Error('TRELLIS.2 gave no model back.');
     lastUrl = file.url;
     stage2 = 'Downloading the model…';
-    const r = await fetch(file.url, token.startsWith('hf_') ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    const r = await fetch(file.url, { headers: downloadHeaders(file.url, token) });
     if (!r.ok) throw new Error(`download ${r.status}`);
     await gotModel(await r.blob());
     clearInterval(tick);
