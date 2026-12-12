@@ -1,0 +1,330 @@
+{
+  "date": "2026-12-12T21:06:21.702Z",
+  "tolerance": "2% of pixels may differ by more than 32/255",
+  "results": {
+    "chromium": {
+      "reliability": {
+        "fallback: WebGPU unavailable": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: adapter request rejected": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: no adapter": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: device request rejected": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: adapter request throws": "WebGL 2 draws (1 WebGL context made)",
+        "destroy while WebGPU is starting": "nothing left",
+        "WebGPU in this browser": "yes",
+        "WebGPU: WebGL contexts made on the way": 0,
+        "WebGPU: draws": true,
+        "switch WebGPU → WebGL 2 (device lost, VR)": "scene carries on and draws",
+        "WebGL context lost, then given back": "waits, then draws the same scene again",
+        "WebGL context lost for good": "new graphics after 3 seconds, the scene draws",
+        "picking (works out of the graphics, same for both renderers)": "hits the box in the middle, misses at the edge"
+      },
+      "webgpu": true,
+      "matrix": {
+        "2D scene (shapes, text, tile map)": {
+          "webgl": "0% differs from reference"
+        },
+        "lighting": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.18% of pixels differ"
+        },
+        "shadows": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.02% of pixels differ"
+        },
+        "materials": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.23% of pixels differ"
+        },
+        "transparency": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.07% of pixels differ"
+        },
+        "textures": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.07% of pixels differ"
+        },
+        "skeletal animation": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.61% of pixels differ"
+        },
+        "morph targets (ignored)": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0% of pixels differ"
+        },
+        "models": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.36% of pixels differ"
+        },
+        "instancing": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "2.26% of pixels differ"
+        },
+        "particles": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.27% of pixels differ"
+        },
+        "post-processing": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "1.21% of pixels differ"
+        },
+        "bloom and glow": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0% of pixels differ"
+        },
+        "camera effects": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0% of pixels differ"
+        },
+        "cinematic": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.02% of pixels differ"
+        },
+        "sky": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.19% of pixels differ"
+        },
+        "water": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0% of pixels differ"
+        },
+        "gizmos": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "0.02% of pixels differ"
+        },
+        "debug drawing": {
+          "webgl": "0% differs from reference",
+          "same picture twice": "0% differs",
+          "webgpu": "0% differs from reference",
+          "WebGL vs WebGPU": "3.52% of pixels differ"
+        }
+      },
+      "problems": [],
+      "errors": [],
+      "browser notes": "none"
+    },
+    "firefox": {
+      "reliability": {
+        "fallback: WebGPU unavailable": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: adapter request rejected": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: no adapter": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: device request rejected": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: adapter request throws": "WebGL 2 draws (1 WebGL context made)",
+        "destroy while WebGPU is starting": "nothing left",
+        "WebGPU in this browser": "no",
+        "WebGL context lost, then given back": "waits, then draws the same scene again",
+        "WebGL context lost for good": "new graphics after 3 seconds, the scene draws",
+        "picking (works out of the graphics, same for both renderers)": "hits the box in the middle, misses at the edge"
+      },
+      "webgpu": false,
+      "matrix": {
+        "2D scene (shapes, text, tile map)": {
+          "webgl": "drawn (references are kept for Chromium)"
+        },
+        "lighting": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "shadows": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "materials": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "transparency": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "textures": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "skeletal animation": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "morph targets (ignored)": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "models": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "instancing": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "particles": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "post-processing": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "bloom and glow": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "camera effects": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "cinematic": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "sky": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "water": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "gizmos": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "debug drawing": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        }
+      },
+      "problems": [],
+      "errors": [],
+      "browser notes": "none"
+    },
+    "webkit": {
+      "reliability": {
+        "fallback: WebGPU unavailable": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: adapter request rejected": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: no adapter": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: device request rejected": "WebGL 2 draws (1 WebGL context made)",
+        "fallback: adapter request throws": "WebGL 2 draws (1 WebGL context made)",
+        "destroy while WebGPU is starting": "nothing left",
+        "WebGPU in this browser": "no",
+        "WebGL context lost, then given back": "waits, then draws the same scene again",
+        "WebGL context lost for good": "new graphics after 3 seconds, the scene draws",
+        "picking (works out of the graphics, same for both renderers)": "hits the box in the middle, misses at the edge"
+      },
+      "webgpu": false,
+      "matrix": {
+        "2D scene (shapes, text, tile map)": {
+          "webgl": "drawn (references are kept for Chromium)"
+        },
+        "lighting": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "shadows": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "materials": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "transparency": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "textures": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "skeletal animation": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "morph targets (ignored)": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "models": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "instancing": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "particles": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "post-processing": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "bloom and glow": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "camera effects": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "cinematic": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "sky": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "water": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "gizmos": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        },
+        "debug drawing": {
+          "webgl": "drawn (references are kept for Chromium)",
+          "same picture twice": "0% differs"
+        }
+      },
+      "problems": [],
+      "errors": [],
+      "browser notes": "58 WebKit messages about its WebGL context limit (see docs/RENDERERS.md)"
+    }
+  }
+}

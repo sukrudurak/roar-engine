@@ -69,3 +69,11 @@ jobs:
         with:
           name: stress-results
           path: stress-results/
+      - name: Renderer checks (WebGPU and WebGL 2 failures, lost graphics, reference pictures, three browsers)
+        run: WEBGPU=1 BROWSERS=chromium,firefox,webkit xvfb-run -a node scripts/renderers.mjs
+      - name: Keep the renderer pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renderer-results
+          path: renderer-results/

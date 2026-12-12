@@ -37,6 +37,17 @@ export interface Game3DOptions {
  * new Game3D().start(MyScene);
  * ```
  */
+/**
+ * Give a WebGL 2 context back to the browser now, instead of waiting for the page to forget the canvas (browsers
+ * allow only a few at once). Skipped if the browser already took it back; the canvas is shrunk so its picture
+ * memory goes at once.
+ */
+function releaseGl(canvas: HTMLCanvasElement): void {
+  const gl = canvas.getContext('webgl2');
+  if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
+  canvas.width = canvas.height = 0;
+}
+
 export class Game3D {
   width: number;
   height: number;
@@ -55,8 +66,18 @@ export class Game3D {
     if (ctx) (on ? ctx.suspend() : ctx.resume()).catch(quietAudio);
   }
 
-  /** @internal (the WebGPU renderer takes the same place when it is used) */
-  renderer: Renderer;
+  private _renderer?: Renderer;
+  /** An empty canvas that holds the game's place until WebGPU or WebGL 2 is chosen. */
+  private placeholder?: HTMLCanvasElement;
+  /**
+   * @internal The renderer (the WebGPU renderer takes the same place when it is used). Asking for it before WebGPU
+   * has been decided starts WebGL 2 at once, as before.
+   */
+  get renderer(): Renderer {
+    if (!this._renderer) this.startWebGl();
+    return this._renderer!;
+  }
+  set renderer(r: Renderer) { this._renderer = r; }
   /** @internal */
   readonly hud: HTMLDivElement;
   /** @internal */
@@ -80,18 +101,25 @@ export class Game3D {
     this.width = opts.width ?? (this.parentEl.clientWidth || window.innerWidth);
     this.height = opts.height ?? (this.parentEl.clientHeight || window.innerHeight);
 
-    this.renderer = new Renderer({ antialias: opts.antialias !== false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadows = opts.shadows !== false;
     this.clear = colorToLinear(opts.background ?? '#14141f');
-    this.renderer.clearColor = [...this.clear] as [number, number, number];
 
     // A wrapper holds the canvas and the on-screen text layer on top.
     this.wrap = document.createElement('div');
     Object.assign(this.wrap.style, { position: 'relative', overflow: 'hidden', margin: '0 auto', touchAction: 'none' });
     this.hud = document.createElement('div');
     Object.assign(this.hud.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '2' });
-    const canvas = this.renderer.domElement;
+    // WebGPU is tried first, without making a WebGL 2 context that would be thrown away. WebGL 2 is made only
+    // if WebGPU is not used (or if something asks for the renderer before WebGPU is ready).
+    const tryGpu = opts.renderer !== 'webgl' && !!(navigator as Navigator & { gpu?: unknown }).gpu;
+    let canvas: HTMLCanvasElement;
+    if (tryGpu) {
+      canvas = this.placeholder = document.createElement('canvas');
+      canvas.width = this.width;
+      canvas.height = this.height;
+    } else {
+      this._renderer = this.makeWebGl();
+      canvas = this._renderer.domElement;
+    }
     canvas.style.display = 'block';
     this.wrap.append(canvas, this.hud);
     this.parentEl.appendChild(this.wrap);
@@ -100,17 +128,31 @@ export class Game3D {
     this.resize();
     window.addEventListener('resize', this.onWindowResize);
 
-    if (opts.renderer !== 'webgl') this.gpuReady = this.useWebGpu(opts.renderer === 'webgpu');
+    if (tryGpu) this.gpuReady = this.chooseRenderer(opts.renderer === 'webgpu');
 
     const loop = (t: number) => {
       if (this.destroyed) return;
-      this.frame(t);
+      // Ask for the next frame first: one frame that fails must never stop the game for good.
       requestAnimationFrame(loop);
+      if (!this._renderer || this.contextLost) return;
+      // The browser says the graphics are lost a moment after it happens: do not draw in between.
+      const gl = (this._renderer as unknown as { gl?: WebGL2RenderingContext }).gl;
+      if (!this.gpu && gl?.isContextLost()) return;
+      try {
+        this.frame(t);
+      } catch (e) {
+        if (!this.gpu && gl?.isContextLost()) return;   // lost during this frame: the restore code takes over
+        this.frameErrors++;
+        if (this.frameErrors <= 3) console.error('[Roar.js] A frame failed (the game keeps going):', e);
+        if (this.frameErrors === 3) console.error('[Roar.js] More frame errors are not shown.');
+      }
     };
     requestAnimationFrame(loop);
   }
 
   private onWindowResize = () => this.resize();
+  /** Frames that threw an error (only the first 3 are reported). */
+  private frameErrors = 0;
   private destroyed = false;
 
   /**
@@ -125,10 +167,11 @@ export class Game3D {
     if (this.scene) this.drop(this.scene);
     this.pending = this.scene = undefined;
     window.removeEventListener('resize', this.onWindowResize);
+    clearTimeout(this.lostTimer);
     this.input.destroy();
-    const r = this.renderer as unknown as { destroy?: () => void };
-    if (this.gpu) r.destroy?.();
-    else this.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    const r = this._renderer as unknown as { destroy?: () => void; domElement?: HTMLCanvasElement } | undefined;
+    if (this.gpu) r?.destroy?.();
+    else if (r?.domElement) releaseGl(r.domElement);
     this.wrap.remove();
   }
 
@@ -137,30 +180,123 @@ export class Game3D {
   /** The graphics system drawing the game: 'webgpu' or 'webgl'. */
   get rendererName(): 'webgpu' | 'webgl' { return this.gpu ? 'webgpu' : 'webgl'; }
 
-  /** Swap in the WebGPU renderer when the browser can run it (its code downloads only then). */
-  private async useWebGpu(allowSoftware: boolean): Promise<void> {
-    let gpu: Awaited<ReturnType<typeof import('../engine3d/gpu/GpuRenderer')['makeGpuRenderer']>>;
+  /** A WebGL 2 renderer with this game's settings. Throws a clear message if the browser has no WebGL 2. */
+  private makeWebGl(): Renderer {
+    const r = new Renderer({ antialias: this.opts.antialias !== false });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.shadows = this.opts.shadows !== false;
+    r.clearColor = [...this.clear] as [number, number, number];
+    this.watchContext(r);
+    return r;
+  }
+
+  /** True while the WebGL 2 graphics are lost (nothing is drawn; the game waits). */
+  private contextLost = false;
+  private lostTimer?: ReturnType<typeof setTimeout>;
+  /** How many times the graphics were rebuilt after being lost (for tests). */
+  restored = 0;
+
+  /**
+   * If the browser loses the WebGL 2 graphics (a driver reset, too many games open, a phone sending the tab to the
+   * background), wait for them to come back, then carry on with a fresh renderer: pictures and shapes are sent
+   * to the graphics card again as they are drawn. If they do not come back within 3 seconds, try anyway.
+   */
+  private watchContext(r: Renderer): void {
+    const c = r.domElement;
+    c.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();   // ask the browser to give the graphics back
+      if (this._renderer !== r || this.destroyed) return;
+      this.contextLost = true;
+      console.warn('[Roar.js] The graphics were lost (for example a driver reset). The game waits for them to come back.');
+      clearTimeout(this.lostTimer);
+      this.lostTimer = setTimeout(() => void this.rebuildWebGl(r), 3000);
+    });
+    c.addEventListener('webglcontextrestored', () => {
+      if (this._renderer !== r || this.destroyed) return;
+      void this.rebuildWebGl(r);
+    });
+  }
+
+  private async rebuildWebGl(old: Renderer, tries = 0): Promise<void> {
+    clearTimeout(this.lostTimer);
+    if (this.destroyed || this._renderer !== old) return;
+    let gl: Renderer;
+    try {
+      gl = await this.carryOver(new Renderer({ antialias: this.opts.antialias !== false }), old);
+      if (this.destroyed || this._renderer !== old) { releaseGl(gl.domElement); return; }
+    } catch {
+      // Still no graphics: try again a little later (up to a minute).
+      if (tries < 20) this.lostTimer = setTimeout(() => void this.rebuildWebGl(old, tries + 1), 3000);
+      else console.error('[Roar.js] The graphics did not come back. Reload the page to keep playing.');
+      return;
+    }
+    this.watchContext(gl);
+    this._renderer = gl;
+    this.gpu = false;
+    this.install(gl.domElement);
+    this.contextLost = false;
+    this.restored++;
+    console.info('[Roar.js] The graphics are back.');
+  }
+
+  /** Give a new WebGL 2 renderer the old one's settings, glow and screen effects (from WebGL 2 or WebGPU). */
+  private async carryOver(gl: Renderer, from: Renderer): Promise<Renderer> {
+    gl.setPixelRatio(from.getPixelRatio());
+    gl.shadows = from.shadows;
+    gl.clearColor = [...from.clearColor] as [number, number, number];
+    gl.fx = from.fx;
+    gl.glow = from.glow;
+    for (const [k, v] of from.post) gl.post.set(k, v);
+    if (gl.post.size) {
+      const { PostChain } = await import('../engine3d/post');
+      gl.postChain = new PostChain(gl.postHost());
+    }
+    gl.time = from.time;
+    return gl;
+  }
+
+  /** Put a renderer's canvas where the game is shown, and listen to keys and the mouse on it. */
+  private install(canvas: HTMLCanvasElement): void {
+    canvas.style.display = 'block';
+    const old = this.placeholder ?? (this.wrap.firstElementChild !== this.hud ? this.wrap.firstElementChild : null);
+    if (old && old.parentNode === this.wrap) this.wrap.replaceChild(canvas, old);
+    else this.wrap.prepend(canvas);
+    this.placeholder = undefined;
+    this.input.destroy();
+    this.input = new Input(canvas, this.width, this.height);
+    this.resize();
+  }
+
+  /** Start WebGL 2 now (WebGPU is not used, or something needed the renderer before WebGPU was ready). */
+  private startWebGl(): void {
+    if (this._renderer) return;
+    this._renderer = this.makeWebGl();
+    this.gpu = false;
+    this.install(this._renderer.domElement);
+  }
+
+  /**
+   * Choose the graphics system: WebGPU when the browser can run it (its code downloads only then), else WebGL 2.
+   * WebGPU trouble is never fatal: unavailable, a refused adapter or device, or an error all lead to WebGL 2.
+   */
+  private async chooseRenderer(allowSoftware: boolean): Promise<void> {
+    let gpu: Awaited<ReturnType<typeof import('../engine3d/gpu/GpuRenderer')['makeGpuRenderer']>> = null;
     try {
       const { makeGpuRenderer } = await import('../engine3d/gpu/GpuRenderer');
       gpu = await makeGpuRenderer(undefined, { allowSoftware });
     } catch (e) {
       console.warn('[Roar.js] WebGPU could not start, using WebGL 2:', e);
-      return; // the WebGL 2 renderer made at the start keeps drawing
     }
-    if (!gpu) return;
-    if (this.destroyed) { gpu.destroy(); return; }
-    const old = this.renderer;
-    gpu.setPixelRatio(old.getPixelRatio());
-    gpu.shadows = old.shadows;
-    gpu.clearColor = [...old.clearColor] as [number, number, number];
-    gpu.canvas.style.display = 'block';
-    this.wrap.replaceChild(gpu.canvas, old.domElement);
-    this.renderer = gpu as unknown as Renderer;
+    if (this.destroyed) { gpu?.destroy(); return; }
+    if (!gpu) { this.startWebGl(); return; }
+    const old = this._renderer;   // WebGL 2 made early because something needed it before WebGPU was ready
+    gpu.setPixelRatio(old ? old.getPixelRatio() : Math.min(window.devicePixelRatio || 1, 2));
+    gpu.shadows = old ? old.shadows : this.opts.shadows !== false;
+    gpu.clearColor = [...(old ? old.clearColor : this.clear)] as [number, number, number];
+    this._renderer = gpu as unknown as Renderer;
     this.gpu = true;
-    this.input.destroy();
-    this.input = new Input(gpu.canvas, this.width, this.height);
-    this.resize();
-    old.domElement.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    this.install(gpu.canvas);
+    if (old) releaseGl(old.domElement);
     // If the graphics card stops (a driver reset, for example), carry on with WebGL 2.
     void gpu.lost.then((info) => {
       if (this.destroyed || info?.reason === 'destroyed' || (this.renderer as unknown) !== gpu) return;
@@ -174,27 +310,14 @@ export class Game3D {
    * pictures and shapes are sent to the graphics card again as they are drawn.
    */
   async useWebGl(): Promise<void> {
-    if (!this.gpu) return;
-    const gpu = this.renderer as unknown as { canvas: HTMLCanvasElement; destroy(): void; fx?: unknown; glow: Renderer['glow']; post: Renderer['post'] };
-    const gl = new Renderer({ antialias: this.opts.antialias !== false });
-    gl.setPixelRatio(this.renderer.getPixelRatio());
-    gl.shadows = this.renderer.shadows;
-    gl.clearColor = [...this.renderer.clearColor] as [number, number, number];
-    gl.fx = gpu.fx as Renderer['fx'];
-    gl.glow = gpu.glow;
-    for (const [k, v] of gpu.post) gl.post.set(k, v);
-    if (gl.post.size) {
-      const { PostChain } = await import('../engine3d/post');
-      gl.postChain = new PostChain(gl.postHost());
-    }
-    gl.time = this.renderer.time;
-    gl.domElement.style.display = 'block';
-    this.wrap.replaceChild(gl.domElement, gpu.canvas);
-    this.renderer = gl;
+    if (!this.gpu || !this._renderer) return;
+    const gpu = this._renderer as unknown as { destroy(): void };
+    const gl = await this.carryOver(new Renderer({ antialias: this.opts.antialias !== false }), this._renderer);
+    if (this.destroyed || !this.gpu) { releaseGl(gl.domElement); return; }
+    this.watchContext(gl);
+    this._renderer = gl;
     this.gpu = false;
-    this.input.destroy();
-    this.input = new Input(gl.domElement, this.width, this.height);
-    this.resize();
+    this.install(gl.domElement);
     try { gpu.destroy(); } catch { /* a lost card may already be gone */ }
   }
 
@@ -211,6 +334,7 @@ export class Game3D {
 
   /** Change to another scene. */
   async go(next: Scene3DClass | Scene3D): Promise<void> {
+    if (this.gpuReady && !this._renderer) await this.gpuReady.catch(() => undefined);   // WebGPU or WebGL 2 first
     // Clear away the scene on screen and any scene still getting ready (the newest change wins).
     if (this.scene) this.drop(this.scene);
     if (this.pending) this.drop(this.pending);
@@ -333,15 +457,16 @@ export class Game3D {
       const k = Math.min(availW / this.opts.width!, availH / this.opts.height!);
       this.width = this.opts.width!;
       this.height = this.opts.height!;
-      this.renderer.setSize(this.width, this.height, false);
+      this._renderer?.setSize(this.width, this.height, false);
       const cssW = Math.floor(this.width * k);
       const cssH = Math.floor(this.height * k);
-      Object.assign(this.canvas.style, { width: `${cssW}px`, height: `${cssH}px` });
+      Object.assign((this._renderer?.domElement ?? this.placeholder)!.style, { width: `${cssW}px`, height: `${cssH}px` });
       Object.assign(this.wrap.style, { width: `${cssW}px`, height: `${cssH}px` });
     } else {
       this.width = isBody ? window.innerWidth : this.parentEl.clientWidth || window.innerWidth;
       this.height = isBody ? window.innerHeight : this.parentEl.clientHeight || window.innerHeight;
-      this.renderer.setSize(this.width, this.height);
+      if (this._renderer) this._renderer.setSize(this.width, this.height);
+      else if (this.placeholder) Object.assign(this.placeholder.style, { width: `${this.width}px`, height: `${this.height}px` });
       Object.assign(this.wrap.style, { width: `${this.width}px`, height: `${this.height}px` });
     }
     this.input.setSize(this.width, this.height);
