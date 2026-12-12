@@ -6,14 +6,14 @@
  * Downloaded only when a game asks for WebGPU and the browser has it.
  * @internal
  */
-import { mat4, type Mat4 } from '../math';
+import { mat4, Vec3, type Mat4 } from '../math';
 import {
   AmbientLight, Camera, DirectionalLight, Geometry, HemisphereLight, InstancedMesh, Line, Mesh, Node3D,
   PointLight, Points, Scene, SkinnedMesh, SpotLight, Sprite, Texture,
 } from '../scene';
-import { BLUR, BRIGHT, COMPOSITE, DEPTH, LINE, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
+import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
 
-const FRAME_SIZE = 864;
+const FRAME_SIZE = 880;
 const DRAW_STRIDE = 256;
 const DRAW_SIZE = 192;
 const SAMPLES = 4;
@@ -23,6 +23,12 @@ const CLIP_FIX = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.5, 0, 0, 0, 0
 
 interface GpuGeo { buffers: (GPUBuffer | null)[]; index: GPUBuffer | null; indexFormat: GPUIndexFormat; count: number; version: number; colorSize: number; edges?: { buf: GPUBuffer; count: number } }
 interface GpuTex { tex: GPUTexture; view: GPUTextureView; version: number }
+
+interface Lists {
+  meshes: Mesh[]; lines: Line[]; points: Points[]; sprites: Sprite[]; flames: Mesh[]; reflectors: Mesh[];
+  dirs: DirectionalLight[]; pts: PointLight[]; spots: SpotLight[];
+  hemi: { sky: number[]; ground: number[] }; ambient: number[];
+}
 
 const said = new Set<string>();
 function note(what: string): void {
@@ -64,7 +70,7 @@ export class GpuRenderer {
   private drawBuf: GPUBuffer;
   private drawCap = 0;
   private drawData = new Float32Array(0);
-  private layouts: { frame: GPUBindGroupLayout; draw: GPUBindGroupLayout; mip: GPUBindGroupLayout; sky: GPUBindGroupLayout; bake: GPUBindGroupLayout };
+  private layouts: { frame: GPUBindGroupLayout; draw: GPUBindGroupLayout; mip: GPUBindGroupLayout; sky: GPUBindGroupLayout; bake: GPUBindGroupLayout; refl: GPUBindGroupLayout; bulb: GPUBindGroupLayout };
   private pipeLayout: GPUPipelineLayout;
   private pipelines = new Map<string, GPURenderPipeline>();
   private modules = new Map<string, GPUShaderModule>();
@@ -78,12 +84,18 @@ export class GpuRenderer {
   private shadowSize = 0;
   private dummyShadow: GPUTexture;
   private compareSampler: GPUSampler;
-  private frameGroup?: GPUBindGroup;
-  private frameGroupKey = '';
   private skyEnv?: { tex: GPUTexture; version: number };
   private skyBuf: GPUBuffer;
   private bgBuf: GPUBuffer;
   private envSampler: GPUSampler;
+  private dummyCube: GPUTexture;
+  private bulbCube?: GPUTexture;
+  private bulbBuf: GPUBuffer;
+  /** Pipeline state for the pass being drawn: samples (4 on screen, 1 for reflections) and mirrored winding. */
+  private samples = SAMPLES;
+  private mirrored = false;
+  private mirrors = new WeakMap<Mesh, { tex: GPUTexture; depth: GPUTexture; frame: GPUBuffer; bg: GPUBuffer; uni: GPUBuffer; matrix: Float32Array; ok: boolean; w: number; h: number }>();
+  private seeds = new WeakMap<Mesh, number>();
   private drawGroups = new Map<string, GPUBindGroup>();
   private mipPipelines = new Map<string, GPURenderPipeline>();
 
@@ -102,7 +114,14 @@ export class GpuRenderer {
         { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
         { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: 'cube' } },
       ] }),
+      refl: d.createBindGroupLayout({ entries: [
+        { binding: 0, visibility: vis, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      ] }),
+      bulb: d.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 80 } }] }),
       sky: d.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
@@ -137,6 +156,8 @@ export class GpuRenderer {
     this.compareSampler = d.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
     this.skyBuf = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.bgBuf = d.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.dummyCube = d.createTexture({ size: [1, 1, 6], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+    this.bulbBuf = d.createBuffer({ size: 256 * 6, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.envSampler = d.createSampler({ addressModeU: 'repeat', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
   }
 
@@ -164,101 +185,56 @@ export class GpuRenderer {
   render(scene: Scene, camera: Camera): void {
     const d = this.device;
     this.info.drawCalls = 0;
-    if (this.post.size) note('Screen effects (glow works)');
-    this.hdr = !!this.glow;
-    this.out = this.hdr ? 'rgba16float' : this.format;
+    if (this.post.size) note('Screen effects other than glow');
     scene.updateWorld();
     if (!camera.manual) {
       if (!camera.parent) camera.updateWorld();
       camera.updateView();
       camera.updateProjection();
     }
-    const meshes: Mesh[] = [], lines: Line[] = [], points: Points[] = [], sprites: Sprite[] = [];
-    const dirs: DirectionalLight[] = [], pts: PointLight[] = [], spots: SpotLight[] = [];
-    const hemi = { sky: [0, 0, 0], ground: [0, 0, 0] };
-    const ambient = [0, 0, 0];
+    const L: Lists = { meshes: [], lines: [], points: [], sprites: [], flames: [], reflectors: [], dirs: [], pts: [], spots: [], hemi: { sky: [0, 0, 0], ground: [0, 0, 0] }, ambient: [0, 0, 0] };
     const visit = (n: Node3D) => {
       if (!n.visible) return;
       if (n instanceof Mesh) {
-        if (n.material.kind === 'standard') meshes.push(n);
-        else note(n.material.kind === 'flame' ? 'Fire' : 'Mirrors and water');
-      } else if (n instanceof Line) lines.push(n);
-      else if (n instanceof Points) points.push(n);
-      else if (n instanceof Sprite) sprites.push(n);
-      else if (n instanceof DirectionalLight) dirs.push(n);
-      else if (n instanceof SpotLight) spots.push(n);
-      else if (n instanceof PointLight) { pts.push(n); if (n.castShadow) note('Bulb shadows'); }
+        const k = n.material.kind;
+        if (k === 'standard') L.meshes.push(n);
+        else if (k === 'flame') L.flames.push(n);
+        else L.reflectors.push(n);
+      } else if (n instanceof Line) L.lines.push(n);
+      else if (n instanceof Points) L.points.push(n);
+      else if (n instanceof Sprite) L.sprites.push(n);
+      else if (n instanceof DirectionalLight) L.dirs.push(n);
+      else if (n instanceof SpotLight) L.spots.push(n);
+      else if (n instanceof PointLight) L.pts.push(n);
       else if (n instanceof HemisphereLight) {
-        for (let i = 0; i < 3; i++) { hemi.sky[i] += n.color[i] * n.intensity; hemi.ground[i] += n.groundColor[i] * n.intensity; }
-      } else if (n instanceof AmbientLight) for (let i = 0; i < 3; i++) ambient[i] += n.color[i] * n.intensity;
+        for (let i = 0; i < 3; i++) { L.hemi.sky[i] += n.color[i] * n.intensity; L.hemi.ground[i] += n.groundColor[i] * n.intensity; }
+      } else if (n instanceof AmbientLight) for (let i = 0; i < 3; i++) L.ambient[i] += n.color[i] * n.intensity;
       for (const c of n.children) visit(c);
     };
     visit(scene);
     if (scene.sky?.volume) note('3D clouds (flat clouds are drawn instead)');
     if (scene.sky?.shadows) note('Cloud shadows');
     const env = this.prepareSky(scene);
-    for (const m of meshes) if (m instanceof SkinnedMesh && m.skeleton) m.skeleton.update(m.worldMatrix);
+    for (const m of L.meshes) if (m instanceof SkinnedMesh && m.skeleton) m.skeleton.update(m.worldMatrix);
 
-    // ---- Frame values ----
-    const shadowLight = this.shadows ? dirs.find((l) => l.castShadow) : undefined;
-    const fd = new Float32Array(FRAME_SIZE / 4);
-    fd.set(camera.view, 0);
-    fd.set(mat4.multiply(mat4.create(), CLIP_FIX, camera.projection), 16);
-    let lightVP: Mat4 = mat4.create();
-    if (shadowLight) {
-      const from = shadowLight.worldPosition(), to = shadowLight.target.worldPosition();
-      const view = mat4.lookAt(mat4.create(), from, to);
-      const a = shadowLight.shadow.area;
-      const proj = mat4.ortho(mat4.create(), -a, a, -a, a, shadowLight.shadow.near, shadowLight.shadow.far);
-      lightVP = mat4.multiply(mat4.create(), mat4.multiply(mat4.create(), CLIP_FIX, proj), view);
-    }
-    fd.set(lightVP, 32);
-    const cam = camera.worldPosition();
-    fd.set([cam.x, cam.y, cam.z, this.exposure], 48);
-    fd.set([...hemi.sky, scene.envStrength], 52);
-    fd.set([...hemi.ground, this.time], 56);
-    const lit = dirs.slice(0, MAX_DIR);
-    fd.set([...ambient, shadowLight ? lit.indexOf(shadowLight) : -1], 60);
-    fd.set([...(scene.fog?.color ?? [0, 0, 0]), scene.fog ? 1 : 0], 64);
-    const size = shadowLight?.shadow.mapSize ?? 1;
-    fd.set([scene.fog?.near ?? 0, scene.fog?.far ?? 1, shadowLight?.shadow.bias ?? 0, shadowLight?.shadow.normalBias ?? 0], 68);
-    fd.set([1 / size, 1 / size, lit.length, Math.min(pts.length, MAX_POINT)], 72);
-    fd.set([Math.min(spots.length, MAX_SPOT), env?.maxLod ?? 0, 0, 0], 76);
-    let o = 80;
-    lit.forEach((l, i) => {
-      const v = l.worldPosition().sub(l.target.worldPosition()).normalize();
-      fd.set([v.x, v.y, v.z, 0], o + i * 4);
-      fd.set([l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, 0], o + (MAX_DIR + i) * 4);
-    });
-    o += MAX_DIR * 8;
-    pts.slice(0, MAX_POINT).forEach((l, i) => {
-      const v = l.worldPosition();
-      fd.set([v.x, v.y, v.z, l.range], o + i * 4);
-      fd.set([l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, 0], o + (MAX_POINT + i) * 4);
-    });
-    o += MAX_POINT * 8;
-    spots.slice(0, MAX_SPOT).forEach((l, i) => {
-      const v = l.worldPosition();
-      const dir = l.target.worldPosition().sub(v).normalize();
-      fd.set([v.x, v.y, v.z, l.range], o + i * 4);
-      fd.set([dir.x, dir.y, dir.z, Math.cos(l.angle)], o + (MAX_SPOT + i) * 4);
-      fd.set([l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, Math.cos(l.angle * (1 - l.penumbra))], o + (MAX_SPOT * 2 + i) * 4);
-    });
-    d.queue.writeBuffer(this.frameBuf, 0, fd);
+    // ---- Shadows: the sun's flat picture and the bulb's cube picture ----
+    const shadowLight = this.shadows ? L.dirs.find((l) => l.castShadow) : undefined;
+    const bulb = this.shadows ? L.pts.slice(0, MAX_POINT).find((l) => l.castShadow) : undefined;
+    const bulbFar = bulb ? (bulb.range > 0 ? bulb.range : 50) : 1;
+    const frame = this.frameData(scene, camera, L, shadowLight, env?.maxLod ?? 0, bulb, bulbFar);
+    d.queue.writeBuffer(this.frameBuf, 0, frame);
 
-    // Points keep their size on screen like WebGL's point sprites.
     this.pointScale = (this.canvas.height / 2) / Math.tan((camera.fov * Math.PI) / 360);
     // ---- Per-draw values (one slot per drawn thing) ----
-    const drawn: Node3D[] = [...meshes, ...lines, ...points, ...sprites];
+    const drawn: Node3D[] = [...L.meshes, ...L.lines, ...L.points, ...L.sprites, ...L.flames];
     if (drawn.length > this.drawCap) this.drawBuf = this.growDraw(drawn.length * 2);
     const slot = new Map<Node3D, number>();
     drawn.forEach((n, i) => { slot.set(n, i); this.writeDraw(i, n); });
     d.queue.writeBuffer(this.drawBuf, 0, this.drawData, 0, (drawn.length * DRAW_STRIDE) / 4);
 
     const enc = d.createCommandEncoder();
-
-    // ---- Sun shadow ----
     let shadowTex = this.dummyShadow;
+    const envTex = env?.tex ?? this.white.tex;
     if (shadowLight) {
       if (!this.shadowTex || this.shadowSize !== shadowLight.shadow.mapSize) {
         this.shadowTex?.destroy();
@@ -266,10 +242,10 @@ export class GpuRenderer {
         this.shadowTex = d.createTexture({ size: [this.shadowSize, this.shadowSize], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
       }
       shadowTex = this.shadowTex;
-      // The frame group samples the shadow picture, so the shadow pass uses its own group with the dummy.
+      // The frame group samples the shadow pictures, so shadow passes use one with stand-ins.
       const pass = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
-      pass.setBindGroup(0, this.frameGroupFor(this.dummyShadow, env?.tex ?? this.white.tex));
-      for (const m of meshes) {
+      pass.setBindGroup(0, this.frameGroupFor(this.frameBuf, this.dummyShadow, envTex, this.dummyCube));
+      for (const m of L.meshes) {
         if (!m.castShadow) continue;
         const geo = this.gpuGeo(m.geometry, m instanceof InstancedMesh ? m : undefined);
         pass.setPipeline(this.pipeline('depth', m, geo, true));
@@ -278,8 +254,16 @@ export class GpuRenderer {
       }
       pass.end();
     }
+    const cube = bulb ? this.renderBulbShadow(enc, bulb, bulbFar, L.meshes, slot) : this.dummyCube;
+
+    // ---- Mirrors and water: the world again from a mirrored camera, into each surface's picture ----
+    for (const r of L.reflectors) this.renderReflection(enc, r, scene, camera, L, slot, frame, shadowTex, envTex, cube, env);
 
     // ---- Main pass (into a bright-colour picture first when glow is on) ----
+    this.hdr = !!this.glow;
+    this.out = this.hdr ? 'rgba16float' : this.format;
+    this.samples = SAMPLES;
+    this.mirrored = false;
     const W = this.canvas.width, H = this.canvas.height;
     if (!this.msaa || this.msaa.width !== W || this.msaa.height !== H) {
       this.msaa?.destroy(); this.depth?.destroy();
@@ -296,20 +280,9 @@ export class GpuRenderer {
         : { view: this.msaa.createView(), resolveTarget: out.createView(), clearValue: { r: encS(bg[0]), g: encS(bg[1]), b: encS(bg[2]), a: 1 }, loadOp: 'clear', storeOp: 'discard' }],
       depthStencilAttachment: { view: this.depth!.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
-    if (env && scene.skyBackground) this.drawSky(pass, scene, camera, env);
-    pass.setBindGroup(0, this.frameGroupFor(shadowTex, env?.tex ?? this.white.tex));
-    const useEnv = !!env && scene.envStrength > 0;
-    const viewZ = (n: Node3D) => { const m = n.worldMatrix, v = camera.view; return v[2] * m[12] + v[6] * m[13] + v[10] * m[14] + v[14]; };
-    const opaque = meshes.filter((m) => !m.material.transparent);
-    const later: Node3D[] = [...meshes.filter((m) => m.material.transparent), ...lines.filter((l) => l.material.transparent), ...points, ...sprites].sort((a, b) => viewZ(a) - viewZ(b));
-    for (const m of opaque) this.drawMesh(pass, m, slot.get(m)!, useEnv);
-    for (const l of lines) if (!l.material.transparent) this.drawLine(pass, l, slot.get(l)!);
-    for (const n of later) {
-      if (n instanceof Mesh) this.drawMesh(pass, n, slot.get(n)!, useEnv);
-      else if (n instanceof Line) this.drawLine(pass, n, slot.get(n)!);
-      else if (n instanceof Points) this.drawPoints(pass, n, slot.get(n)!);
-      else this.drawSprite(pass, n as Sprite, slot.get(n)!);
-    }
+    if (env && scene.skyBackground) this.drawSky(pass, scene, camera, env, this.bgBuf);
+    pass.setBindGroup(0, this.frameGroupFor(this.frameBuf, shadowTex, envTex, cube));
+    this.drawLists(pass, L, camera, slot, !!env && scene.envStrength > 0, true, scene);
     pass.end();
     if (hdrT) this.glowPasses(enc, hdrT, out);
     const want = this.wanted.splice(0);
@@ -321,6 +294,267 @@ export class GpuRenderer {
     }
     d.queue.submit([enc.finish()]);
     if (read) void this.readBack(read, row, W, H).then((img) => want.forEach((f) => f(img)));
+  }
+
+  /** Everything after the sky: solid things, lines, then see-through things back to front (and the surfaces and fire). */
+  private drawLists(pass: GPURenderPassEncoder, L: Lists, camera: Camera, slot: Map<Node3D, number>, useEnv: boolean, withReflectors: boolean, scene: Scene): void {
+    const viewZ = (n: Node3D) => { const m = n.worldMatrix, v = camera.view; return v[2] * m[12] + v[6] * m[13] + v[10] * m[14] + v[14]; };
+    for (const m of L.meshes) if (!m.material.transparent) this.drawMesh(pass, m, slot.get(m)!, useEnv);
+    for (const l of L.lines) if (!l.material.transparent) this.drawLine(pass, l, slot.get(l)!);
+    if (withReflectors) for (const r of L.reflectors) if (!r.material.transparent) this.drawReflector(pass, r, scene);
+    const later: Node3D[] = [
+      ...L.meshes.filter((m) => m.material.transparent), ...L.lines.filter((l) => l.material.transparent), ...L.points, ...L.sprites, ...L.flames,
+      ...(withReflectors ? L.reflectors.filter((r) => r.material.transparent) : []),
+    ].sort((a, b) => viewZ(a) - viewZ(b));
+    for (const n of later) {
+      if (n instanceof Mesh) {
+        if (n.material.kind === 'flame') this.drawFlame(pass, n, slot.get(n)!);
+        else if (n.material.kind === 'standard') this.drawMesh(pass, n, slot.get(n)!, useEnv);
+        else this.drawReflector(pass, n, scene);
+      } else if (n instanceof Line) this.drawLine(pass, n, slot.get(n)!);
+      else if (n instanceof Points) this.drawPoints(pass, n, slot.get(n)!);
+      else this.drawSprite(pass, n as Sprite, slot.get(n)!);
+    }
+  }
+
+  /** Camera, lights, fog and shadow values for one view. */
+  private frameData(scene: Scene, camera: Camera, L: Lists, shadowLight: DirectionalLight | undefined, envLod: number, bulb: PointLight | undefined, bulbFar: number, view = camera.view, proj = camera.projection, camPos = camera.worldPosition()): Float32Array<ArrayBuffer> {
+    const fd = new Float32Array(FRAME_SIZE / 4);
+    fd.set(view, 0);
+    fd.set(mat4.multiply(mat4.create(), CLIP_FIX, proj), 16);
+    let lightVP: Mat4 = mat4.create();
+    if (shadowLight) {
+      const from = shadowLight.worldPosition(), to = shadowLight.target.worldPosition();
+      const lv = mat4.lookAt(mat4.create(), from, to);
+      const a = shadowLight.shadow.area;
+      const lp = mat4.ortho(mat4.create(), -a, a, -a, a, shadowLight.shadow.near, shadowLight.shadow.far);
+      lightVP = mat4.multiply(mat4.create(), mat4.multiply(mat4.create(), CLIP_FIX, lp), lv);
+    }
+    fd.set(lightVP, 32);
+    fd.set([camPos.x, camPos.y, camPos.z, this.exposure], 48);
+    fd.set([...L.hemi.sky, scene.envStrength], 52);
+    fd.set([...L.hemi.ground, this.time], 56);
+    const lit = L.dirs.slice(0, MAX_DIR);
+    fd.set([...L.ambient, shadowLight ? lit.indexOf(shadowLight) : -1], 60);
+    fd.set([...(scene.fog?.color ?? [0, 0, 0]), scene.fog ? 1 : 0], 64);
+    const size = shadowLight?.shadow.mapSize ?? 1;
+    fd.set([scene.fog?.near ?? 0, scene.fog?.far ?? 1, shadowLight?.shadow.bias ?? 0, shadowLight?.shadow.normalBias ?? 0], 68);
+    fd.set([1 / size, 1 / size, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
+    fd.set([Math.min(L.spots.length, MAX_SPOT), envLod, 0, 0], 76);
+    let o = 80;
+    lit.forEach((l, i) => {
+      const v = l.worldPosition().sub(l.target.worldPosition()).normalize();
+      fd.set([v.x, v.y, v.z, 0], o + i * 4);
+      fd.set([l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, 0], o + (MAX_DIR + i) * 4);
+    });
+    o += MAX_DIR * 8;
+    const pts = L.pts.slice(0, MAX_POINT);
+    pts.forEach((l, i) => {
+      const v = l.worldPosition();
+      fd.set([v.x, v.y, v.z, l.range], o + i * 4);
+      fd.set([l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, 0], o + (MAX_POINT + i) * 4);
+    });
+    o += MAX_POINT * 8;
+    L.spots.slice(0, MAX_SPOT).forEach((l, i) => {
+      const v = l.worldPosition();
+      const dir = l.target.worldPosition().sub(v).normalize();
+      fd.set([v.x, v.y, v.z, l.range], o + i * 4);
+      fd.set([dir.x, dir.y, dir.z, Math.cos(l.angle)], o + (MAX_SPOT + i) * 4);
+      fd.set([l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, Math.cos(l.angle * (1 - l.penumbra))], o + (MAX_SPOT * 2 + i) * 4);
+    });
+    o += MAX_SPOT * 12;
+    fd.set([bulb ? pts.indexOf(bulb) : -1, bulbFar, bulb?.shadow.bias ?? 0.005, 0], o);
+    return fd;
+  }
+
+  /** The bulb's six-sided shadow picture (distance from the bulb). */
+  private renderBulbShadow(enc: GPUCommandEncoder, light: PointLight, far: number, meshes: Mesh[], slot: Map<Node3D, number>): GPUTexture {
+    const d = this.device, size = light.shadow.mapSize;
+    if (!this.bulbCube || this.bulbCube.width !== size) {
+      this.bulbCube?.destroy();
+      this.bulbCube = d.createTexture({ size: [size, size, 6], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    }
+    const pos = light.worldPosition();
+    const proj = mat4.perspective(mat4.create(), Math.PI / 2, 1, light.shadow.near, far);
+    // Same faces and up directions as WebGL; WebGPU draws with y downwards, so the picture is flipped back here.
+    const flipY = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    const faces: [number[], number[]][] = [
+      [[1, 0, 0], [0, -1, 0]], [[-1, 0, 0], [0, -1, 0]], [[0, 1, 0], [0, 0, 1]],
+      [[0, -1, 0], [0, 0, -1]], [[0, 0, 1], [0, -1, 0]], [[0, 0, -1], [0, -1, 0]],
+    ];
+    const data = new Float32Array(64 * 6);
+    faces.forEach(([dir, up], i) => {
+      const view = mat4.lookAt(mat4.create(), pos, new Vec3(pos.x + dir[0], pos.y + dir[1], pos.z + dir[2]), new Vec3(up[0], up[1], up[2]));
+      const vp = mat4.multiply(mat4.create(), mat4.multiply(mat4.create(), flipY, mat4.multiply(mat4.create(), CLIP_FIX, proj)), view);
+      data.set(vp, i * 64);
+      data.set([pos.x, pos.y, pos.z, far], i * 64 + 16);
+    });
+    d.queue.writeBuffer(this.bulbBuf, 0, data);
+    const group = d.createBindGroup({ layout: this.layouts.bulb, entries: [{ binding: 0, resource: { buffer: this.bulbBuf, size: 80 } }] });
+    for (let i = 0; i < 6; i++) {
+      const pass = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: this.bulbCube.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 }), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+      pass.setBindGroup(0, group, [i * 256]);
+      for (const m of meshes) {
+        if (!m.castShadow) continue;
+        const geo = this.gpuGeo(m.geometry, m instanceof InstancedMesh ? m : undefined);
+        pass.setPipeline(this.bulbPipeline(m, geo));
+        this.bindDraw(pass, m, slot.get(m)!);
+        this.drawGeo(pass, m, geo, false);
+      }
+      pass.end();
+    }
+    return this.bulbCube;
+  }
+
+  private bulbPipeline(m: Mesh, geo: GpuGeo): GPURenderPipeline {
+    const defs = new Set([...this.defines(m, geo)].filter((x) => x === 'SKINNED' || x === 'INSTANCED'));
+    const layout = this.slots(defs, geo).map((x) => x.layout);
+    const key = `bulb|${[...defs].sort()}|${layout.map((b) => (b.arrayStride === 0 ? 0 : 1)).join('')}|${geo.colorSize}`;
+    let p = this.pipelines.get(key);
+    if (!p) {
+      const mod = this.module('bulb', BULB_DEPTH, defs);
+      p = this.device.createRenderPipeline({
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.layouts.bulb, this.layouts.draw] }),
+        vertex: { module: mod, entryPoint: 'vs', buffers: layout },
+        fragment: { module: mod, entryPoint: 'fs', targets: [] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less-equal' },
+      });
+      this.pipelines.set(key, p);
+    }
+    return p;
+  }
+
+  /** Draw the world seen in a mirror or water surface into that surface's own picture (like the WebGL renderer). */
+  private renderReflection(enc: GPUCommandEncoder, m: Mesh, scene: Scene, camera: Camera, L: Lists, slot: Map<Node3D, number>, frame: Float32Array, shadowTex: GPUTexture, envTex: GPUTexture, cube: GPUTexture, env: { tex: GPUTexture; maxLod: number; plain: boolean } | null): void {
+    const d = this.device;
+    const wm = m.worldMatrix;
+    const p = new Vec3(wm[12], wm[13], wm[14]);
+    const n = new Vec3(wm[8], wm[9], wm[10]).normalize();
+    const W = Math.max(1, this.canvas.width >> 1), H = Math.max(1, this.canvas.height >> 1);
+    let r = this.mirrors.get(m);
+    if (!r || r.w !== W || r.h !== H) {
+      r?.tex.destroy(); r?.depth.destroy();
+      const buf = (size: number) => d.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      r = {
+        tex: d.createTexture({ size: [W, H], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }),
+        depth: d.createTexture({ size: [W, H], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT }),
+        frame: r?.frame ?? buf(FRAME_SIZE), bg: r?.bg ?? buf(112), uni: r?.uni ?? buf(256), matrix: new Float32Array(16), ok: false, w: W, h: H,
+      };
+      this.mirrors.set(m, r);
+    }
+    const camPos = camera.worldPosition();
+    r.ok = camPos.clone().sub(p).dot(n) > 0;
+    if (!r.ok) return;
+    const dd = p.dot(n);
+    const R = new Float32Array([
+      1 - 2 * n.x * n.x, -2 * n.x * n.y, -2 * n.x * n.z, 0,
+      -2 * n.x * n.y, 1 - 2 * n.y * n.y, -2 * n.y * n.z, 0,
+      -2 * n.x * n.z, -2 * n.y * n.z, 1 - 2 * n.z * n.z, 0,
+      2 * dd * n.x, 2 * dd * n.y, 2 * dd * n.z, 1,
+    ]);
+    const world = mat4.multiply(mat4.create(), R, camera.worldMatrix);
+    const view = mat4.invert(mat4.create(), world) ?? mat4.create();
+    const P = new Float32Array(camera.projection);
+    // Cut away everything behind the surface (oblique near plane), worked out in WebGL's clip space.
+    const nv = new Vec3(view[0] * n.x + view[4] * n.y + view[8] * n.z, view[1] * n.x + view[5] * n.y + view[9] * n.z, view[2] * n.x + view[6] * n.y + view[10] * n.z).normalize();
+    const pv = new Vec3(view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12], view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13], view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]);
+    const clip = [nv.x, nv.y, nv.z, -nv.dot(pv) - 0.02];
+    const q = [(Math.sign(clip[0]) + P[8]) / P[0], (Math.sign(clip[1]) + P[9]) / P[5], -1, (1 + P[10]) / P[14]];
+    const k = 2 / (clip[0] * q[0] + clip[1] * q[1] + clip[2] * q[2] + clip[3] * q[3]);
+    P[2] = clip[0] * k; P[6] = clip[1] * k; P[10] = clip[2] * k + 1; P[14] = clip[3] * k;
+    const mirrorPos = new Vec3(world[12], world[13], world[14]);
+    const fd = new Float32Array(frame);
+    fd.set(view, 0);
+    fd.set(mat4.multiply(mat4.create(), CLIP_FIX, P), 16);
+    fd.set([mirrorPos.x, mirrorPos.y, mirrorPos.z, this.exposure], 48);
+    d.queue.writeBuffer(r.frame, 0, fd);
+    // World → reflection picture (0..1, y downwards).
+    const bias = new Float32Array([0.5, 0, 0, 0, 0, -0.5, 0, 0, 0, 0, 1, 0, 0.5, 0.5, 0, 1]);
+    r.matrix.set(mat4.multiply(mat4.create(), bias, mat4.multiply(mat4.create(), mat4.multiply(mat4.create(), CLIP_FIX, P), view)));
+
+    this.hdr = true;
+    this.out = 'rgba16float';
+    this.samples = 1;
+    this.mirrored = true;
+    const bg = scene.background ?? this.clearColor;
+    const pass = enc.beginRenderPass({
+      colorAttachments: [{ view: r.tex.createView(), clearValue: { r: bg[0], g: bg[1], b: bg[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+      depthStencilAttachment: { view: r.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+    });
+    const mcam = { view, projection: P, worldPosition: () => mirrorPos } as unknown as Camera;
+    if (env && scene.skyBackground) this.drawSky(pass, scene, mcam, env, r.bg);
+    pass.setBindGroup(0, this.frameGroupFor(r.frame, shadowTex, envTex, cube));
+    this.drawLists(pass, L, mcam, slot, !!env && scene.envStrength > 0, false, scene);
+    pass.end();
+  }
+
+  private drawReflector(pass: GPURenderPassEncoder, m: Mesh, scene: Scene): void {
+    const d = this.device, mat = m.material, r = this.mirrors.get(m);
+    if (!r) return;
+    const water = mat.kind === 'water';
+    const u = new Float32Array(64);
+    u.set(m.worldMatrix, 0);
+    const nm = mat4.normalMatrix(new Float32Array(9), m.worldMatrix);
+    u.set([nm[0], nm[1], nm[2], 0, nm[3], nm[4], nm[5], 0, nm[6], nm[7], nm[8], 0, 0, 0, 0, 1], 16);
+    u.set(r.matrix, 32);
+    u.set([...mat.color, mat.opacity], 48);
+    u.set([mat.waves, r.ok ? 1 : 0, 0, 0], 52);
+    u.set([...(scene.background ?? this.clearColor), 1], 56);
+    d.queue.writeBuffer(r.uni, 0, u);
+    const key = `refl|${water}|${mat.transparent}|${this.out}|${this.samples}`;
+    let p = this.pipelines.get(key);
+    if (!p) {
+      const defs = new Set<string>(water ? ['WATER'] : []);
+      if (this.hdr) defs.add('HDR');
+      const mod = this.module('refl', REFLECT, defs);
+      p = d.createRenderPipeline({
+        layout: d.createPipelineLayout({ bindGroupLayouts: [this.layouts.frame, this.layouts.refl] }),
+        vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: !mat.transparent, depthCompare: 'less-equal' },
+        multisample: { count: this.samples },
+      });
+      this.pipelines.set(key, p);
+    }
+    pass.setPipeline(p);
+    pass.setBindGroup(1, d.createBindGroup({ layout: this.layouts.refl, entries: [
+      { binding: 0, resource: { buffer: r.uni } },
+      { binding: 1, resource: r.tex.createView() },
+      { binding: 2, resource: this.sampler('clamp-to-edge') },
+    ] }));
+    const geo = this.gpuGeo(m.geometry);
+    pass.setVertexBuffer(0, geo.buffers[0]!);
+    if (geo.index) { pass.setIndexBuffer(geo.index, geo.indexFormat); pass.drawIndexed(geo.count); } else pass.draw(geo.count);
+    this.info.drawCalls++;
+  }
+
+  private drawFlame(pass: GPURenderPassEncoder, m: Mesh, index: number): void {
+    const key = `flame|${this.out}|${this.samples}`;
+    let p = this.pipelines.get(key);
+    if (!p) {
+      const mod = this.module('flame', FLAME, this.hdrSet());
+      p = this.device.createRenderPipeline({
+        layout: this.pipeLayout,
+        vertex: { module: mod, entryPoint: 'vs', buffers: [
+          { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
+          { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] },
+        ] },
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
+        multisample: { count: this.samples },
+      });
+      this.pipelines.set(key, p);
+    }
+    const geo = this.gpuGeo(m.geometry);
+    pass.setPipeline(p);
+    this.bindDraw(pass, m, index);
+    pass.setVertexBuffer(0, geo.buffers[0]!);
+    pass.setVertexBuffer(1, geo.buffers[2] ?? this.defaults.uv);
+    if (geo.index) { pass.setIndexBuffer(geo.index, geo.indexFormat); pass.drawIndexed(geo.count); } else pass.draw(geo.count);
+    this.info.drawCalls++;
   }
 
   private pointScale = 1;
@@ -363,7 +597,12 @@ export class GpuRenderer {
   private writeDraw(i: number, n: Node3D): void {
     const f = this.drawData, o = (i * DRAW_STRIDE) / 4;
     f.set(n.worldMatrix, o);
-    if (n instanceof Mesh) {
+    if (n instanceof Mesh && n.material.kind === 'flame') {
+      let seed = this.seeds.get(n);
+      if (seed === undefined) { seed = Math.random(); this.seeds.set(n, seed); }
+      f.set([...n.material.color, 1], o + 32);
+      f.set([seed, 0, 0, 0], o + 36);
+    } else if (n instanceof Mesh) {
       const nm = mat4.normalMatrix(new Float32Array(9), n.worldMatrix);
       f.set([nm[0], nm[1], nm[2], 0, nm[3], nm[4], nm[5], 0, nm[6], nm[7], nm[8], 0, 0, 0, 0, 1], o + 16);
       const m = n.material;
@@ -385,18 +624,24 @@ export class GpuRenderer {
     }
   }
 
-  private frameGroupFor(shadow: GPUTexture, env: GPUTexture): GPUBindGroup {
-    const key = `${((shadow as any).__id ??= Math.random())}|${((env as any).__id ??= Math.random())}`;
-    if (this.frameGroup && this.frameGroupKey === key) return this.frameGroup;
-    this.frameGroupKey = key;
-    this.frameGroup = this.device.createBindGroup({ layout: this.layouts.frame, entries: [
-      { binding: 0, resource: { buffer: this.frameBuf } },
-      { binding: 1, resource: shadow.createView() },
-      { binding: 2, resource: this.compareSampler },
-      { binding: 3, resource: env.createView() },
-      { binding: 4, resource: this.envSampler },
-    ] });
-    return this.frameGroup;
+  private frameGroups = new Map<string, GPUBindGroup>();
+  private frameGroupFor(buf: GPUBuffer, shadow: GPUTexture, env: GPUTexture, cube: GPUTexture): GPUBindGroup {
+    const id = (x: object) => ((x as any).__id ??= Math.random());
+    const key = `${id(buf)}|${id(shadow)}|${id(env)}|${id(cube)}`;
+    let g = this.frameGroups.get(key);
+    if (!g) {
+      if (this.frameGroups.size > 64) this.frameGroups.clear();
+      g = this.device.createBindGroup({ layout: this.layouts.frame, entries: [
+        { binding: 0, resource: { buffer: buf } },
+        { binding: 1, resource: shadow.createView() },
+        { binding: 2, resource: this.compareSampler },
+        { binding: 3, resource: env.createView() },
+        { binding: 4, resource: this.envSampler },
+        { binding: 5, resource: cube.createView({ dimension: 'cube' }) },
+      ] });
+      this.frameGroups.set(key, g);
+    }
+    return g;
   }
 
   /** The 360° sky picture: a photo, or the painted sky baked again when it changes. */
@@ -429,7 +674,7 @@ export class GpuRenderer {
     return { tex: this.skyEnv.tex, maxLod: levels - 1, plain: false };
   }
 
-  private drawSky(pass: GPURenderPassEncoder, scene: Scene, camera: Camera, env: { tex: GPUTexture; plain: boolean }): void {
+  private drawSky(pass: GPURenderPassEncoder, scene: Scene, camera: Camera, env: { tex: GPUTexture; plain: boolean }, buf: GPUBuffer): void {
     const sky = scene.sky;
     const vp = mat4.multiply(mat4.create(), mat4.multiply(mat4.create(), CLIP_FIX, camera.projection), camera.view);
     const inv = mat4.invert(mat4.create(), vp) ?? mat4.create();
@@ -438,10 +683,10 @@ export class GpuRenderer {
     u.set([...(sky?.sun ?? [0, 1, 0]), 0], 16);
     u.set([sky?.clouds ?? 0, sky?.storm ?? 0, sky?.flash ?? 0, this.time], 20);
     u.set([sky?.wind ?? 1, sky?.brightness ?? 1, env.plain ? 1 : 0, this.exposure], 24);
-    this.device.queue.writeBuffer(this.bgBuf, 0, u);
+    this.device.queue.writeBuffer(buf, 0, u);
     pass.setPipeline(this.simplePipeline('skybg', SKY_BG, this.layouts.sky, this.out, true));
     pass.setBindGroup(0, this.device.createBindGroup({ layout: this.layouts.sky, entries: [
-      { binding: 0, resource: { buffer: this.bgBuf } },
+      { binding: 0, resource: { buffer: buf } },
       { binding: 1, resource: env.tex.createView() },
       { binding: 2, resource: this.envSampler },
     ] }));
@@ -451,7 +696,7 @@ export class GpuRenderer {
 
   /** A full-screen pipeline with one bind group (sky bake and sky background). */
   private simplePipeline(name: string, code: string, layout: GPUBindGroupLayout, format: GPUTextureFormat, main: boolean): GPURenderPipeline {
-    const key = `simple|${name}|${format}|${main && this.hdr}`;
+    const key = `simple|${name}|${format}|${main && this.hdr}|${main ? this.samples : 0}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const mod = this.module(name, code, main ? this.hdrSet() : new Set());
@@ -460,7 +705,7 @@ export class GpuRenderer {
       vertex: { module: mod, entryPoint: 'vs' },
       fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] },
       primitive: { topology: 'triangle-list' },
-      ...(main ? { depthStencil: { format: 'depth24plus' as GPUTextureFormat, depthWriteEnabled: false, depthCompare: 'always' as GPUCompareFunction }, multisample: { count: SAMPLES } } : {}),
+      ...(main ? { depthStencil: { format: 'depth24plus' as GPUTextureFormat, depthWriteEnabled: false, depthCompare: 'always' as GPUCompareFunction }, multisample: { count: this.samples } } : {}),
     });
     this.pipelines.set(key, p);
     return p;
@@ -528,7 +773,7 @@ export class GpuRenderer {
   private drawPoints(pass: GPURenderPassEncoder, n: Points, index: number): void {
     const geo = this.gpuGeo(n.geometry);
     const add = n.material.additive;
-    const key = `points|${add}|${this.out}`;
+    const key = `points|${add}|${this.out}|${this.samples}`;
     let p = this.pipelines.get(key);
     if (!p) {
       const mod = this.module('points', POINTS, this.hdrSet());
@@ -540,7 +785,7 @@ export class GpuRenderer {
           : { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
-        multisample: { count: SAMPLES },
+        multisample: { count: this.samples },
       });
       this.pipelines.set(key, p);
     }
@@ -552,7 +797,7 @@ export class GpuRenderer {
   }
 
   private drawSprite(pass: GPURenderPassEncoder, n: Sprite, index: number): void {
-    const key = `sprite|${this.out}`;
+    const key = `sprite|${this.out}|${this.samples}`;
     let p = this.pipelines.get(key);
     if (!p) {
       const mod = this.module('sprite', SPRITE, this.hdrSet());
@@ -562,7 +807,7 @@ export class GpuRenderer {
         fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
-        multisample: { count: SAMPLES },
+        multisample: { count: this.samples },
       });
       this.pipelines.set(key, p);
     }
@@ -669,7 +914,7 @@ export class GpuRenderer {
     const missing = layout.map((b) => (b.arrayStride === 0 ? 0 : 1)).join('');
     const key = depthOnly
       ? `depth|${[...defs].filter((d) => d === 'SKINNED' || d === 'INSTANCED' || d === 'SWAY').sort()}|${missing}|${geo.colorSize}`
-      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.transparent}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}`;
+      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.transparent}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}|${this.samples}|${this.mirrored}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const d = this.device;
@@ -688,9 +933,9 @@ export class GpuRenderer {
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs', buffers: layout },
         fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
-        primitive: { topology: wire ? 'line-list' : 'triangle-list', cullMode: mat.doubleSided || wire ? 'none' : 'back', frontFace: 'ccw' },
+        primitive: { topology: wire ? 'line-list' : 'triangle-list', cullMode: mat.doubleSided || wire ? 'none' : 'back', frontFace: this.mirrored ? 'cw' : 'ccw' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: mat.transparent ? false : mat.depthWrite, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
-        multisample: { count: SAMPLES },
+        multisample: { count: this.samples },
       });
     }
     this.pipelines.set(key, p);
@@ -727,7 +972,7 @@ export class GpuRenderer {
   private drawLine(pass: GPURenderPassEncoder, l: Line, index: number): void {
     const geo = this.gpuGeo(l.geometry);
     const mat = l.material;
-    const key = `line|${l.segments}|${mat.transparent}|${mat.depthTest}|${this.out}`;
+    const key = `line|${l.segments}|${mat.transparent}|${mat.depthTest}|${this.out}|${this.samples}`;
     let p = this.pipelines.get(key);
     if (!p) {
       const mod = this.module('line', LINE, this.hdrSet());
@@ -737,7 +982,7 @@ export class GpuRenderer {
         fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
         primitive: { topology: l.segments ? 'line-list' : 'line-strip' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: !mat.transparent, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
-        multisample: { count: SAMPLES },
+        multisample: { count: this.samples },
       });
       this.pipelines.set(key, p);
     }

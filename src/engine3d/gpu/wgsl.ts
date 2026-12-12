@@ -42,6 +42,7 @@ struct Frame {
   spotPos: array<vec4f, ${MAX_SPOT}>,       // w: range
   spotDir: array<vec4f, ${MAX_SPOT}>,       // w: outer cone (cos)
   spotColor: array<vec4f, ${MAX_SPOT}>,     // w: inner cone (cos)
+  bulbShadow: vec4f,    // x which bulb (-1 none), y far, z bias
 };
 struct Draw {
   model: mat4x4f,
@@ -56,6 +57,7 @@ struct Draw {
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
 @group(0) @binding(3) var envMap: texture_2d<f32>;
 @group(0) @binding(4) var envSampler: sampler;
+@group(0) @binding(5) var bulbMap: texture_depth_cube;
 @group(1) @binding(0) var<uniform> D: Draw;
 @group(1) @binding(1) var map: texture_2d<f32>;
 @group(1) @binding(2) var mapSampler: sampler;
@@ -186,6 +188,17 @@ fn shadowAmount(sp: vec4f) -> f32 {
   let inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0 && p.z <= 1.0;
   return select(1.0, lit / 9.0, inside);
 }
+fn bulbShadowAt(world: vec3f, lightPos: vec3f) -> f32 {
+  let L = world - lightPos;
+  let d = length(L) / F.bulbShadow.y - F.bulbShadow.z;
+  let r = length(L) * 0.015;
+  var lit = textureSampleCompareLevel(bulbMap, shadowSampler, L, d);
+  lit += textureSampleCompareLevel(bulbMap, shadowSampler, L + vec3f(r, r, r), d);
+  lit += textureSampleCompareLevel(bulbMap, shadowSampler, L + vec3f(-r, -r, r), d);
+  lit += textureSampleCompareLevel(bulbMap, shadowSampler, L + vec3f(r, -r, -r), d);
+  lit += textureSampleCompareLevel(bulbMap, shadowSampler, L + vec3f(-r, r, -r), d);
+  return lit / 5.0;
+}
 fn surfaceLight(N: vec3f, V: vec3f, L: vec3f, radiance: vec3f, diffuse: vec3f, f0: vec3f, a: f32) -> vec3f {
   let NoL = max(dot(N, L), 0.0);
   if (NoL <= 0.0) { return vec3f(0.0); }
@@ -255,7 +268,8 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     if (i >= nPoint) { break; }
     let toL = F.pointPos[i].xyz - o.worldPos;
     let d = length(toL);
-    let rad = F.pointColor[i].rgb * distanceFade(d, F.pointPos[i].w) / max(d * d, 0.01);
+    var rad = F.pointColor[i].rgb * distanceFade(d, F.pointPos[i].w) / max(d * d, 0.01);
+    if (f32(i) == F.bulbShadow.x) { rad *= bulbShadowAt(o.worldPos, F.pointPos[i].xyz); }
     color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a);
   }
   let nSpot = i32(F.counts.x);
@@ -559,5 +573,123 @@ fn w(f: f32) -> f32 { return mix(f, 1.2 - f, U.y); }
   let lit = linearToSRGB(toneMap(c, U.z));
   let plain = linearToSRGB(min(c, vec3f(1.0)));
   return vec4f(mix(plain, lit, clamp(s.a, 0.0, 1.0)), 1.0);
+}
+`;
+
+/** Fire: a card that always faces the camera, with rising noise, adding light (same maths as FLAME_FS). */
+export const FLAME = /* wgsl */ `
+${FRAME}
+${COLOR_OUT}
+struct FO { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@location(0) position: vec3f, @location(2) uv: vec2f) -> FO {
+  let centre = (D.model * vec4f(0.0, 0.0, 0.0, 1.0)).xyz;
+  let sx = length(D.model[0].xyz); let sy = length(D.model[1].xyz);
+  let right = vec3f(F.view[0][0], F.view[1][0], F.view[2][0]);
+  let world = centre + right * position.x * sx + vec3f(0.0, 1.0, 0.0) * position.y * sy;
+  return FO(F.proj * F.view * vec4f(world, 1.0), uv);
+}
+fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1, 0)), u.x), mix(hash(i + vec2f(0, 1)), hash(i + vec2f(1, 1)), u.x), u.y);
+}
+fn fbm(p0: vec2f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0; i < 5; i++) { v += a * noise(p); p *= 2.1; a *= 0.5; } return v; }
+@fragment fn fs(o: FO) -> @location(0) vec4f {
+  let uv = o.uv; let seed = D.pbr.x;
+  let t = F.hemiGround.w * 1.6 + seed * 10.0;
+  let n = fbm(vec2f(uv.x * 3.0 + seed, uv.y * 2.2 - t));
+  let shape = 1.0 - abs(uv.x - 0.5) * 2.0 / max(0.08, (1.0 - uv.y) * 0.9 + 0.1);
+  var heat = clamp(shape * (1.2 - uv.y) + (n - 0.5) * 1.1 - uv.y * 0.25, 0.0, 1.0);
+  heat *= smoothstep(0.0, 0.08, uv.y);
+  var col = mix(D.color.rgb * vec3f(0.8, 0.15, 0.02), D.color.rgb, smoothstep(0.15, 0.55, heat));
+  col = mix(col, vec3f(1.0, 0.95, 0.8), smoothstep(0.6, 0.95, heat));
+  let alpha = smoothstep(0.08, 0.35, heat);
+  let glow = col * (1.0 + 4.0 * heat * heat);
+#if HDR
+  return vec4f(glow * alpha, alpha);
+#else
+  return vec4f(linearToSRGB(toneMap(glow, F.cameraPos.w)) * alpha, alpha);
+#endif
+}
+`;
+
+/** Mirrors and water (same maths as REFLECT_VS/FS). Group 1 is the surface's own values and reflection picture. */
+export const REFLECT = /* wgsl */ `
+${FRAME.replace(/@group\(1\)[^\n]*\n/g, '')}
+${COLOR_OUT}
+struct Refl { model: mat4x4f, normalMat: mat4x4f, reflMatrix: mat4x4f, color: vec4f, params: vec4f, sky: vec4f };  // params: waves, has picture
+@group(1) @binding(0) var<uniform> R: Refl;
+@group(1) @binding(1) var picture: texture_2d<f32>;
+@group(1) @binding(2) var pictureSampler: sampler;
+struct RO { @builtin(position) clip: vec4f, @location(0) worldPos: vec3f, @location(1) normal: vec3f, @location(2) flatPos: vec3f, @location(3) viewDepth: f32 };
+fn wave(p: vec2f, dir: vec2f, freq: f32, speed: f32) -> f32 { return sin(dot(p, dir) * freq + F.hemiGround.w * speed); }
+fn height(p: vec2f) -> f32 {
+  return (wave(p, normalize(vec2f(1.0, 0.3)), 0.9, 1.3) * 0.5 + wave(p, normalize(vec2f(-0.4, 1.0)), 1.7, 1.9) * 0.25
+        + wave(p, normalize(vec2f(0.7, -0.8)), 3.1, 2.7) * 0.12 + wave(p, normalize(vec2f(-1.0, -0.2)), 5.3, 3.4) * 0.06) * 0.12 * R.params.x;
+}
+@vertex fn vs(@location(0) position: vec3f) -> RO {
+  var pos = position;
+  var nor = vec3f(0.0, 0.0, 1.0);
+#if WATER
+  let h = height(pos.xy);
+  let e = 0.05;
+  let hx = height(pos.xy + vec2f(e, 0.0)) - h;
+  let hy = height(pos.xy + vec2f(0.0, e)) - h;
+  nor = normalize(vec3f(-hx / e, -hy / e, 1.0));
+  pos.z += h;
+#endif
+  let world = R.model * vec4f(pos, 1.0);
+  let nm = mat3x3f(R.normalMat[0].xyz, R.normalMat[1].xyz, R.normalMat[2].xyz);
+  let viewPos = F.view * world;
+  return RO(F.proj * viewPos, world.xyz, normalize(nm * nor), (R.model * vec4f(position, 1.0)).xyz, -viewPos.z);
+}
+@fragment fn fs(o: RO) -> @location(0) vec4f {
+  let N = normalize(o.normal);
+  let V = normalize(F.cameraPos.xyz - o.worldPos);
+  let rp = R.reflMatrix * vec4f(o.flatPos, 1.0);
+  var uv = rp.xy / rp.w;
+#if WATER
+  uv += N.xz * 0.04;
+#endif
+  let pic = textureSampleLevel(picture, pictureSampler, clamp(uv, vec2f(0.001), vec2f(0.999)), 0.0).rgb;
+  let refl = select(R.sky.rgb, pic, R.params.y > 0.5);
+#if WATER
+  let NoV = max(dot(N, V), 0.0);
+  let fresnel = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
+  let sunDir = F.dirDir[0].xyz;
+  let sunCol = select(vec3f(0.0), F.dirColor[0].rgb, F.shadowInfo.z > 0.5);
+  let deep = R.color.rgb * (0.25 + 0.35 * max(sunDir.y, 0.0));
+  var color = mix(deep, refl, clamp(fresnel * 1.2 + 0.15, 0.0, 1.0));
+  let H = normalize(sunDir + V);
+  color += sunCol * pow(max(dot(N, H), 0.0), 220.0) * 2.5;
+  let alpha = clamp(R.color.a + fresnel, 0.0, 1.0);
+#else
+  var color = refl * R.color.rgb;
+  let alpha = 1.0;
+#endif
+  if (F.fogColor.w > 0.5) { color = mix(color, F.fogColor.rgb, smoothstep(F.fogRange.x, F.fogRange.y, o.viewDepth)); }
+#if HDR
+  return vec4f(color, alpha);
+#else
+  return vec4f(linearToSRGB(toneMap(color, F.cameraPos.w)), alpha);
+#endif
+}
+`;
+
+/** Bulb shadows: distance from the bulb, written as depth into each side of a cube picture. */
+export const BULB_DEPTH = /* wgsl */ `
+struct Bulb { vp: mat4x4f, light: vec4f };   // light: xyz position, w far
+@group(0) @binding(0) var<uniform> P: Bulb;
+struct Draw { model: mat4x4f, normalMat: mat4x4f, color: vec4f, pbr: vec4f, emissive: vec4f, extra: vec4f };
+@group(1) @binding(0) var<uniform> D: Draw;
+@group(1) @binding(3) var<storage, read> bones: array<mat4x4f>;
+${VERTEX_IN}
+struct BO { @builtin(position) clip: vec4f, @location(0) world: vec3f };
+@vertex fn vs(v: VIn) -> BO {
+  let w = place(v).world;
+  return BO(P.vp * w, w.xyz);
+}
+@fragment fn fs(o: BO) -> @builtin(frag_depth) f32 {
+  return clamp(length(o.world - P.light.xyz) / P.light.w, 0.0, 1.0);
 }
 `;
