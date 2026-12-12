@@ -3,7 +3,7 @@
  * Roar.js scripts, then press Play. Saves itself in the browser; Save downloads a .roar.json file.
  */
 import { useEffect, useRef, useState } from 'react';
-import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen, Share2 } from 'lucide-react';
+import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen, Share2, CircleHelp } from 'lucide-react';
 import { checkProject } from 'roar-engine';
 import { useEditor, newId, uniqueName } from './store';
 import { SceneView } from './SceneView';
@@ -15,6 +15,7 @@ import { PlayOverlay } from './Play';
 import { EventSheet } from './EventSheet';
 import { ExportDialog } from './Export';
 import { NewProjectDialog } from './NewProject';
+import { HelpDialog, firstVisit } from './Help';
 
 export function App() {
   const ed = useEditor();
@@ -22,6 +23,7 @@ export function App() {
   const [tab, setTab] = useState<'scene' | 'events'>('scene');
   const [exporting, setExporting] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [help, setHelp] = useState<'welcome' | 'help' | null>(() => (firstVisit() ? 'welcome' : null));
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Keyboard shortcuts (not while typing in a box).
@@ -33,6 +35,7 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); ed.redo(); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
       if (mod && e.key === 'Enter') { e.preventDefault(); setPlaying((p) => !p); return; }
+      if (!typing && !mod && e.key === '?') { e.preventDefault(); setHelp('help'); return; }
       if (typing || playing || tab !== 'scene') return;
       const o = ed.object;
       if (!o) return;
@@ -105,6 +108,7 @@ export function App() {
         <span className="saved">{ed.savedAt ? 'Saved in this browser ✓' : ''}</span>
         <a className="docs" href="../privacy.html" target="_blank" rel="noreferrer" title="What Roar keeps and sends (nothing, unless you use the AI helper or Roar Create)">Privacy</a>
         <a className="docs" href="https://github.com/sukrudurak/roar-engine#readme" target="_blank" rel="noreferrer"><BookOpen size={16} /> Docs</a>
+        <button onClick={() => setHelp('help')} title="Help: where to start, guides and keyboard shortcuts (?)" data-testid="help-btn"><CircleHelp size={16} /> Help</button>
       </header>
       <main className="workspace">
         <Hierarchy ed={ed} />
@@ -119,6 +123,7 @@ export function App() {
         </section>
         <Inspector ed={ed} />
       </main>
+      {help && <HelpDialog welcome={help === 'welcome'} onClose={() => setHelp(null)} onNew={() => setCreating(true)} />}
       {exporting && <ExportDialog project={project} onClose={() => setExporting(false)} />}
       {creating && <NewProjectDialog onClose={() => setCreating(false)} onPick={(p) => { ed.replace(p); ed.select(null); setTab('scene'); setCreating(false); }} />}
     </div>
