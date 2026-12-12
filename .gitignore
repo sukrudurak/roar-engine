@@ -13,3 +13,4 @@ coverage/
 stress-results/
 renderer-results/
 bench-results/
+export-results/

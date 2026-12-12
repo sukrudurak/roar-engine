@@ -50,6 +50,8 @@ jobs:
         run: npm audit --audit-level=high
       - name: Software bill of materials and licence check
         run: npm run sbom
+      - name: Release check (version, changelog, metadata, licences, links, hygiene, provenance settings)
+        run: node scripts/release-check.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage
@@ -73,8 +75,16 @@ jobs:
         run: npm run e2e:ci
       - name: Editor and real input (pointer, drag, undo and redo, autosave and reload, import, keys, touch)
         run: xvfb-run -a node scripts/e2e-editor.mjs
-      - name: Clean consumer (npm pack, install in a new project, imports, strict types, Vite build, play)
-        run: npm run consumer
+      - name: Clean consumer (npm pack, install in a new project, imports, strict types, tree shaking, Vite build, three browsers)
+        run: xvfb-run -a npm run consumer
+      - name: Every export from the editor (web, PWA offline, one HTML, game sites, SCORM, phone and desktop projects, Unity), and the desktop app run with Electron
+        run: RUN_DESKTOP=1 xvfb-run -a node scripts/exports.mjs
+      - name: Keep the export report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: export-results
+          path: export-results/
       - name: Lifecycle stress tests (100 scene changes in 2D and 3D, 100 Play and Stop cycles, three browsers)
         run: IDLE=10 WEBGPU=1 BROWSERS=chromium,firefox,webkit xvfb-run -a node scripts/stress.mjs
       - name: Keep the stress report

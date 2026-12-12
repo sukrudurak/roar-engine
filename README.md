@@ -50,7 +50,7 @@ Roar.js only downloads what your game actually uses.
 | 2D: game loop, scenes, shapes, text, input, tweens, camera | Roar Motion (`to`, `from`, `timeline`...), sprite sheets, tile maps, sound, behaviours, physics |
 | 3D (`roar-engine/3d`): Roar's own renderer, shapes, lights, camera, shadows, glow, gravity, picking | 3D extras: the model loader, orbit controls, the advanced toolkit |
 
-2D games never load the 3D engine, because it lives in `roar-engine/3d`.
+2D games never load the 3D engine, because it lives in `roar-engine/3d` (checked by building a game in a fresh project).
 
 ## Roar Engine — the editor (early)
 
@@ -274,7 +274,7 @@ npm run dev
 - **Phase 3** ✅ Event sheets (no-code logic) in the editor
 - **Phase 4** ✅ 3D mode on Roar's own renderer: every effect, sky, water, mirror, 3D text, gizmo, VR, .glb export and real 3D physics with joints and cars ([demo](https://sukrudurak.github.io/roar-engine/physics3d.html)), compressed .glb and .fbx ✅
 - **Phase 4b** 🎬 Roar Cinematic — part 1 ✅ film look (`cinematic()`, grading, sun rays, motion blur, lens fringes, bars), lenses, rack focus, hand-held camera, time-of-day skies, frame-by-frame film rendering ([demo](https://sukrudurak.github.io/roar-engine/cinematic.html)); part 2 ✅ shot lists, live clouds and storms with lightning, fire, flocks, dust, worn and rusty surfaces, snow lines; part 3 ✅ real 3D clouds, cloud shadows, grass, falling leaves and cloth — see [the plan](docs/CINEMATIC-PLAN.md)
-- **Phase 6** ✅ Web, PWA, single file, games websites (itch.io, Poki, CrazyGames with advert breaks), phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
+- **Phase 6** ✅ Web, PWA, single file, games websites (itch.io, Poki, CrazyGames with advert breaks), Moodle (SCORM); app *projects* for phones (Android/iPhone) and desktops (Windows/Mac/Linux) and a Unity 6 starter (event sheets become C#). The phone apps and the desktop installers are built on GitHub's runners. Running them on real devices, and opening the Unity starter in Unity, are **unverified**; see [what is verified](docs/FEATURES.md#exports)
 - **Phase 5** ✅ templates and the AI helper (*Describe it*) in the editor — later: cloud save
 - **Phase 7** 🦴 Roar Rig — stage 1 ✅ automatic humanoid rigging (`python rig/roar_rig.py auto hero.glb -o hero-rigged.glb`, Mixamo bone names, Idle/Walk/Wave, `actor.showSkeleton()`; [demo](https://sukrudurak.github.io/roar-engine/rig.html), [how](rig/README.md)); next: fingers, IK, retargeting, creatures
 - **Phase 8** ⚡ WebGPU with automatic WebGL 2 fallback — 2D ✅ (`new Game({ renderer: 'auto' })`, `game.rendererName`); 3D ✅ (WebGPU by default, `'webgl'` to opt out: shapes, models, characters, lights, shadows, bulb shadows, fog, painted sky, water, mirrors, fire, particles, sprites, glow, all screen effects, 3D clouds and cloud shadows; VR switches to WebGL on headsets) — see [the plan](docs/WEBGPU-PLAN.md)
@@ -282,8 +282,12 @@ npm run dev
 
 ## Quality and support
 
-- **Tested on every change** in Chromium, Firefox, WebKit (Safari's engine) and an iPhone profile, plus 80 unit tests,
-  a size budget and a security audit. See the [quality report](docs/QUALITY.md).
+- **Tested on every change:**
+  - unit tests, with a coverage floor;
+  - end-to-end, editor and real-input tests in Chromium, Firefox and WebKit (as built for Linux by Playwright, with software graphics), plus phone screen profiles;
+  - lifecycle stress tests, renderer pictures and every export;
+  - a clean-consumer install, a size budget, security audits and Roar Rig.
+- **Not tested on real phones, Macs or graphics cards yet.** See [what is tested](docs/TESTING.md), [how ready each feature is](docs/FEATURES.md) and the [quality report](docs/QUALITY.md).
 - **Measured speed:** [PERFORMANCE.md](docs/PERFORMANCE.md) · check any device at the [device check](https://sukrudurak.github.io/roar-engine/check.html)
   and [performance](https://sukrudurak.github.io/roar-engine/bench.html) pages.
 - **Which browsers, versions and changes to expect:** [SUPPORT.md](docs/SUPPORT.md). **Security:** [SECURITY.md](SECURITY.md).

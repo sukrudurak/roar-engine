@@ -1,21 +1,22 @@
 # Quality report
 
 Evidence for each part of Roar's quality, with links so anyone can check it. Numbers here are measured, not estimated.
-Last updated 12 December 2026 (after the outside review of commit `955ad98`; 22 commits of fixes since).
+Last updated 12 December 2026, by the stabilisation programme (findings ROAR-001 to ROAR-034).
+What is tested is in [TESTING.md](TESTING.md), and how ready each feature is in [FEATURES.md](FEATURES.md).
 
 ## Testing
 
 | What | Evidence |
 |---|---|
-| Unit tests | **82 tests** (`npm test`): event sheets, the safe calculator (including about 20 break-out attempts), project files (every template, old files, broken and huge files), 3D physics and joints, model loading (glTF, Draco, meshopt, FBX), WGSL shaders, the AI helper's checks, maths, tweens, model animation, picking, scripting helpers, downloads |
-| Coverage | `npm run coverage`: about **41% of all engine lines**, about **72% of functions and branches** reached by unit tests. The large drawing files only run in a browser; the end-to-end tests below cover them |
-| End-to-end tests | `npm run e2e` in **Chromium, Firefox, WebKit (Safari's engine) and an iPhone 13 profile**: every page opens; the device check draws 2D and 3D correctly; the editor opens; a 2D game plays and the player moves with the keys; a 3D event-sheet game scores; a hostile project is asked about and locked in (no storage, no editor, no network); a web game is exported, unzipped, served and plays on its own; the Unity 3D starter is complete; no page errors and nothing blocked by the pages' security policies |
+| Unit tests | **137 tests** (`npm test`): expressions (fuzz and property tests), event sheets, project validation (fuzz), model loading (about 2,300 damaged files), input, the 3D camera, the loop guard, physics, joints, animation, compressed models, FBX and more |
+| Coverage | `npm run coverage`: **45% of lines, 82% of branches, 78% of functions** overall. The critical files are at 89–100% of lines, and a floor in `coverage-thresholds.json` stops any of it going down (CI). The drawing code runs only in browsers and is covered by the browser suites instead |
+| Browser tests | The e2e suite (140 checks in four browser setups); editor and real input; lifecycle stress; renderer pictures; every export; a clean-consumer install. See [TESTING.md](TESTING.md) |
 | Other checks | Type checks of engine and editor; no other companies' names in the public types; a **size budget**; `npm audit` of what users install and a full audit of the development tools; a software bill of materials with a licence check; Roar Rig's Python tests (rig, turned models, heights) |
-| When they run | **Every push and pull request** (Tests workflow). The website deploys only after type checks, unit tests and a browser smoke test pass |
+| When they run | **Every push and pull request** (Tests workflow). The website deploys, and npm releases go ahead, only when the full Tests workflow and CodeQL have passed on that exact commit |
 
 ## Security
 
-See [SECURITY.md](../SECURITY.md) for the threat model and the table of all 17 review points and their fixes.
+See [SECURITY.md](../SECURITY.md) for the threat model, [SANDBOX.md](SANDBOX.md) for the Play sandbox and [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md) for dependencies.
 
 - Game code in the editor runs in a **sandboxed frame** with its own origin and **no network** (checked by the end-to-end probe in four browsers).
 - Event sheets use a **calculator, not code** (`src/expr.ts`).
@@ -34,11 +35,11 @@ if these grow past their budget.
 
 ## Cross-platform
 
-- Tested on every change in **Chromium, Firefox, WebKit and an iPhone profile** (touch, small screen).
+- Tested on every change in **Chromium, Firefox and WebKit**, as built for Linux by Playwright, with software graphics. Phone **screen profiles** are used too, with real touch on the Pixel 7 profile. Touch on the iPhone profile could not be tested. **No real phones, Macs or graphics cards** are tested automatically.
 - Real hardware: **Windows laptop with Intel UHD graphics, Chrome 158**: 2D, 3D WebGL 2 and 3D WebGPU all draw correctly ([DEVICES.md](DEVICES.md)).
 - Automatic fallbacks: WebGPU only from a real graphics card, else WebGL 2; WebGPU errors and lost graphics cards switch to WebGL 2.
 - Anyone can check a device at the [device check page](https://sukrudurak.github.io/roar-engine/check.html) and add it to the list.
-- Exports: web, one HTML file, games websites, PWA, Android/iPhone (Capacitor, built by a GitHub workflow), Windows/Mac/Linux (built by a GitHub workflow), Moodle (SCORM), Unity 6 (2D tested in real Unity; 3D compiled against Unity's reference libraries).
+- Exports: web, one HTML file, games websites, PWA, Android/iPhone (Capacitor, built by a GitHub workflow), Windows/Mac/Linux (built by a GitHub workflow), Moodle (SCORM), Unity 6. What each export is verified to do (packaged, built, runs) is in [FEATURES.md](FEATURES.md#exports). The Unity claims from before the programme (2D tried in real Unity; 3D compiled against Unity's reference libraries) were not re-checked.
 
 ## Production readiness
 
@@ -51,7 +52,8 @@ if these grow past their budget.
 
 Said honestly, so nobody has to find it:
 
-- The 3D Unity starter has been compiled against Unity's reference libraries but not yet run inside Unity 6 itself.
+- The Unity starter was not opened in Unity during the stabilisation programme.
+- Nothing is tested automatically on real phones, Macs, Safari or graphics cards ([TESTING.md](TESTING.md#needs-physical-hardware-not-tested-here)).
 - Only one real device is in the device list so far; more college computers, Macs, iPads and Android phones are welcome.
 - The editor works on phones but is designed for a bigger screen.
 - Roar is before 1.0: APIs marked experimental may still change, with a warning first.

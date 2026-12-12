@@ -4,12 +4,14 @@
 
 | Browser | 2D games | 3D games | Editor | How it is checked |
 |---|---|---|---|---|
-| Chrome, Edge (desktop) | ✅ | ✅ WebGPU or WebGL 2 | ✅ | End-to-end tests on every change (Chromium); real Intel laptop |
-| Firefox (desktop) | ✅ | ✅ WebGL 2 | ✅ | End-to-end tests on every change |
-| Safari (Mac) | ✅ | ✅ WebGL 2 | ✅ | End-to-end tests on every change (WebKit) |
-| iPhone and iPad (Safari) | ✅ touch | ✅ WebGL 2 | ✅ usable, best on a bigger screen | End-to-end tests with an iPhone 13 profile (WebKit, touch) |
-| Android (Chrome) | ✅ touch | ✅ | ✅ usable, best on a bigger screen | Same engine as desktop Chrome |
-| Chromebooks | ✅ | ✅ | ✅ | Same engine as desktop Chrome |
+| Chrome, Edge (desktop) | ✅ | ✅ WebGPU or WebGL 2 | ✅ | Automatic tests on every change (Chromium on Linux, software graphics); the device check on the owner's Intel UHD laptop (Windows, Chrome 158) |
+| Firefox (desktop) | ✅ | ✅ WebGL 2 | ✅ | Automatic tests on every change (Firefox on Linux, software graphics) |
+| Safari (Mac) | expected ✅ | expected ✅ WebGL 2 | expected ✅ | Automatic tests use **WebKit, Safari's engine, as Playwright builds it on Linux** — not Safari itself. **Not tested on a real Mac** |
+| iPhone and iPad (Safari) | expected ✅ | expected ✅ WebGL 2 | usable, best on a bigger screen | The editor opens and plays with an iPhone 13 **screen profile** in WebKit on Linux. **Touch is not verified**: Playwright's WebKit taps did not reach the game, and no real iPhone was used ([TESTING.md](TESTING.md#needs-physical-hardware-not-tested-here)) |
+| Android (Chrome) | ✅ touch | expected ✅ | usable, best on a bigger screen | Real touch events reach games on a Pixel 7 **profile** in Chromium on Linux. **Not tested on a real Android phone** |
+| Chromebooks | expected ✅ | expected ✅ | expected ✅ | **Not tested**; they use the same engine as Chrome |
+
+"Expected" means the same browser engine passes the automatic tests, but that device or browser itself was not tested. What is and is not tested is listed in [TESTING.md](TESTING.md), and each feature's readiness in [FEATURES.md](FEATURES.md).
 
 Needed: a browser from the last two years with WebGL 2 (every browser above has it). WebGPU is used when the device
 has a real graphics card for it, and WebGL 2 otherwise; games do not need to care. Check any device with the

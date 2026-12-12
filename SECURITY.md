@@ -19,17 +19,21 @@ Only the newest version on npm (`npm install roar-engine`) gets security fixes.
 - Third-party code is bundled at fixed versions and listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - The editor keeps projects in your own browser. The AI helper's key stays in your browser and is only sent to
   Anthropic. See [Privacy](docs/PRIVACY.md).
-- Exported desktop and phone apps contain only your game's files; nothing runs on its own when you download them.
+- Exported desktop and phone apps are app *projects*: your game's files plus a small app shell (`main.js` or a Capacitor configuration), icons and a build workflow you can read. Nothing runs on its own when you download them. The desktop app uses secure window settings (no Node in the game page; checked by running it).
 - **Play runs in a locked box.** The editor plays games in a sandboxed frame with its own origin and rules that block
-  the network. Game code there cannot reach the editor, your saved work, your AI key, cookies or the internet. A
-  project opened from a file that contains code asks once before it plays.
+  the network. In tests (24 break-out attempts in Chromium, Firefox, WebKit and an iPhone profile) game code could not
+  reach the editor, your saved work, your AI key, cookies or the internet. A project opened from a file that contains
+  code asks once before it plays. **Limits:** a game in the frame shares the editor's thread, so a deliberate endless
+  loop written with `eval` can still freeze the tab until it is closed; memory use is checked only where the browser
+  reports it (Chromium). Details and other limits: [docs/SANDBOX.md](docs/SANDBOX.md).
 - **Event sheets never run code.** Values like `score + 1` are worked out by a tiny calculator that only knows maths,
   comparisons, game variables, the object's own values and a short list of maths functions.
-- **Project files are checked** before they open or play: their shape, kinds of object, numbers and limits, unique ids,
-  events and tile maps. Saved work in your own browser always reopens.
-- **Model files** have a size limit (256 MB by default, `maxMB` to change it) and stop downloading when their scene ends.
-- **Nothing reaches the public site untested:** every deploy runs the type checks, the unit tests and a browser smoke
-  test first.
+- **Project files are checked** before they open or play: every part, including behaviours, physics, lights,
+  particles, cameras, sky, tile maps and every event against one shared schema, with size limits
+  ([docs/PROJECT-FORMAT.md](docs/PROJECT-FORMAT.md)). Saved work in your own browser always reopens.
+- **Model files** have a download limit (256 MB, `maxMB`) and a limit on what they unpack into (corners, triangles, animation, picture size read before unpacking; `budget`). Damaged files stop with a clear message, and downloads stop when their scene ends ([docs/ASSETS.md](docs/ASSETS.md)).
+- **Nothing reaches the public site or npm untested:** a deploy or a release goes ahead only when the full "Tests"
+  workflow and CodeQL have passed on that exact commit (`scripts/require-checks.mjs`), not merely a smoke test.
 
 ## The Play sandbox
 
