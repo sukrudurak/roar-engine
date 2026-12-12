@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Roar.js — lifecycle stress test</title>
+  <link rel="icon" href="./favicon.png" />
+  <style>
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #14141f; color: #e8e8f0; }
+    main { max-width: 760px; margin: 0 auto; padding: 24px; }
+    #stage { width: 320px; height: 240px; }
+    pre { background: #0d0d16; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
+    button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #3ee6b0; color: #14141f; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Lifecycle stress test</h1>
+    <p>Changes scenes hundreds of times, starts and destroys games, and stops work half-way, then counts what is left
+      (graphics card buffers, pictures, objects). Used by <code>npm run stress</code>; you can also press the button.</p>
+    <p><button id="go">Run</button></p>
+    <div id="stage"></div>
+    <pre id="out">Not run yet.</pre>
+  </main>
+  <script type="module" src="./stress.ts"></script>
+</body>
+</html>

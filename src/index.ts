@@ -24,3 +24,6 @@ export type { EaseName } from './motion/eases';
 
 
 export { VERSION } from './version';
+
+/** Check an event-sheet sum and get a plain reason when it cannot be worked out. */
+export { explainExpr, type ExprResult, type ExprValue } from './expr';

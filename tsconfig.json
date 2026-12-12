@@ -3,7 +3,7 @@
     "target": "ES2020",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": ["ES2021", "DOM", "DOM.Iterable"],
     "strict": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -13,5 +13,5 @@
     "baseUrl": ".",
     "paths": { "roar-engine": ["./src/index.ts"], "roar-engine/3d": ["./src/3d.ts"], "roar-engine/motion": ["./src/motion.ts"] }
   },
-  "include": ["src", "demo/main.ts", "demo/main3d.ts", "demo/toolbox.ts", "demo/motion.ts", "demo/platformer.ts", "demo/physics.ts", "demo/cinematic.ts", "demo/physics3d.ts", "demo/rig.ts"]
+  "include": ["src", "demo/main.ts", "demo/main3d.ts", "demo/toolbox.ts", "demo/motion.ts", "demo/platformer.ts", "demo/physics.ts", "demo/cinematic.ts", "demo/physics3d.ts", "demo/rig.ts", "demo/stress.ts"]
 }

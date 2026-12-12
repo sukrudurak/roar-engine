@@ -1,0 +1,165 @@
+{
+  "date": "2026-12-12T20:38:01.772Z",
+  "cycles": 100,
+  "results": {
+    "chromium": {
+      "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.8195.19 Safari/537.36",
+      "precise memory": true,
+      "2D: 100 scene changes (ms)": 2330,
+      "2D: heap MB after change 10 / 50 / 100": {
+        "10": 13,
+        "50": 13.3,
+        "100": 13.5
+      },
+      "2D: live WebGL objects after change 10 / 50 / 100": {
+        "10": 15,
+        "50": 15,
+        "100": 15
+      },
+      "2D: old scenes freed by the garbage collector": "99 of 99",
+      "2D: WebGL objects before → after 100 changes": "15 → 15 ({\"contexts\":1,\"Texture\":5,\"Program\":1,\"VertexArray\":2,\"Buffer\":4,\"Framebuffer\":2,\"Renderbuffer\":1})",
+      "2D: heap MB before → after": "5 → 13.5",
+      "2D: abandoned slow scene stopped with": "AbortError",
+      "2D: 30 games made and destroyed: live WebGL objects / contexts, before → after": "0 / 0 → 0 / 0",
+      "3D: 100 scene changes (ms)": 2882,
+      "3D: heap MB after change 10 / 50 / 100": {
+        "10": 22.2,
+        "50": 22.4,
+        "100": 22.5
+      },
+      "3D: live WebGL objects after change 10 / 50 / 100": {
+        "10": 329,
+        "50": 329,
+        "100": 329
+      },
+      "3D: old scenes freed by the garbage collector": "99 of 99",
+      "3D: WebGL objects before → after 100 changes": "321 → 324 ({\"contexts\":1,\"Texture\":2,\"VertexArray\":63,\"Buffer\":249,\"Framebuffer\":1,\"Program\":3,\"Shader\":6})",
+      "3D: heap MB before → after": "13.4 → 22.5",
+      "3D: 20 games made and destroyed: live WebGL objects / contexts, before → after": "0 / 0 → 0 / 0",
+      "3D: WebGPU asked for, in use": "webgpu",
+      "3D: auto renderer chose": "webgl",
+      "unexpected errors": [],
+      "problems": [],
+      "passed": true,
+      "editor: 100 Play and Stop cycles (s)": 42.2,
+      "editor: games that started": "100 of 100",
+      "editor: heap MB after cycle (1 / half / last)": {
+        "1": 26.7,
+        "50": 27.2,
+        "100": 27.3
+      },
+      "editor: frames left after Stop": {
+        "frames": 0,
+        "playingFrames": 0,
+        "consoleUntouched": true
+      },
+      "page errors": []
+    },
+    "firefox": {
+      "browser": "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "precise memory": false,
+      "2D: 100 scene changes (ms)": 2251,
+      "2D: heap MB after change 10 / 50 / 100": {
+        "10": null,
+        "50": null,
+        "100": null
+      },
+      "2D: live WebGL objects after change 10 / 50 / 100": {
+        "10": 15,
+        "50": 15,
+        "100": 15
+      },
+      "2D: old scenes freed by the garbage collector": "not measurable here (this browser cannot be asked to collect garbage)",
+      "2D: WebGL objects before → after 100 changes": "15 → 15 ({\"contexts\":1,\"Texture\":5,\"Program\":1,\"VertexArray\":2,\"Buffer\":4,\"Framebuffer\":2,\"Renderbuffer\":1})",
+      "2D: heap MB before → after": "null → null",
+      "2D: abandoned slow scene stopped with": "AbortError",
+      "2D: 30 games made and destroyed: live WebGL objects / contexts, before → after": "0 / 0 → 0 / 0",
+      "3D: 100 scene changes (ms)": 2978,
+      "3D: heap MB after change 10 / 50 / 100": {
+        "10": null,
+        "50": null,
+        "100": null
+      },
+      "3D: live WebGL objects after change 10 / 50 / 100": {
+        "10": 329,
+        "50": 329,
+        "100": 329
+      },
+      "3D: old scenes freed by the garbage collector": "not measurable here (this browser cannot be asked to collect garbage)",
+      "3D: WebGL objects before → after 100 changes": "321 → 324 ({\"contexts\":1,\"Texture\":2,\"VertexArray\":63,\"Buffer\":249,\"Framebuffer\":1,\"Program\":3,\"Shader\":6})",
+      "3D: heap MB before → after": "null → null",
+      "3D: 20 games made and destroyed: live WebGL objects / contexts, before → after": "0 / 0 → 0 / 0",
+      "3D: WebGPU asked for, in use": "webgl",
+      "3D: auto renderer chose": "webgl",
+      "unexpected errors": [],
+      "problems": [],
+      "passed": true,
+      "editor: 100 Play and Stop cycles (s)": 59.5,
+      "editor: games that started": "100 of 100",
+      "editor: heap MB after cycle (1 / half / last)": {
+        "1": null,
+        "50": null,
+        "100": null
+      },
+      "editor: frames left after Stop": {
+        "frames": 0,
+        "playingFrames": 0,
+        "consoleUntouched": true
+      },
+      "page errors": []
+    },
+    "webkit": {
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+      "precise memory": false,
+      "2D: 100 scene changes (ms)": 2108,
+      "2D: heap MB after change 10 / 50 / 100": {
+        "10": null,
+        "50": null,
+        "100": null
+      },
+      "2D: live WebGL objects after change 10 / 50 / 100": {
+        "10": 15,
+        "50": 15,
+        "100": 15
+      },
+      "2D: old scenes freed by the garbage collector": "not measurable here (this browser cannot be asked to collect garbage)",
+      "2D: WebGL objects before → after 100 changes": "15 → 15 ({\"contexts\":1,\"Texture\":5,\"Program\":1,\"VertexArray\":2,\"Buffer\":4,\"Framebuffer\":2,\"Renderbuffer\":1})",
+      "2D: heap MB before → after": "null → null",
+      "2D: abandoned slow scene stopped with": "AbortError",
+      "2D: 30 games made and destroyed: live WebGL objects / contexts, before → after": "0 / 0 → 0 / 0",
+      "3D: 100 scene changes (ms)": 3989,
+      "3D: heap MB after change 10 / 50 / 100": {
+        "10": null,
+        "50": null,
+        "100": null
+      },
+      "3D: live WebGL objects after change 10 / 50 / 100": {
+        "10": 329,
+        "50": 329,
+        "100": 329
+      },
+      "3D: old scenes freed by the garbage collector": "not measurable here (this browser cannot be asked to collect garbage)",
+      "3D: WebGL objects before → after 100 changes": "321 → 324 ({\"contexts\":1,\"Texture\":2,\"VertexArray\":63,\"Buffer\":249,\"Framebuffer\":1,\"Program\":3,\"Shader\":6})",
+      "3D: heap MB before → after": "null → null",
+      "3D: 20 games made and destroyed: live WebGL objects / contexts, before → after": "0 / 0 → 0 / 0",
+      "3D: WebGPU asked for, in use": "webgl",
+      "3D: auto renderer chose": "webgl",
+      "unexpected errors": [],
+      "problems": [],
+      "passed": true,
+      "editor: 100 Play and Stop cycles (s)": 42.1,
+      "editor: games that started": "100 of 100",
+      "editor: heap MB after cycle (1 / half / last)": {
+        "1": null,
+        "50": null,
+        "100": null
+      },
+      "editor: frames left after Stop": {
+        "frames": 0,
+        "playingFrames": 0,
+        "consoleUntouched": true
+      },
+      "page errors": []
+    }
+  }
+}

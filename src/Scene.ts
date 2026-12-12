@@ -56,6 +56,19 @@ export class Scene {
   private timers: Timer[] = [];
   private sounds: { dispose(): void }[] = [];
   private _camera?: Camera2D;
+  private ender = new AbortController();
+
+  /**
+   * Aborted when the scene ends (a scene change, a restart or game.destroy()). Pass it to fetch() and check it
+   * in long work, so nothing keeps running for a scene that is gone.
+   */
+  get signal(): AbortSignal { return this.ender.signal; }
+  /** True once the scene has ended. */
+  get ended(): boolean { return this.ender.signal.aborted; }
+  /** Stop here if the scene ended while we were waiting (so a closed scene never gets new things). */
+  private assertOpen(): void {
+    if (this.ended) throw sceneEnded();
+  }
   private physicsWorld?: Promise<PhysicsWorld & { step(dt: number): void; remove(a: Actor): void; addMap(m: TileMap): void; removeMap(m: TileMap): void; dispose(): void }>;
   private physicsLive?: Awaited<NonNullable<Scene['physicsWorld']>>;
 
@@ -100,6 +113,7 @@ export class Scene {
   static maxObjects = 200_000;
 
   add<T extends Actor>(actor: T): T {
+    if (this.ended) { try { actor.view.destroy(); } catch { /* already gone */ } throw sceneEnded(); }
     if (this.actors.length >= Scene.maxObjects) {
       throw new Error(`[Roar.js] This scene already has ${Scene.maxObjects.toLocaleString('en-GB')} objects. Remove objects you no longer need (actor.destroy()), or raise Scene.maxObjects.`);
     }
@@ -145,6 +159,7 @@ export class Scene {
   /** A picture from a URL (png, jpg, webp, svg). Use await. */
   async sprite(x: number, y: number, url: string): Promise<Actor> {
     const texture = await Assets.load(url);
+    this.assertOpen();
     const s = new Sprite(texture);
     s.anchor.set(0.5);
     s.position.set(x, y);
@@ -164,6 +179,7 @@ export class Scene {
   async spriteSheet(x: number, y: number, url: string, opts: SheetOptions): Promise<AnimatedActor> {
     sheetModule ??= import('./two/sheet');
     const actor = await (await sheetModule).makeSheet(url, opts, !!this.game.pixelArt);
+    if (this.ended) { actor.view.destroy(); throw sceneEnded(); }
     actor.x = x;
     actor.y = y;
     const first = actor.animations[0];
@@ -178,6 +194,7 @@ export class Scene {
   async sound(url: string, opts: { loop?: boolean; volume?: number } = {}): Promise<Sound> {
     soundModule ??= import('./two/sound');
     const s = await (await soundModule).makeSound(url, opts);
+    if (this.ended) { s.dispose(); throw sceneEnded(); }
     this.sounds.push(s);
     return s;
   }
@@ -201,6 +218,7 @@ export class Scene {
     const mod = await mapModule;
     const pixelArt = !!this.game.pixelArt;
     const map = typeof source === 'string' ? await mod.loadTiled(source, pixelArt, at) : await mod.makeTileMap(source, pixelArt);
+    if (this.ended) { map.destroy(); throw sceneEnded(); }
     this.world.addChildAt(map.view, 0);
     this.maps.push(map);
     this.physicsLive?.addMap(map);
@@ -238,10 +256,16 @@ export class Scene {
    */
   physics(opts: PhysicsOptions = {}): Promise<PhysicsWorld> {
     if (!this.physicsWorld) {
+      if (this.ended) return Promise.reject(sceneEnded());
       physicsModule ??= import('./two/physics');
-      this.physicsWorld = physicsModule.then((m) => m.makePhysics(this, opts)).then((w) => (this.physicsLive = w));
+      this.physicsWorld = physicsModule.then((m) => m.makePhysics(this, opts)).then((w) => {
+        // The scene ended while physics was downloading: free the world now (it is WebAssembly memory).
+        if (this.ended) { w.dispose(); throw sceneEnded(); }
+        return (this.physicsLive = w);
+      });
+      this.physicsWorld.catch(() => { /* reported to whoever awaits it */ });
     } else if (opts.gravity !== undefined) {
-      void this.physicsWorld.then((w) => { w.gravity = opts.gravity!; });
+      this.physicsWorld.then((w) => { w.gravity = opts.gravity!; }, () => { /* scene ended */ });
     }
     return this.physicsWorld;
   }
@@ -249,7 +273,9 @@ export class Scene {
   /** @internal Used by actor.behave(). */
   async addBehaviour(actor: Actor, name: BehaviourName, options: Record<string, any>): Promise<Behaviour> {
     behaviourModule ??= import('./two/behaviours');
-    return (await behaviourModule).makeBehaviour(actor, name, options);
+    const mod = await behaviourModule;
+    this.assertOpen();
+    return mod.makeBehaviour(actor, name, options);
   }
 
   /** @internal Used by actor.fixToScreen(). */
@@ -379,13 +405,27 @@ export class Scene {
 
   /** @internal Called by the Game when the scene ends. */
   teardown(): void {
+    this.ender.abort(sceneEnded());
+    this.tweens = [];
+    this.timers = [];
     this.destroy();
     this.motion.kill();
     this.sounds.forEach((s) => s.dispose());
     this.sounds = [];
     this.physicsLive?.dispose();
     this.physicsLive = undefined;
+    // Let go of everything, so a scene that game code still points to does not keep its objects alive.
+    for (const a of this.actors) a.alive = false;
+    this.actors = [];
+    this.maps.length = 0;
   }
 }
 
 export type SceneClass = new () => Scene;
+
+/** The error a closed scene's late work stops with. Roar ignores it when a newer scene replaced this one. */
+function sceneEnded(): Error {
+  const e = new Error('[Roar.js] The scene ended before this finished loading.');
+  e.name = 'AbortError';
+  return e;
+}

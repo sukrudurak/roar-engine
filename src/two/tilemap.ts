@@ -106,7 +106,7 @@ class Map2D implements TileMap {
   }
 
   destroy(): void {
-    this.view.destroy({ children: true });
+    this.view.destroy({ children: true, context: true });   // free the blocks' drawing data too
   }
 
   private place(s: Sprite | Graphics, i: number): void {

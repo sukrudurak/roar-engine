@@ -11,7 +11,7 @@
  * Downloaded only when a project uses events.
  */
 import type { Actor } from './Actor';
-import { evaluateExpr } from './expr';
+import { evaluateExpr, explainExpr } from './expr';
 
 export type Value = string | number | boolean;
 
@@ -110,11 +110,15 @@ function getProp(a: Actor, prop: string): Value {
   if (prop === 'rotation') return (a.rotation * 180) / Math.PI;
   return (a as any)[prop];
 }
-function setProp(a: Actor, prop: string, v: Value): void {
+const BOOL_PROPS = ['visible', 'flipX'];
+/** Change a property. Number properties only ever get real numbers (never NaN or Infinity). */
+function setProp(a: Actor, prop: string, v: Value | number): void {
   if (!PROPS.includes(prop) && !PROPS_3D.includes(prop)) return;
-  if (prop === 'rotation') a.rotation = (Number(v) * Math.PI) / 180;
-  else if (prop === 'visible' || prop === 'flipX') (a as any)[prop] = v === true || v === 'true' || v === 1;
-  else (a as any)[prop] = Number(v);
+  if (BOOL_PROPS.includes(prop)) { (a as any)[prop] = v === true || v === 'true' || v === 1; return; }
+  const n = Number(v);
+  if (!Number.isFinite(n)) return;
+  if (prop === 'rotation') a.rotation = (n * Math.PI) / 180;
+  else (a as any)[prop] = n;
 }
 
 /**
@@ -126,7 +130,7 @@ export function evaluate(v: Value, vars: Record<string, Value>, self?: Actor): V
   if (typeof v !== 'string') return v;
   const t = v.trim();
   if (t === '') return '';
-  if (!Number.isNaN(Number(t))) return Number(t);
+  if (Number.isFinite(Number(t))) return Number(t);
   if (t === 'true' || t === 'false') return t === 'true';
   return evaluateExpr(t, vars, self);
 }
@@ -155,6 +159,25 @@ const overlap = (a: Actor, b: Actor) => a !== b && a.alive && b.alive && a.overl
 export class EventRunner {
   private timers = new Map<string, number>();
   private started = false;
+  private warned = new Set<string>();
+
+  /**
+   * A value that must be a number (a position, an amount to add, a tween target). Returns undefined, and says
+   * why once, when it is not a real number: then the action changes nothing instead of putting NaN into the game.
+   */
+  private num(v: Value | undefined, what: string, self?: Actor): number | undefined {
+    const out = evaluate(v ?? 0, this.host.vars, self);
+    const n = typeof out === 'boolean' ? Number(out) : typeof out === 'number' ? out : out.trim() === '' ? NaN : Number(out);
+    if (Number.isFinite(n)) return n;
+    const key = `${what}|${String(v)}`;
+    if (!this.warned.has(key) && this.warned.size < 200) {
+      this.warned.add(key);
+      const why = typeof v === 'string' ? explainExpr(v.trim(), this.host.vars, self) : null;
+      const reason = why && !why.ok ? why.reason : 'it is not a number';
+      this.host.log(`Event problem: ${what} "${String(v)}" was not used because ${reason}. Nothing was changed.`);
+    }
+    return undefined;
+  }
 
   constructor(private events: GameEvent[], private host: EventHost) {}
 
@@ -244,26 +267,47 @@ export class EventRunner {
     for (const a of ev.actions) {
       try {
         switch (a.type) {
-          case 'set': for (const t of this.pool(a.target, picked)) setProp(t, a.prop, evaluate(a.value, h.vars, t)); break;
-          case 'add': for (const t of this.pool(a.target, picked)) setProp(t, a.prop, Number(getProp(t, a.prop)) + Number(evaluate(a.value, h.vars, t))); break;
+          case 'set': for (const t of this.pool(a.target, picked)) {
+            if (BOOL_PROPS.includes(a.prop)) { setProp(t, a.prop, evaluate(a.value, h.vars, t)); continue; }
+            const n = this.num(a.value, `set ${a.prop}`, t);
+            if (n !== undefined) setProp(t, a.prop, n);
+          } break;
+          case 'add': for (const t of this.pool(a.target, picked)) {
+            const n = this.num(a.value, `add to ${a.prop}`, t);
+            if (n !== undefined) setProp(t, a.prop, Number(getProp(t, a.prop)) + n);
+          } break;
           case 'destroy': for (const t of this.pool(a.target, picked)) t.destroy(); break;
           case 'spawn': {
             const at = a.at ? this.pool(a.at, picked) : [];
-            const places = at.length ? at.map((t) => ({ x: t.x, y: t.y, z: (t as unknown as { z?: number }).z, self: t })) : [{ x: Number(evaluate(a.x ?? 0, h.vars)), y: Number(evaluate(a.y ?? 0, h.vars)), z: undefined, self: undefined }];
-            for (const p of places) void h.spawn(a.object, p.x + (a.at && a.x !== undefined ? Number(evaluate(a.x, h.vars, p.self)) : 0), p.y + (a.at && a.y !== undefined ? Number(evaluate(a.y, h.vars, p.self)) : 0), p.z);
+            const places = at.length ? at.map((t) => ({ x: t.x, y: t.y, z: (t as unknown as { z?: number }).z, self: t as Actor | undefined })) : [{ x: this.num(a.x ?? 0, 'spawn x'), y: this.num(a.y ?? 0, 'spawn y'), z: undefined, self: undefined }];
+            for (const p of places) {
+              const dx = a.at && a.x !== undefined ? this.num(a.x, 'spawn x', p.self) : 0;
+              const dy = a.at && a.y !== undefined ? this.num(a.y, 'spawn y', p.self) : 0;
+              if (p.x === undefined || p.y === undefined || dx === undefined || dy === undefined) continue;
+              void h.spawn(a.object, p.x + dx, p.y + dy, p.z);
+            }
             break;
           }
           case 'setVar': h.vars[a.name] = evaluate(a.value, h.vars); break;
-          case 'addVar': h.vars[a.name] = Number(h.vars[a.name] ?? 0) + Number(evaluate(a.value, h.vars)); break;
+          case 'addVar': {
+            const n = this.num(a.value, `add to ${a.name}`);
+            const old = Number(h.vars[a.name] ?? 0);
+            if (n !== undefined && Number.isFinite(old + n)) h.vars[a.name] = old + n;
+            break;
+          }
           case 'setText': for (const t of this.pool(a.target, picked)) (t as any).set?.(fillText(a.text, h.vars, t)); break;
           case 'goTo': h.goTo(a.scene); return;
           case 'restart': h.restart(); return;
-          case 'shake': h.shake(a.power ?? 8); break;
+          case 'shake': { const p = Number(a.power ?? 8); h.shake(Number.isFinite(p) ? Math.max(0, Math.min(200, p)) : 8); break; }
           case 'burst': for (const t of this.pool(a.target, picked)) h.burst(t.x, t.y, a.color ?? '#ffffff', (t as unknown as { z?: number }).z); break;
           case 'playSound': h.playSound(a.sound); break;
           case 'jump': for (const t of this.pool(a.target, picked)) (h.jump ? h.jump(t) : t.behaviours.find((b) => b.jump)?.jump?.()); break;
           case 'showText': h.showText?.(fillText(a.text, h.vars), a.where ?? 'top'); break;
-          case 'tween': for (const t of this.pool(a.target, picked)) h.tween(t, a.prop, Number(evaluate(a.value, h.vars, t)), Number(a.seconds) || 0.3); break;
+          case 'tween': for (const t of this.pool(a.target, picked)) {
+            const n = this.num(a.value, `tween ${a.prop}`, t);
+            const secs = Number(a.seconds);
+            if (n !== undefined) h.tween(t, a.prop, n, Number.isFinite(secs) && secs > 0 ? Math.min(secs, 600) : 0.3);
+          } break;
           case 'log': h.log(fillText(a.text, h.vars)); break;
         }
       } catch (e) {

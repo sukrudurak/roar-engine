@@ -61,3 +61,11 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox webkit
       - name: End-to-end tests in four browsers
         run: npm run e2e:ci
+      - name: Lifecycle stress tests (100 scene changes in 2D and 3D, 100 Play and Stop cycles, three browsers)
+        run: IDLE=10 WEBGPU=1 BROWSERS=chromium,firefox,webkit xvfb-run -a node scripts/stress.mjs
+      - name: Keep the stress report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-results
+          path: stress-results/

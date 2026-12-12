@@ -66,8 +66,13 @@ export class Game {
     this.height = opts.height ?? 600;
     const p = opts.parent;
     this.parentEl = (typeof p === 'string' ? document.querySelector<HTMLElement>(p) : p) ?? document.body;
-    this.ready = this.boot();
+    this.ready = this.boot().catch((e) => {
+      this.failed = e as Error;
+      throw new Error(`[Roar.js] The game could not start its graphics (${(e as Error)?.message ?? e}). Try another browser, or new Game({ renderer: 'webgl' }).`);
+    });
+    this.ready.catch(() => { /* reported by start() */ });
   }
+  private failed?: Error;
 
   /** 'auto' takes WebGPU only from a real graphics card: WebGPU drawn by the processor alone is slower than WebGL. */
   private async pickRenderer(): Promise<'webgl' | 'webgpu'> {
@@ -85,6 +90,7 @@ export class Game {
 
   private async boot(): Promise<void> {
     const preference = await this.pickRenderer();
+    if (this.destroyed) return;   // destroyed before the graphics were even asked for
     await this.app.init({
       width: this.width,
       height: this.height,
@@ -135,16 +141,24 @@ export class Game {
 
   /** Stop the game and remove it from the page (for example when an editor stops playing). */
   async destroy(): Promise<void> {
-    await this.ready;
     if (this.destroyed) return;
-    this.destroyed = true;
+    this.destroyed = true;   // set first, so a destroy() during start-up is seen by boot() and go()
+    try { await this.ready; } catch { /* the graphics never started: free what there is */ }
     if (this.scene) this.drop(this.scene);
     if (this.loading) this.drop(this.loading);
     this.scene = this.loading = undefined;
     window.removeEventListener('resize', this.onResize);
-    this.input.destroy();
-    this.app.destroy(true, { children: true });
+    this.input?.destroy();
+    try {
+      if (this.app.renderer) this.app.destroy(true, { children: true });
+      else this.app.canvas?.remove?.();
+    } catch (e) {
+      console.warn('[Roar.js] Freeing the graphics:', e);
+    }
   }
+
+  /** True once destroy() has been called. */
+  get isDestroyed(): boolean { return this.destroyed; }
 
   /** The game's <canvas> element. */
   get canvas(): HTMLCanvasElement {
@@ -207,7 +221,8 @@ export class Game {
     try { scene.teardown(); } catch (e) { console.warn('[Roar.js] Cleaning up a scene:', e); }
     if (!scene.stage.destroyed) {
       this.app.stage.removeChild(scene.stage);
-      scene.stage.destroy({ children: true });
+      // context: true frees each shape's drawing data too (PixiJS keeps it otherwise); pictures are shared, so not those.
+      scene.stage.destroy({ children: true, context: true });
     }
   }
 }

@@ -29,6 +29,19 @@ export function PlayOverlay({ project, sceneId, onStop, needsOk, onOk }: { proje
   const [stopped, setStopped] = useState('');
   const [quiet, setQuiet] = useState(false);
   const ask = !!needsOk && hasCode(project);
+  // Stop: ask the game in the frame to free its graphics and sounds first (some browsers, such as Firefox, only
+  // free a removed frame's graphics much later), then close the frame. A game that does not answer quickly
+  // is closed anyway.
+  const ending = useRef<(() => void) | null>(null);
+  const stop = () => {
+    const w = frame.current?.contentWindow;
+    if (!w || ending.current) { if (!w) onStop(); return; }
+    let done = false;
+    const finish = () => { if (done) return; done = true; ending.current = null; onStop(); };
+    ending.current = finish;
+    try { w.postMessage({ roarPreview: true, type: 'end' }, '*'); } catch { finish(); return; }
+    setTimeout(finish, 400);
+  };
 
   useEffect(() => {
     if (ask) return;
@@ -56,7 +69,8 @@ export function PlayOverlay({ project, sceneId, onStop, needsOk, onOk }: { proje
           if (!sent) { sent = true; f.contentWindow!.postMessage({ roarPreview: true, type: 'play', project: structuredClone(project), scene: sceneId }, '*'); }
           break;
         case 'started': f.focus(); break;
-        case 'stop': onStop(); break;
+        case 'stop': stop(); break;
+        case 'ended': ending.current?.(); break;
         case 'alive':
           lastAlive = performance.now();
           setQuiet(false);
@@ -76,7 +90,7 @@ export function PlayOverlay({ project, sceneId, onStop, needsOk, onOk }: { proje
       if (sent && performance.now() - lastAlive > L.silentSeconds * 1000) setQuiet(true);
     }, 1000);
     window.addEventListener('message', onMessage);
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onStop(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') stop(); };
     window.addEventListener('keydown', key);
     return () => {
       clearInterval(tick);
@@ -94,7 +108,7 @@ export function PlayOverlay({ project, sceneId, onStop, needsOk, onOk }: { proje
       <div className="play-bar">
         <span className="dot" /> Playing <b>{project.name}</b>
         <span className="safe" title="The game runs in a locked box: it cannot reach the editor, your files, your AI key or the internet."><ShieldCheck size={14} /> Safe box</span>
-        <button className="stop" onClick={onStop} data-testid="stop"><Square size={14} /> Stop (Esc)</button>
+        <button className="stop" onClick={stop} data-testid="stop"><Square size={14} /> Stop (Esc)</button>
       </div>
       {ask ? (
         <div className="play-ask" data-testid="play-ask">

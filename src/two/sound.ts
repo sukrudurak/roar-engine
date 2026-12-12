@@ -4,6 +4,9 @@
  */
 import type { Sound } from '../types2d';
 
+/** An audio context that was closed (scene ended) or not allowed yet rejects; that is expected, not an error. */
+const quietAudio = () => undefined;
+
 let ctx: AudioContext | undefined;
 let quiet = false;
 const cache = new Map<string, Promise<AudioBuffer>>();
@@ -12,8 +15,8 @@ const cache = new Map<string, Promise<AudioBuffer>>();
 function audio(): AudioContext {
   if (!ctx) {
     ctx = new AudioContext();
-    if (quiet) void ctx.suspend();
-    const wake = () => { if (!quiet) void ctx?.resume(); };
+    if (quiet) ctx.suspend().catch(quietAudio);
+    const wake = () => { if (!quiet) ctx?.resume().catch(quietAudio); };
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
   }
@@ -23,7 +26,7 @@ function audio(): AudioContext {
 /** Turn every sound on the page off or back on (Game.muted uses this). */
 export function muteAll(on: boolean): void {
   quiet = on;
-  if (ctx) void (on ? ctx.suspend() : ctx.resume());
+  if (ctx) (on ? ctx.suspend() : ctx.resume()).catch(quietAudio);
 }
 
 function load(url: string): Promise<AudioBuffer> {
@@ -62,7 +65,7 @@ export async function makeSound(url: string, opts: { loop?: boolean; volume?: nu
 
   return {
     play(p = {}) {
-      if (ac.state === 'suspended') void ac.resume();
+      if (ac.state === 'suspended') ac.resume().catch(quietAudio);
       // A looping sound plays once at a time; short effects can overlap (coins, jumps).
       if (opts.loop) stop();
       const src = ac.createBufferSource();

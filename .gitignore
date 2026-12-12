@@ -10,3 +10,4 @@ test-app/
 __pycache__/
 *.pyc
 coverage/
+stress-results/
