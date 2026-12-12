@@ -5,6 +5,7 @@
  * @internal
  */
 import { Geometry } from './scene';
+import { damaged } from './fetchfile';
 
 const idxArray = (idx: number[], vertexCount: number) => (vertexCount > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
 
@@ -155,18 +156,26 @@ export function textGeometry(text: string, opts: TextOptions = {}): Geometry {
 
 /** Wavefront .obj (text): positions, texture coordinates, normals and faces (made into triangles). */
 export function parseOBJ(text: string): Geometry {
+  try { return readOBJ(text); } catch (e) { throw damaged(e, 'OBJ'); }
+}
+
+function readOBJ(text: string): Geometry {
   const v: number[][] = [], vt: number[][] = [], vn: number[][] = [], vc: number[][] = [];
   const pos: number[] = [], uv: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   const seen = new Map<string, number>();
   let hasUv = false, hasNormal = false, hasColor = false;
   const ref = (n: string, len: number) => { const i = parseInt(n, 10); return i < 0 ? len + i : i - 1; };
-  for (const raw of text.split('\n')) {
+  const lines = text.split('\n');
+  let lineNo = 0;
+  const num = (t: string | undefined) => { const n = Number(t); if (t === undefined || !Number.isFinite(n)) throw new Error(`[Roar.js] This OBJ model is damaged: line ${lineNo} has "${String(t).slice(0, 20)}" where a number should be.`); return n; };
+  for (const raw of lines) {
+    lineNo++;
     const line = raw.trim();
     if (!line || line[0] === '#') continue;
     const parts = line.split(/\s+/);
     const k = parts[0];
     if (k === 'v') {
-      v.push([+parts[1], +parts[2], +parts[3]]);
+      v.push([num(parts[1]), num(parts[2]), num(parts[3])]);
       if (parts.length >= 7) { vc[v.length - 1] = [+parts[4], +parts[5], +parts[6]]; hasColor = true; }
     } else if (k === 'vt') vt.push([+parts[1], +(parts[2] ?? 0)]);
     else if (k === 'vn') vn.push([+parts[1], +parts[2], +parts[3]]);
@@ -175,7 +184,8 @@ export function parseOBJ(text: string): Geometry {
         let id = seen.get(c);
         if (id === undefined) {
           const [a, b, n] = c.split('/');
-          const p = v[ref(a, v.length)] ?? [0, 0, 0];
+          const p = v[ref(a, v.length)];
+          if (!p) throw new Error(`[Roar.js] This OBJ model is damaged: line ${lineNo} uses corner ${a}, but the file has ${v.length} corners.`);
           pos.push(p[0], p[1], p[2]);
           const t = b ? vt[ref(b, vt.length)] : undefined;
           if (t) hasUv = true;
@@ -204,6 +214,10 @@ export function parseOBJ(text: string): Geometry {
 
 /** .stl (3D printing): binary or text; flat triangles with their own normals. */
 export function parseSTL(data: ArrayBuffer): Geometry {
+  try { return readSTL(data); } catch (e) { throw damaged(e, 'STL'); }
+}
+
+function readSTL(data: ArrayBuffer): Geometry {
   const dv = new DataView(data);
   const pos: number[] = [], nor: number[] = [];
   const count = data.byteLength >= 84 ? dv.getUint32(80, true) : 0;
@@ -239,6 +253,10 @@ export function parseSTL(data: ArrayBuffer): Geometry {
 
 /** .ply (scanners, point clouds with faces): text or binary; positions, normals, colours, texture coordinates. */
 export function parsePLY(data: ArrayBuffer): Geometry {
+  try { return readPLY(data); } catch (e) { throw damaged(e, 'PLY'); }
+}
+
+function readPLY(data: ArrayBuffer): Geometry {
   const bytes = new Uint8Array(data);
   const head = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 8192)));
   const endAt = head.indexOf('end_header');
@@ -258,6 +276,13 @@ export function parsePLY(data: ArrayBuffer): Geometry {
   }
   const sizes: Record<string, number> = { char: 1, uchar: 1, int8: 1, uint8: 1, short: 2, ushort: 2, int16: 2, uint16: 2, int: 4, uint: 4, int32: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 };
   const little = format !== 'binary_big_endian';
+  // The header says how many corners and faces follow: check that the file can really hold them before making room.
+  const body = bytes.length - bodyStart;
+  for (const el of elements) {
+    if (!Number.isInteger(el.count) || el.count < 0) throw new Error(`[Roar.js] This .ply file is damaged: "${el.name}" has a wrong count.`);
+    const least = format === 'ascii' ? 2 : el.props.reduce((n, p) => n + (p.list ? sizes[p.list.count] ?? 1 : sizes[p.type] ?? 1), 0);
+    if (el.count * Math.max(1, least) > body) throw new Error(`[Roar.js] This .ply file is cut short: its header promises ${el.count.toLocaleString('en-GB')} ${el.name} items, more than the file holds.`);
+  }
   const dv = new DataView(data);
   let off = bodyStart;
   const readBin = (t: string): number => {

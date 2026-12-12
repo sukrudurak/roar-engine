@@ -39,6 +39,7 @@ export default defineConfig({
         check: fileURLToPath(new URL('./check.html', import.meta.url)),
         bench: fileURLToPath(new URL('./bench.html', import.meta.url)),
         stress: fileURLToPath(new URL('./stress.html', import.meta.url)),
+        renderers: fileURLToPath(new URL('./renderers.html', import.meta.url)),
       },
     },
   },

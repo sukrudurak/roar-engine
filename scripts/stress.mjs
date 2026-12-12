@@ -84,6 +84,7 @@ for (const name of wanted) {
   page.setDefaultTimeout(60000);
   const consoleErrors = [];
   page.on('pageerror', (e) => consoleErrors.push(String(e.message)));
+  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`console: ${m.text().slice(0, 300)}`); });
   await page.goto(`${base}/stress.html`);
   console.log(`\n${name}: engine stress test…`);
   const report = await page.evaluate(() => window.runStress());
@@ -91,11 +92,16 @@ for (const name of wanted) {
   console.log(`${name}: editor Play and Stop ×${CYCLES}…`);
   const editorProblems = await editorCycles(page, report, outDir);
   report.problems = [...report.problems, ...editorProblems];
-  report['page errors'] = consoleErrors;
-  report.passed = report.problems.length === 0 && report['unexpected errors'].length === 0;
+  // WebKit's own messages when a page has made more WebGL contexts than it keeps (this page makes over 50 games):
+  // it drops its oldest context, which Roar had already given back. Reported as notes; every check must still pass.
+  const BROWSER_NOTE = /^console: (There are too many active WebGL contexts on this page|WebGL: INVALID_OPERATION: loseContext: context already lost)/;
+  const notes = consoleErrors.filter((e) => name === 'webkit' && BROWSER_NOTE.test(e));
+  report['page errors'] = consoleErrors.filter((e) => !notes.includes(e));
+  report['browser notes'] = notes.length ? `${notes.length} WebKit messages about its WebGL context limit (see docs/RENDERERS.md)` : 'none';
+  report.passed = report.problems.length === 0 && report['unexpected errors'].length === 0 && report['page errors'].length === 0;
   results[name] = report;
   ok &&= report.passed;
-  for (const [k, v] of Object.entries(report)) if (k.startsWith('editor') || k === 'passed' || k === 'problems') console.log(`  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
+  for (const [k, v] of Object.entries(report)) if (k.startsWith('editor') || k === 'passed' || k === 'problems' || k === 'page errors' || k === 'browser notes') console.log(`  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
   await browser.close();
 }
 await writeFile(join(outDir, 'report.json'), JSON.stringify({ date: new Date().toISOString(), cycles: CYCLES, results }, null, 2));

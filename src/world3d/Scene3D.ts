@@ -575,10 +575,10 @@ export class Scene3D {
     x = 0,
     y = 0,
     z = 0,
-    opts: { scale?: number; shadows?: boolean; materials?: string; look?: Look; maxMB?: number } = {},
+    opts: { scale?: number; shadows?: boolean; materials?: string; look?: Look; maxMB?: number; budget?: Partial<import('../engine3d/fetchfile').LoadBudget> } = {},
   ): Promise<Actor3D> {
     const ext = url.split('?')[0].split('.').pop()!.toLowerCase();
-    const get = { signal: this.loads.signal, maxBytes: opts.maxMB ? opts.maxMB * 1024 * 1024 : undefined };
+    const get = { signal: this.loads.signal, maxBytes: opts.maxMB ? opts.maxMB * 1024 * 1024 : undefined, budget: opts.budget };
     let root: Node3D;
     let clips: import('../engine3d/animation').Clip[] = [];
     if (ext === 'glb' || ext === 'gltf') {
@@ -591,6 +591,8 @@ export class Scene3D {
       const L = await loadersModule;
       const bytes = await fetchBytes(url, get);
       const geo = ext === 'obj' ? L.parseOBJ(new TextDecoder().decode(bytes)) : ext === 'stl' ? L.parseSTL(bytes) : L.parsePLY(bytes);
+      const { budgetFor } = await import('../engine3d/fetchfile');
+      budgetFor(opts.budget).spend('vertices', geo.position.length / 3);
       const mat = this.material({ color: geo.color ? '#ffffff' : '#c8ccd4', rough: 0.6, ...(opts.look ?? {}) });
       if (geo.color) mat.vertexColors = true;
       root = new Mesh(geo, mat);

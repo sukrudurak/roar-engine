@@ -7,7 +7,7 @@
  * @internal
  */
 import { Geometry, Mesh, Node3D, StandardMaterial, Texture } from './scene';
-import { fetchBytes, resolveUrl, type FetchOptions } from './fetchfile';
+import { fetchBytes, resolveUrl, damaged, type FetchOptions } from './fetchfile';
 
 interface FbxNode { name: string; props: any[]; children: FbxNode[] }
 
@@ -33,6 +33,8 @@ async function readTree(data: ArrayBuffer): Promise<FbxNode> {
   const readArray = (off: number, type: string): [any, number] => {
     const len = dv.getUint32(off, true), enc = dv.getUint32(off + 4, true), clen = dv.getUint32(off + 8, true);
     const Ctor: any = { f: Float32Array, d: Float64Array, l: BigInt64Array, i: Int32Array, b: Uint8Array }[type];
+    if (off + 12 + clen > u8.length) throw new Error('[Roar.js] This FBX model is cut short.');
+    if (len * Ctor.BYTES_PER_ELEMENT > 512 * 1024 * 1024) throw new Error('[Roar.js] This FBX model has a list too big to open safely.');
     const raw = u8.slice(off + 12, off + 12 + clen);
     const holder: { value: any } = { value: null };
     const make = (bytes: Uint8Array) => {
@@ -43,7 +45,9 @@ async function readTree(data: ArrayBuffer): Promise<FbxNode> {
     };
     if (enc === 0) holder.value = make(raw);
     else {
-      pending.push(inflate(raw).then((b) => { holder.value = make(b); }));
+      const p = inflate(raw, len * Ctor.BYTES_PER_ELEMENT).then((b) => { holder.value = make(b); });
+      p.catch(() => undefined);   // reported by Promise.all below; never left unhandled if reading stops early
+      pending.push(p);
     }
     return [holder, off + 12 + clen];
   };
@@ -108,10 +112,31 @@ async function readTree(data: ArrayBuffer): Promise<FbxNode> {
   return root;
 }
 
-async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
+/**
+ * Unpack a deflated list, stopping at the size the file says it has (so a tiny packed list cannot unpack into
+ * gigabytes). Errors come back through the returned promise, never as a stray rejection.
+ */
+async function inflate(bytes: Uint8Array, expected: number): Promise<Uint8Array> {
   const ds = new DecompressionStream('deflate');
-  const out = new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(ds));
-  return new Uint8Array(await out.arrayBuffer());
+  const writer = ds.writable.getWriter();
+  writer.write(bytes as BufferSource).catch(() => undefined);
+  writer.close().catch(() => undefined);
+  const reader = ds.readable.getReader();
+  const out = new Uint8Array(expected);
+  let at = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const room = expected - at;
+      out.set(value.subarray(0, room), at);
+      at += Math.min(room, value.length);
+      if (at >= expected) { await reader.cancel().catch(() => undefined); break; }
+    }
+  } catch {
+    throw new Error('[Roar.js] This FBX model has a packed list that is damaged.');
+  }
+  return out;
 }
 
 /** Properties70 → name → values. */
@@ -141,6 +166,14 @@ function euler(deg: number[] | undefined, order = 0): Q {
 export interface FbxResult { scene: Node3D; unit: number }
 
 export async function parseFBX(data: ArrayBuffer, baseUrl = '', opts: FetchOptions = {}): Promise<FbxResult> {
+  try {
+    return await readFBX(data, baseUrl, opts);
+  } catch (e) {
+    throw damaged(e, 'FBX');
+  }
+}
+
+async function readFBX(data: ArrayBuffer, baseUrl: string, opts: FetchOptions): Promise<FbxResult> {
   const tree = await readTree(data);
   const objects = child(tree, 'Objects');
   if (!objects) throw new Error('[Roar.js] This .fbx file has no objects in it.');

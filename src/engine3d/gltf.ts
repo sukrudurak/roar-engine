@@ -6,7 +6,7 @@
 import { mat4, Vec3, type Mat4 } from './math';
 import { Geometry, Mesh, Node3D, Skeleton, SkinnedMesh, StandardMaterial, Texture } from './scene';
 import { Clip, type Track } from './animation';
-import { fetchBytes, resolveUrl, type FetchOptions } from './fetchfile';
+import { fetchBytes, resolveUrl, budgetFor, pictureSize, damaged, type FetchOptions } from './fetchfile';
 
 export interface LoadedModel {
   scene: Node3D;
@@ -24,6 +24,17 @@ export async function loadGLTF(url: string, opts: FetchOptions = {}): Promise<Lo
 }
 
 export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOptions = {}): Promise<LoadedModel> {
+  try {
+    return await readGLTF(data, baseUrl, opts);
+  } catch (e) {
+    throw damaged(e, 'glTF');
+  }
+}
+
+async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions): Promise<LoadedModel> {
+  const budget = budgetFor(opts.budget);
+  /** A clear message about a broken part of the file. */
+  const bad = (what: string) => new Error(`[Roar.js] This model is damaged: ${what}.`);
   let json: any;
   let bin: ArrayBuffer | undefined;
   const view = new DataView(data);
@@ -31,15 +42,20 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
     // GLB: header, then a JSON chunk and an optional BIN chunk.
     let off = 12;
     while (off < data.byteLength) {
+      if (off + 8 > data.byteLength) throw bad('the file is cut short');
       const len = view.getUint32(off, true);
       const type = view.getUint32(off + 4, true);
+      if (off + 8 + len > data.byteLength) throw bad('the file is cut short (a part is longer than what is left)');
       const chunk = data.slice(off + 8, off + 8 + len);
       if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(chunk));
       else if (type === 0x004e4942) bin = chunk;
       off += 8 + len;
     }
   } else json = JSON.parse(new TextDecoder().decode(data));
-  if (!json) throw new Error('[Roar.js] This file is not a glTF model.');
+  if (!json || typeof json !== 'object') throw new Error('[Roar.js] This file is not a glTF model.');
+  for (const k of ['buffers', 'bufferViews', 'accessors', 'meshes', 'nodes', 'materials', 'images', 'textures', 'animations', 'skins']) {
+    if (json[k] !== undefined && !Array.isArray(json[k])) throw bad(`"${k}" is not a list`);
+  }
 
   const required: string[] = json.extensionsRequired ?? [];
   const missing = required.filter((e) => !SUPPORTED.has(e));
@@ -91,18 +107,25 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
       accessorCache.set(key, out);
       return out;
     }
-    const acc = json.accessors[index];
+    const acc = json.accessors?.[index];
+    if (!acc || typeof acc !== 'object') throw bad(`data part ${index} is missing`);
     const size = SIZE[acc.type];
     const Type = COMPONENT[acc.componentType];
+    if (!size || !Type) throw bad(`data part ${index} has an unknown type`);
+    if (!Number.isInteger(acc.count) || acc.count < 0 || acc.count > 200_000_000) throw bad(`data part ${index} has a wrong count (${acc.count})`);
     const count = acc.count * size;
     let raw: any;
     if (acc.bufferView === undefined) raw = new Type(count);
     else {
-      const bv = json.bufferViews[acc.bufferView];
-      const buf = buffers[bv.buffer];
+      const bv = json.bufferViews?.[acc.bufferView];
+      const buf = bv ? buffers[bv.buffer] : undefined;
+      if (!bv || !buf) throw bad(`data part ${index} points to a missing buffer`);
       const start = (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
       const elemBytes = Type.BYTES_PER_ELEMENT * size;
       const stride = bv.byteStride && bv.byteStride !== elemBytes ? bv.byteStride : 0;
+      const end = acc.count === 0 ? start : start + (acc.count - 1) * (stride || elemBytes) + elemBytes;
+      const viewEnd = (bv.byteOffset ?? 0) + (bv.byteLength ?? 0);
+      if (!Number.isInteger(start) || start < 0 || end > viewEnd || viewEnd > buf.byteLength) throw bad(`data part ${index} reaches outside its buffer`);
       if (!stride && start % Type.BYTES_PER_ELEMENT === 0) raw = new Type(buf, start, count);
       else {
         raw = new Type(count);
@@ -117,10 +140,14 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
       const sp = acc.sparse;
       const idxView = json.bufferViews[sp.indices.bufferView];
       const valView = json.bufferViews[sp.values.bufferView];
-      const IdxType = COMPONENT[sp.indices.componentType];
+      const IdxType = COMPONENT[sp.indices?.componentType];
+      if (!idxView || !valView || !IdxType || !Number.isInteger(sp.count) || sp.count < 0 || sp.count > acc.count) throw bad(`the sparse data of part ${index} is broken`);
       const idx = new IdxType(buffers[idxView.buffer], (idxView.byteOffset ?? 0) + (sp.indices.byteOffset ?? 0), sp.count);
       const vals = new Type(buffers[valView.buffer], (valView.byteOffset ?? 0) + (sp.values.byteOffset ?? 0), sp.count * size);
-      for (let i = 0; i < sp.count; i++) for (let k = 0; k < size; k++) raw[idx[i] * size + k] = vals[i * size + k];
+      for (let i = 0; i < sp.count; i++) {
+        if (idx[i] >= acc.count) throw bad(`the sparse data of part ${index} points past its end`);
+        for (let k = 0; k < size; k++) raw[idx[i] * size + k] = vals[i * size + k];
+      }
     }
     let out = raw;
     if (asFloat && !(raw instanceof Float32Array)) {
@@ -141,7 +168,14 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
         const bv = json.bufferViews[img.bufferView];
         blob = new Blob([new Uint8Array(buffers[bv.buffer], bv.byteOffset ?? 0, bv.byteLength)], { type: img.mimeType ?? 'image/png' });
       } else blob = new Blob([await fetchBytes(resolveUrl(img.uri, baseUrl), opts)], { type: img.mimeType ?? '' });
+      const head = new Uint8Array(await blob.slice(0, 64 * 1024).arrayBuffer());
+      const dims = pictureSize(head);
+      if (dims && dims.width * dims.height > budget.max.picturePixels) {
+        console.warn(`[Roar.js] A picture inside the model is ${dims.width} × ${dims.height}, too big to open safely, so it was left out.`);
+        return null;
+      }
       const bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as any);
+      if (bmp.width * bmp.height > budget.max.picturePixels) { bmp.close?.(); console.warn('[Roar.js] A picture inside the model is too big to open safely, so it was left out.'); return null; }
       const t = new Texture(bmp);
       t.flipY = false;
       return t;
@@ -164,6 +198,7 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
     return t;
   };
 
+  images.forEach((p) => p.catch(() => undefined));
   // ---------- Materials ----------
   const materials: Promise<StandardMaterial>[] = (json.materials ?? []).map(async (m: any) => {
     const mat = new StandardMaterial();
@@ -189,6 +224,7 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
     return m;
   };
 
+  materials.forEach((p) => p.catch(() => undefined));   // a broken material is reported where it is used
   // ---------- Nodes ----------
   const nodes: Node3D[] = (json.nodes ?? []).map((n: any) => {
     const node = new Node3D();
@@ -218,9 +254,13 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
       const a = prim.attributes;
       if (a.POSITION === undefined) continue;
       const position = new Float32Array(readAccessor(a.POSITION));
+      budget.spend('vertices', position.length / 3);
       let index: Uint16Array | Uint32Array | undefined;
       if (prim.indices !== undefined) {
         const raw = readAccessor(prim.indices, false);
+        budget.spend('indices', raw.length);
+        const corners = position.length / 3;
+        for (let k = 0; k < raw.length; k++) if (raw[k] >= corners) throw bad(`a triangle points to corner ${raw[k]}, but the mesh has only ${corners}`);
         index = raw instanceof Uint32Array ? new Uint32Array(raw) : new Uint16Array(raw);
       }
       const geo = new Geometry(position, {
@@ -276,12 +316,15 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOpti
     for (const ch of an.channels) {
       const path = ch.target.path;
       if (!['translation', 'rotation', 'scale'].includes(path) || ch.target.node === undefined) continue;
-      const sm = an.samplers[ch.sampler];
+      const sm = an.samplers?.[ch.sampler];
+      if (!sm || !nodes[ch.target.node]) throw bad(`animation ${ai} points to a missing part`);
+      const times = new Float32Array(readAccessor(sm.input)), values = new Float32Array(readAccessor(sm.output));
+      budget.spend('animationValues', times.length + values.length);
       tracks.push({
         node: nodes[ch.target.node],
         path,
-        times: new Float32Array(readAccessor(sm.input)),
-        values: new Float32Array(readAccessor(sm.output)),
+        times,
+        values,
         interpolation: sm.interpolation ?? 'LINEAR',
       });
     }
