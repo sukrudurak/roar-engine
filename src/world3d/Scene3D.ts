@@ -28,6 +28,7 @@ import type { Input } from '../Input';
 import { Tween, type TweenOptions } from '../Tween';
 import type { Playable, Timeline, Targets, AnimVars, TimelineVars } from '../motion/Motion';
 import { SceneMotion } from '../motion/SceneMotion';
+import { fetchBytes } from '../engine3d/fetchfile';
 
 /** How a shape looks. */
 export interface Look {
@@ -565,32 +566,33 @@ export class Scene3D {
     x = 0,
     y = 0,
     z = 0,
-    opts: { scale?: number; shadows?: boolean; materials?: string; look?: Look } = {},
+    opts: { scale?: number; shadows?: boolean; materials?: string; look?: Look; maxMB?: number } = {},
   ): Promise<Actor3D> {
     const ext = url.split('?')[0].split('.').pop()!.toLowerCase();
+    const get = { signal: this.loads.signal, maxBytes: opts.maxMB ? opts.maxMB * 1024 * 1024 : undefined };
     let root: Node3D;
     let clips: import('../engine3d/animation').Clip[] = [];
     if (ext === 'glb' || ext === 'gltf') {
       gltfModule ??= import('../engine3d/gltf');
-      const loaded = await (await gltfModule).loadGLTF(url);
+      const loaded = await (await gltfModule).loadGLTF(url, get);
       root = loaded.scene;
       clips = loaded.clips;
     } else if (ext === 'obj' || ext === 'stl' || ext === 'ply') {
       loadersModule ??= import('../engine3d/loaders');
       const L = await loadersModule;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`[Roar.js] Could not load the model "${url.slice(0, 80)}" (${res.status}).`);
-      const geo = ext === 'obj' ? L.parseOBJ(await res.text()) : ext === 'stl' ? L.parseSTL(await res.arrayBuffer()) : L.parsePLY(await res.arrayBuffer());
+      const bytes = await fetchBytes(url, get);
+      const geo = ext === 'obj' ? L.parseOBJ(new TextDecoder().decode(bytes)) : ext === 'stl' ? L.parseSTL(bytes) : L.parsePLY(bytes);
       const mat = this.material({ color: geo.color ? '#ffffff' : '#c8ccd4', rough: 0.6, ...(opts.look ?? {}) });
       if (geo.color) mat.vertexColors = true;
       root = new Mesh(geo, mat);
     } else if (ext === 'fbx') {
       fbxModule ??= import('../engine3d/fbx');
-      root = (await (await fbxModule).loadFBX(url)).scene;
+      root = (await (await fbxModule).loadFBX(url, get)).scene;
     } else {
       comingSoon(`Loading .${ext} models (use .glb, .gltf, .fbx, .obj, .stl or .ply)`);
       root = new Node3D();
     }
+    if (this.loads.signal.aborted) throw new Error('[Roar.js] The scene ended before the model finished loading.');
     root.position.set(x, y, z);
     if (opts.scale) root.scale.setScalar(opts.scale);
     const actor = this.add(new Actor3D(root, clips));
@@ -1320,8 +1322,7 @@ export class Scene3D {
   async sound(url: string, opts: { at?: Actor3D; loop?: boolean; volume?: number; range?: number; autoplay?: boolean } = {}): Promise<Sound> {
     const ctx = (this.audio ??= new AudioContext());
     if (this.game.muted) void ctx.suspend();
-    const res = await fetch(url);
-    const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    const buffer = await ctx.decodeAudioData(await fetchBytes(url, { signal: this.loads.signal, maxBytes: 64 * 1024 * 1024 }));
     const gain = ctx.createGain();
     gain.gain.value = opts.volume ?? 1;
     let out: AudioNode = gain;
@@ -1686,7 +1687,11 @@ export class Scene3D {
   }
 
   /** @internal */
+  /** @internal Downloads for this scene; stopped when the scene ends. */
+  private loads = new AbortController();
+
   teardown(): void {
+    this.loads.abort(); // stop models and sounds still downloading for this scene
     this.destroy();
     this.motion.kill();
     this.huds.forEach((h) => h.remove());

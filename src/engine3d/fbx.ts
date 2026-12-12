@@ -7,6 +7,7 @@
  * @internal
  */
 import { Geometry, Mesh, Node3D, StandardMaterial, Texture } from './scene';
+import { fetchBytes, resolveUrl, type FetchOptions } from './fetchfile';
 
 interface FbxNode { name: string; props: any[]; children: FbxNode[] }
 
@@ -139,7 +140,7 @@ function euler(deg: number[] | undefined, order = 0): Q {
 
 export interface FbxResult { scene: Node3D; unit: number }
 
-export async function parseFBX(data: ArrayBuffer, baseUrl = ''): Promise<FbxResult> {
+export async function parseFBX(data: ArrayBuffer, baseUrl = '', opts: FetchOptions = {}): Promise<FbxResult> {
   const tree = await readTree(data);
   const objects = child(tree, 'Objects');
   if (!objects) throw new Error('[Roar.js] This .fbx file has no objects in it.');
@@ -160,7 +161,6 @@ export async function parseFBX(data: ArrayBuffer, baseUrl = ''): Promise<FbxResu
   }
   const linked = (id: number, type: string) => (childrenOf.get(id) ?? []).map((c) => byId.get(c.id)).filter((n): n is FbxNode => !!n && n.name === type);
 
-  const base = baseUrl.includes('/') ? baseUrl.slice(0, baseUrl.lastIndexOf('/') + 1) : '';
   const textureCache = new Map<number, Promise<Texture | null>>();
   const loadTexture = (tex: FbxNode): Promise<Texture | null> => {
     const id = tex.props[0];
@@ -173,9 +173,9 @@ export async function parseFBX(data: ArrayBuffer, baseUrl = ''): Promise<FbxResu
         if (packed instanceof Uint8Array && packed.length) blob = new Blob([packed as BlobPart]);
         else if (file) {
           const name = file.replace(/\\/g, '/');
-          const res = await fetch(base + name).then((r) => (r.ok ? r : fetch(base + name.split('/').pop())));
-          if (!res.ok) throw new Error(`not found: ${name}`);
-          blob = await res.blob();
+          // The path saved in the file, or just the file name next to the model.
+          const bytes = await fetchBytes(resolveUrl(name, baseUrl), opts).catch(() => fetchBytes(resolveUrl(name.split('/').pop()!, baseUrl), opts));
+          blob = new Blob([bytes]);
         } else return null;
         const bmp = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as any);
         const t = new Texture(bmp);
@@ -329,8 +329,6 @@ export async function parseFBX(data: ArrayBuffer, baseUrl = ''): Promise<FbxResu
   return { scene: top, unit };
 }
 
-export async function loadFBX(url: string): Promise<FbxResult> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`[Roar.js] Could not load the model "${url.slice(0, 80)}" (${res.status}).`);
-  return parseFBX(await res.arrayBuffer(), url);
+export async function loadFBX(url: string, opts: FetchOptions = {}): Promise<FbxResult> {
+  return parseFBX(await fetchBytes(url, opts), url, opts);
 }

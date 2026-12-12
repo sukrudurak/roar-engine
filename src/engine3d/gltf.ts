@@ -6,6 +6,7 @@
 import { mat4, Vec3, type Mat4 } from './math';
 import { Geometry, Mesh, Node3D, Skeleton, SkinnedMesh, StandardMaterial, Texture } from './scene';
 import { Clip, type Track } from './animation';
+import { fetchBytes, resolveUrl, type FetchOptions } from './fetchfile';
 
 export interface LoadedModel {
   scene: Node3D;
@@ -18,14 +19,11 @@ const COMPONENT: Record<number, any> = {
 const SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const SUPPORTED = new Set(['KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'KHR_texture_transform', 'KHR_materials_unlit', 'EXT_meshopt_compression', 'KHR_meshopt_compression', 'KHR_draco_mesh_compression']);
 
-export async function loadGLTF(url: string): Promise<LoadedModel> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`[Roar.js] Could not load model ${url} (${res.status})`);
-  const data = await res.arrayBuffer();
-  return parseGLTF(data, url);
+export async function loadGLTF(url: string, opts: FetchOptions = {}): Promise<LoadedModel> {
+  return parseGLTF(await fetchBytes(url, opts), url, opts);
 }
 
-export async function parseGLTF(data: ArrayBuffer, baseUrl = ''): Promise<LoadedModel> {
+export async function parseGLTF(data: ArrayBuffer, baseUrl = '', opts: FetchOptions = {}): Promise<LoadedModel> {
   let json: any;
   let bin: ArrayBuffer | undefined;
   const view = new DataView(data);
@@ -49,7 +47,6 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = ''): Promise<Loaded
     throw new Error(`[Roar.js] This model uses ${missing.join(', ')}, which Roar's renderer cannot open yet. Try saving it without that option.`);
   }
 
-  const base = baseUrl.includes('/') ? baseUrl.slice(0, baseUrl.lastIndexOf('/') + 1) : '';
   // ---------- Buffers ----------
   const buffers: ArrayBuffer[] = await Promise.all(
     (json.buffers ?? []).map(async (b: any, i: number) => {
@@ -59,8 +56,7 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = ''): Promise<Loaded
         if (b.extensions?.EXT_meshopt_compression?.fallback || b.extensions?.KHR_meshopt_compression?.fallback) return new ArrayBuffer(0);
         throw new Error('[Roar.js] Model buffer is missing.');
       }
-      const r = await fetch(b.uri.startsWith('data:') ? b.uri : base + b.uri);
-      return r.arrayBuffer();
+      return fetchBytes(resolveUrl(b.uri, baseUrl), opts);
     }),
   );
 
@@ -144,7 +140,7 @@ export async function parseGLTF(data: ArrayBuffer, baseUrl = ''): Promise<Loaded
       if (img.bufferView !== undefined) {
         const bv = json.bufferViews[img.bufferView];
         blob = new Blob([new Uint8Array(buffers[bv.buffer], bv.byteOffset ?? 0, bv.byteLength)], { type: img.mimeType ?? 'image/png' });
-      } else blob = await (await fetch(img.uri.startsWith('data:') ? img.uri : base + img.uri)).blob();
+      } else blob = new Blob([await fetchBytes(resolveUrl(img.uri, baseUrl), opts)], { type: img.mimeType ?? '' });
       const bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as any);
       const t = new Texture(bmp);
       t.flipY = false;
