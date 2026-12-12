@@ -77,6 +77,8 @@ Inside a script you can use:
 | `findAll(tag)` | Every object with a tag |
 | `goTo(sceneName)` | Change scene |
 | `asset(name)` | The address of a picture or sound, e.g. `await scene.sound(asset('coin'))` |
+| `vars` | Game-wide variables, e.g. `vars.score += 1` |
+| `lms` | In a SCORM package: `lms.score(7, 10)`, `lms.complete()` (does nothing elsewhere) |
 
 A mistake in a script is reported once (in the editor's Play console) and the game keeps running.
 

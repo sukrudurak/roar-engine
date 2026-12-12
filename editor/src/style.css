@@ -189,7 +189,7 @@ button.icon { padding: 2px; background: transparent; border-color: transparent; 
 .small-print { margin-top: 12px; font-size: 11px; }
 
 /* Phone app export and the Export Guide */
-.export-kinds { grid-template-columns: repeat(4, 1fr); }
+.export-kinds { grid-template-columns: repeat(3, 1fr); }
 .modal { width: min(760px, 100%); }
 .grid3 { display: grid; grid-template-columns: 1fr 1.4fr 0.6fr; gap: 8px; }
 .grid3 input { width: 100%; }

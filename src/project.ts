@@ -172,6 +172,15 @@ function gameVars(game: Game, project: RoarProject): Record<string, Value> {
   return (g.roarVars ??= { ...(project.variables ?? {}) });
 }
 
+/** Talks to a learning platform when the game runs inside a SCORM package. */
+function lmsHelper() {
+  const lms = () => (globalThis as { roarLMS?: { complete(): void; score(raw: number, max?: number): void } }).roarLMS;
+  return {
+    complete: () => lms()?.complete(),
+    score: (raw: number, max?: number) => lms()?.score(raw, max),
+  };
+}
+
 /** Build a Scene class from one project scene. */
 function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, ProjectScene>): new () => Scene {
   const assets = new Map(project.assets.map((a) => [a.id, a]));
@@ -179,6 +188,9 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
     private hooks: { where: string; h: ScriptHooks; actor?: Actor }[] = [];
     private told = new Set<string>();
     private named = new Map<string, Actor>();
+
+    /** The name of this scene (used by SCORM reporting). */
+    readonly sceneName = ps.name;
 
     async create() {
       if (ps.background) this.game.app.renderer.background.color = ps.background;
@@ -201,6 +213,8 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
         asset: (name: string) => project.assets.find((x) => x.name === name)?.url ?? '',
         /** Game-wide variables (also used by event sheets). */
         vars: gameVars(this.game, project),
+        /** Report to Moodle or another LMS (SCORM export): lms.complete(), lms.score(7, 10). Does nothing elsewhere. */
+        lms: lmsHelper(),
       };
 
       for (const o of ps.objects) {

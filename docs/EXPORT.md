@@ -9,6 +9,7 @@ Exports contain only game files for a web browser: no programs that install them
 | + **Installable app (PWA)** | adds `manifest.webmanifest`, `sw.js` and two icons | "Add to Home Screen" on phones and tablets, plays offline after the first visit — free, no app store |
 | **One HTML file** | everything in one `.html` | emailing, sharing on a USB stick, a quick test |
 | **Phone app** | an app project (Capacitor 8) with your game, icon, splash, a free GitHub cloud build, `codemagic.yaml` and `GUIDE.md` | a real Android app (.apk) today; iPhone/TestFlight and the stores with developer accounts |
+| **Moodle (SCORM)** | a SCORM 1.2 package (`imsmanifest.xml` at the top) that also speaks SCORM 2004 | a Moodle activity that sends the score and completion to the gradebook |
 | **Embed code** | an `<iframe>` for your hosted game | putting the game inside a school site, blog or portfolio |
 
 ## Size
@@ -30,6 +31,17 @@ An installable app needs the game online on `https`; then open its address on th
 also works when opened straight from a computer's disk (no web server needed). The player is built by
 `node editor/build-player.mjs` (in two versions: without and with physics) and the licences of the code inside go into `LICENSES.txt`.
 
+## Moodle and other learning platforms (SCORM)
+
+Choose **Export → Moodle (SCORM)**: pick the variable that holds the score (for example `score`), the highest possible score,
+when the activity counts as complete (when opened, when the score reaches a target, or when a scene such as "Win" starts) and
+an optional pass mark. In Moodle: *Add an activity or resource* → **SCORM package** → drop in the zip.
+
+The bridge reports the score as a percentage (SCORM 1.2) or raw/max/scaled (SCORM 2004), marks the attempt *incomplete* at the
+start and *completed* / *passed* / *failed* when the rule is met, and saves when the learner leaves.
+Scripts can report too: `lms.score(7, 10)` and `lms.complete()` (they do nothing outside an LMS).
+Tested against pretend SCORM 1.2 and 2004 platforms that record every call.
+
 ## Phone apps (Android and iPhone)
 
 Choose **Export → Phone app**, give the app a name and an id (like `com.yourname.mygame`) and download the app project.
@@ -50,5 +62,5 @@ starter game exactly like the editor and builds both the Android `.apk` and the 
 
 ## Coming next (Phase 6)
 
-Windows/Mac/Linux apps, a SCORM package for Moodle,
+Windows/Mac/Linux apps
 and a Unity starter export.

@@ -279,12 +279,17 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licences.
 
 ## Brand
 
-Roar.js and Roar Engine share the lion-and-paw identity of the Roar family. The four pads show what each one is about:
+Roar.js and Roar Engine belong to the Roar family: four products, each with the same white lion on an orange paw
+and four pads that show what it is about.
 
-| Roar.js — the code library | Roar Engine — the full engine |
-|---|---|
-| `</>` code · stacked layers (reusable parts) · feather (light by design) · pointer (interaction) | 3D cube · character (animation) · camera frustum · monitor and phone (every device) |
-| *Build lighter. Create smarter. Interact naturally.* | *Build once. Roar everywhere.* |
+| Product | Purpose | Message |
+|---|---|---|
+| [ClassRoar](https://classroar.com) | Learning through play | *Making learning an experience rather than an obligation.* |
+| Thrift | Smarter AI, fewer resources | *Think smarter. Spend less. Achieve more.* |
+| **Roar.js** — the code library | `</>` code · stacked layers (reusable parts) · feather (light by design) · pointer (interaction) | *Build lighter. Create smarter. Interact naturally.* |
+| **Roar Engine** — the full engine | 3D cube · character (animation) · camera frustum · monitor and phone (every device) | *Build once. Roar everywhere.* |
+
+**Four products. Four different purposes. One shared identity.**
 
 Logos and the lion-only icon are in [`brand/`](brand/). The logos are © Sukru Durak and are not covered by the MIT licence of the code.
 
