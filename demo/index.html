@@ -1,27 +1,210 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en-GB">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Coin Catcher — made with Roar.js</title>
-  <link rel="icon" type="image/png" href="./favicon.png">
-  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Roar.js and Roar Engine — make 2D and 3D web games</title>
+  <meta name="description" content="A friendly, free web game engine and editor for learners and makers. Make 2D and 3D games in the browser, with or without code. Small code, big roar." />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <meta property="og:title" content="Roar.js and Roar Engine" />
+  <meta property="og:description" content="Make 2D and 3D web games in the browser, with or without code." />
+  <meta property="og:image" content="https://sukrudurak.github.io/roar-engine/home/editor.jpg" />
   <style>
-    html, body { margin: 0; height: 100%; background: #0e0e18; overflow: hidden; }
-    body { display: flex; align-items: center; justify-content: center; }
-    .switch { position: fixed; right: 12px; bottom: 12px; z-index: 10; font: 600 14px system-ui, sans-serif;
-      color: #fff; background: rgba(62,230,176,.2); border: 1px solid #3ee6b0; padding: 8px 12px; border-radius: 999px; text-decoration: none; }
+    :root { --orange: #F65602; --coral: #FC6D54; --lilac: #CC91F9; --mint: #9EDCAF; --peach: #FE9C53;
+      --ink: #121420; --panel: #1b1e2d; --line: #2b2f43; --text: #eceef6; --muted: #aab0c6; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--ink); color: var(--text); font: 17px/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    a { color: inherit; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+    nav { display: flex; align-items: center; gap: 18px; padding: 16px 0; font-size: 15px; }
+    nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; text-decoration: none; font-size: 18px; }
+    nav .brand img { width: 34px; height: 34px; }
+    nav .grow { flex: 1; }
+    nav a.link { text-decoration: none; color: var(--muted); }
+    nav a.link:hover { color: var(--text); }
+    .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: center; padding: 48px 0 56px; }
+    .hero h1 { font-size: clamp(36px, 5.2vw, 60px); line-height: 1.05; margin: 0 0 16px; letter-spacing: -0.02em; }
+    .hero h1 span { color: var(--orange); }
+    .hero p.lead { font-size: 20px; color: var(--muted); margin: 0 0 26px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 999px; font-weight: 700; text-decoration: none; border: 2px solid var(--line); }
+    .btn.main { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn.main:hover { background: #ff6a1c; }
+    .install { margin-top: 18px; font: 14px ui-monospace, monospace; color: var(--muted); }
+    .install code { background: var(--panel); border: 1px solid var(--line); padding: 4px 10px; border-radius: 8px; color: var(--mint); }
+    .logos { display: flex; gap: 18px; justify-content: center; }
+    .logos img { width: 46%; max-width: 230px; border-radius: 28px; box-shadow: 0 18px 50px #f6560240; }
+    .tagline { text-align: center; color: var(--muted); margin-top: 14px; font-size: 15px; }
+    h2 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); margin: 0 0 26px; }
+    section { padding: 40px 0; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; text-decoration: none; display: flex; flex-direction: column; }
+    .card:hover { border-color: var(--peach); }
+    .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; background: #0b0c14; }
+    .card div { padding: 14px 16px 18px; }
+    .card b { display: block; font-size: 18px; margin-bottom: 4px; }
+    .card span { color: var(--muted); font-size: 15px; }
+    .card span.tag, .tag { color: #121420; }
+    .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-bottom: 8px; color: #121420; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+    .step { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+    .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--orange); color: #fff; font-weight: 800; margin-bottom: 10px; }
+    .step b { display: block; margin-bottom: 4px; }
+    .step span { color: var(--muted); font-size: 15px; }
+    .demos { display: flex; flex-wrap: wrap; gap: 10px; }
+    .demos a { padding: 9px 15px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; background: var(--panel); font-size: 15px; }
+    .demos a:hover { border-color: var(--mint); }
+    .teach { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .teach div { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+    .teach ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+    .teach li { margin: 5px 0; }
+    pre { background: #0b0c14; border: 1px solid var(--line); border-radius: 14px; padding: 18px; overflow: auto; font: 14px/1.6 ui-monospace, monospace; margin: 0; }
+    .k { color: #c586c0; } .f { color: #dcdcaa; } .s { color: #ce9178; } .n { color: #b5cea8; } .c { color: #6a9955; } .v { color: #9cdcfe; } .t { color: #4ec9b0; }
+    footer { border-top: 1px solid var(--line); margin-top: 40px; padding: 26px 0 40px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+    footer .grow { flex: 1; }
+    @media (max-width: 860px) {
+      .hero, .teach { grid-template-columns: 1fr; }
+      .cards, .steps { grid-template-columns: 1fr 1fr; }
+      nav a.link.hide { display: none; }
+    }
+    @media (max-width: 560px) { .cards, .steps { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <a class="switch" href="./3d.html">3D demo ▶</a>
-  <a class="switch" style="bottom:56px" href="./platformer.html">Platformer ▶</a>
-  <a class="switch" style="bottom:100px" href="./physics.html">Physics ▶</a>
-  <a class="switch" style="bottom:144px" href="./cinematic.html">Cinematic ▶</a>
-  <a class="switch" style="bottom:188px" href="./physics3d.html">3D physics ▶</a>
-  <a class="switch" style="bottom:232px" href="./rig.html">Roar Rig ▶</a>
-  <a class="switch" style="bottom:276px" href="./create.html">🪄 Roar Create ▶</a>
-  <a class="switch" style="bottom:144px" href="./editor/">🛠️ Editor ▶</a>
-  <script type="module" src="./main.ts"></script>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="./"><img src="./favicon.png" alt="" /> Roar.js</a>
+      <span class="grow"></span>
+      <a class="link" href="./editor/">Editor</a>
+      <a class="link hide" href="#demos">Demos</a>
+      <a class="link hide" href="#learn">Learn</a>
+      <a class="link" href="https://github.com/sukrudurak/roar-engine" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+
+    <header class="hero">
+      <div>
+        <h1>Make <span>2D and 3D</span> web games. With or without code.</h1>
+        <p class="lead">Roar Engine is a free game editor that runs in your browser. Roar.js is the engine inside it: short, friendly
+          code for when you are ready. Made for students, teachers and makers.</p>
+        <div class="btns">
+          <a class="btn main" href="./editor/">🛠️ Open the editor</a>
+          <a class="btn" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-2D.md" target="_blank" rel="noopener">📘 Your first game</a>
+          <a class="btn" href="#demos">▶ Play the demos</a>
+        </div>
+        <p class="install">For coders: <code>npm install roar-engine</code></p>
+      </div>
+      <div>
+        <div class="logos">
+          <img src="./roar-js-logo.png" alt="Roar.js logo" />
+          <img src="./roar-engine-logo.png" alt="Roar Engine logo" />
+        </div>
+        <p class="tagline">Small code, big roar. · Build once. Roar everywhere.</p>
+      </div>
+    </header>
+
+    <section>
+      <h2>Everything in one place</h2>
+      <p class="sub">No installing, no accounts. Your work stays in your browser.</p>
+      <div class="cards">
+        <a class="card" href="./editor/"><img src="./home/editor.jpg" alt="The Roar Engine editor with a 3D world" loading="lazy" />
+          <div><span class="tag" style="background: var(--peach)">Editor</span><b>Build in 2D or 3D</b><span>Click, drag and turn things in a real 3D view, then press Play.</span></div></a>
+        <a class="card" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-3D.md" target="_blank" rel="noopener"><img src="./home/events.jpg" alt="A game made with events" loading="lazy" />
+          <div><span class="tag" style="background: var(--mint)">No code</span><b>Event sheets</b><span>“When the player touches a coin → add 1 to score.” Or describe it and let AI write the events.</span></div></a>
+        <a class="card" href="./3d.html"><img src="./home/cinematic.jpg" alt="3D clouds over a small world" loading="lazy" />
+          <div><span class="tag" style="background: var(--lilac)">3D engine</span><b>Our own 3D renderer</b><span>WebGPU where your computer has it, WebGL everywhere else: skies, water, physics, film looks.</span></div></a>
+        <a class="card" href="./physics3d.html"><img src="./home/physics3d.jpg" alt="3D physics playground" loading="lazy" />
+          <div><span class="tag" style="background: var(--coral)">Physics</span><b>Real physics</b><span>Things fall, bounce, stack and roll — in 2D and 3D, with joints and cars.</span></div></a>
+        <a class="card" href="./create.html"><img src="./home/create.jpg" alt="A character made from a picture, walking" loading="lazy" />
+          <div><span class="tag" style="background: var(--peach)">Roar Create</span><b>Picture → 3D character</b><span>Draw a character in a T-pose, get a 3D model that walks and waves.</span></div></a>
+        <a class="card" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/EXPORT.md" target="_blank" rel="noopener"><img src="./home/export.jpg" alt="The Export window" loading="lazy" />
+          <div><span class="tag" style="background: var(--mint)">Share</span><b>Export everywhere</b><span>Web, one HTML file, itch.io, phone and desktop apps, and Moodle with scores.</span></div></a>
+      </div>
+    </section>
+
+    <section id="learn">
+      <h2>Your first game in 10 minutes</h2>
+      <p class="sub">Step-by-step guides with pictures. No code needed.</p>
+      <div class="steps">
+        <div class="step"><b>Open the editor</b><span>Press <b>New</b> and pick a ready game or an empty world.</span></div>
+        <div class="step"><b>Add and arrange</b><span>Boxes, balls, pictures, 3D models. Give them behaviours, physics or events.</span></div>
+        <div class="step"><b>Play and share</b><span>Press <b>Play</b>, then <b>Export</b> a game anyone can open.</span></div>
+      </div>
+      <div class="btns" style="margin-top: 20px">
+        <a class="btn" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-2D.md" target="_blank" rel="noopener">Your first 2D game</a>
+        <a class="btn" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-3D.md" target="_blank" rel="noopener">Your first 3D game</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>Ready for code?</h2>
+      <p class="sub">The same engine, a few friendly lines at a time.</p>
+<pre><span class="k">import</span> { <span class="t">Game3D</span>, <span class="t">Scene3D</span> } <span class="k">from</span> <span class="s">'roar-engine/3d'</span>;
+
+<span class="k">class</span> <span class="t">Garden</span> <span class="k">extends</span> <span class="t">Scene3D</span> {
+  <span class="k">async</span> <span class="f">create</span>() {
+    <span class="k">await</span> <span class="k">this</span>.<span class="f">realSky</span>({ <span class="v">time</span>: <span class="s">'golden'</span> });   <span class="c">// sun, sky and clouds</span>
+    <span class="k">this</span>.<span class="f">ground</span>(<span class="n">40</span>);
+    <span class="k">this</span>.<span class="v">gem</span> = <span class="k">this</span>.<span class="f">box</span>(<span class="n">0</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">1</span>, { <span class="v">color</span>: <span class="s">'#F65602'</span>, <span class="v">metal</span>: <span class="n">0.8</span> });
+  }
+  <span class="f">update</span>(<span class="v">dt</span>) {
+    <span class="k">this</span>.<span class="v">gem</span>.<span class="v">ry</span> += <span class="n">90</span> * <span class="v">dt</span>;                           <span class="c">// turn 90° a second</span>
+  }
+}
+<span class="k">new</span> <span class="t">Game3D</span>().<span class="f">start</span>(<span class="t">Garden</span>);</pre>
+    </section>
+
+    <section id="demos">
+      <h2>Play the demos</h2>
+      <p class="sub">Every one of these runs on Roar.js.</p>
+      <div class="demos">
+        <a href="./coin.html">🪙 Coin Catcher (2D)</a>
+        <a href="./platformer.html">🏃 Platformer (2D)</a>
+        <a href="./physics.html">🧱 Physics Playground (2D)</a>
+        <a href="./3d.html">💎 Gem Garden (3D)</a>
+        <a href="./physics3d.html">🚗 3D Physics</a>
+        <a href="./cinematic.html">🎬 Cinematic</a>
+        <a href="./toolbox.html">🧰 3D Toolbox</a>
+        <a href="./motion.html">✨ Roar Motion</a>
+        <a href="./rig.html">🦴 Roar Rig</a>
+        <a href="./create.html">🪄 Roar Create</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>For teachers</h2>
+      <div class="teach">
+        <div><b>Safe to use in class</b>
+          <ul>
+            <li>No sign-up, no adverts, no tracking. Projects stay on the computer they were made on.</li>
+            <li>Only two optional tools send anything out (the AI helper and Roar Create), and only when pressed.
+              <a href="./privacy.html">Read the privacy page</a>.</li>
+            <li>Free and open source (MIT licence).</li>
+          </ul>
+        </div>
+        <div><b>From blocks to real code</b>
+          <ul>
+            <li>Start with event sheets, move on to Roar.js scripts, then carry on in Unity: the Unity starter turns
+              2D events into C#.</li>
+            <li>Moodle export sends scores and completion to the gradebook.</li>
+            <li>Made by a college programming teacher, for Level 2, Level 3, T Levels and adult learners.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Roar.js · part of the <a href="https://classroar.com" target="_blank" rel="noopener">ClassRoar</a> family</span>
+      <span class="grow"></span>
+      <a href="https://github.com/sukrudurak/roar-engine" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://www.npmjs.com/package/roar-engine" target="_blank" rel="noopener">npm</a>
+      <a href="https://github.com/sukrudurak/roar-engine/blob/main/CHANGELOG.md" target="_blank" rel="noopener">What's new</a>
+      <a href="./privacy.html">Privacy</a>
+      <span>MIT licence</span>
+    </footer>
+  </div>
 </body>
 </html>

@@ -21,6 +21,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        coin: fileURLToPath(new URL('./coin.html', import.meta.url)),
         game3d: fileURLToPath(new URL('./3d.html', import.meta.url)),
         toolbox: fileURLToPath(new URL('./toolbox.html', import.meta.url)),
         motion: fileURLToPath(new URL('./motion.html', import.meta.url)),
