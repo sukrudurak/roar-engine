@@ -112,7 +112,14 @@ export function AssetsPanel({ ed }: { ed: Editor }) {
           ) : (
             <span className="hint">In a script: <code>const s = await scene.sound(asset('{current.name}')); s.play();</code></span>
           )}
-          <button className="danger small" onClick={() => { ed.update((p) => { p.assets = p.assets.filter((x) => x.id !== current.id); }); setOpen(null); }}>
+          <button className="danger small" onClick={() => { ed.update((p) => {
+            p.assets = p.assets.filter((x) => x.id !== current.id);
+            // Nothing keeps pointing at the deleted picture, sound or model.
+            for (const s of p.scenes) {
+              for (const o of s.objects) if (o.asset === current.id) { delete o.asset; delete o.animation; }
+              if (s.tiles?.tileset === current.id) delete s.tiles.tileset;
+            }
+          }); setOpen(null); }}>
             <Trash2 size={14} /> Remove
           </button>
         </div>

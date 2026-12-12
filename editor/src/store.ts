@@ -62,7 +62,11 @@ export function useEditor() {
   // Open the last project (or the starter) when the editor starts.
   useEffect(() => {
     void loadSaved().then((p) => {
-      const start = p && !checkProject(p).length ? p : starterProject();
+      // Your own saved work always reopens (a stricter check in a newer editor must never replace it);
+      // anything it finds is only reported.
+      const own = !!p && p.format === 'roar-project' && Array.isArray(p.scenes) && p.scenes.length > 0 && p.scenes.some((s) => s.id === p.startScene);
+      if (own) { const problems = checkProject(p); if (problems.length) console.warn('[Roar Engine] Saved project:', problems.join(' ')); }
+      const start = own ? p! : starterProject();
       setProject(start);
       setSceneId(start.startScene);
     });

@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen, Share2, CircleHelp } from 'lucide-react';
-import { checkProject } from 'roar-engine';
+import { checkProject, projectNotes } from 'roar-engine';
 import { useEditor, newId, uniqueName } from './store';
 import { SceneView } from './SceneView';
 import { SceneView3D } from './SceneView3D';
@@ -89,6 +89,8 @@ export function App() {
       if (problems.length) return window.alert(`Cannot open "${f.name}":\n${problems.join('\n')}`);
       ed.replace(p);
       setUntrusted(true);
+      const notes = projectNotes(p);
+      if (notes.length) window.alert(`Opened "${f.name}". Good to know:\n${notes.join('\n')}`);
     } catch {
       window.alert(`"${f.name}" is not a Roar project file.`);
     }

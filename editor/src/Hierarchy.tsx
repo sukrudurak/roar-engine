@@ -53,6 +53,7 @@ export function Hierarchy({ ed }: { ed: Editor }) {
       const s = p.scenes.find((x) => x.id === scene.id)!;
       s.objects = s.objects.filter((o) => o.id !== id);
       if (s.camera?.follow === id) delete s.camera.follow;
+      if (s.camera3d?.follow === id) delete s.camera3d.follow;
     });
     ed.select(null);
   };
