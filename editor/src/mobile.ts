@@ -83,7 +83,9 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: roar-gradle-capacitor8-v1
-      - run: npm install
+      - name: Install (tries again if a download times out)
+        run: |
+          for wait in 20 60 0; do npm install && break; [ "$wait" = 0 ] && exit 1; echo "npm install failed (a download timed out), trying again in $wait seconds…"; sleep $wait; done
       - run: npx cap add android
       - name: App icon and splash screen
         run: npx capacitor-assets generate --android
@@ -112,7 +114,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - name: Install (tries again if a download times out)
+        run: |
+          for wait in 20 60 0; do npm install && break; [ "$wait" = 0 ] && exit 1; echo "npm install failed (a download timed out), trying again in $wait seconds…"; sleep $wait; done
       - run: npx cap add ios
       - name: App icon and splash screen
         run: npx capacitor-assets generate --ios

@@ -57,7 +57,7 @@ jobs:
           key: roar-gradle-capacitor8-v1
       - working-directory: test-app
         run: |
-          npm install
+          for wait in 20 60 0; do npm install && break; [ "$wait" = 0 ] && exit 1; echo "npm install failed (a download timed out), trying again in $wait seconds…"; sleep $wait; done
           npx cap add android
           npx capacitor-assets generate --android || true
           npx cap sync android
@@ -87,7 +87,7 @@ jobs:
           node-version: 22
       - working-directory: test-app
         run: |
-          npm install
+          for wait in 20 60 0; do npm install && break; [ "$wait" = 0 ] && exit 1; echo "npm install failed (a download timed out), trying again in $wait seconds…"; sleep $wait; done
           npx cap add ios
           npx capacitor-assets generate --ios || true
           npx cap sync ios
