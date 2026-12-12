@@ -10,7 +10,7 @@ Last updated 12 December 2026 (after the outside review of commit `955ad98`; 22 
 | Unit tests | **82 tests** (`npm test`): event sheets, the safe calculator (including about 20 break-out attempts), project files (every template, old files, broken and huge files), 3D physics and joints, model loading (glTF, Draco, meshopt, FBX), WGSL shaders, the AI helper's checks, maths, tweens, model animation, picking, scripting helpers, downloads |
 | Coverage | `npm run coverage`: about **41% of all engine lines**, about **72% of functions and branches** reached by unit tests. The large drawing files only run in a browser; the end-to-end tests below cover them |
 | End-to-end tests | `npm run e2e` in **Chromium, Firefox, WebKit (Safari's engine) and an iPhone 13 profile**: every page opens; the device check draws 2D and 3D correctly; the editor opens; a 2D game plays and the player moves with the keys; a 3D event-sheet game scores; a hostile project is asked about and locked in (no storage, no editor, no network); a web game is exported, unzipped, served and plays on its own; the Unity 3D starter is complete; no page errors and nothing blocked by the pages' security policies |
-| Other checks | Type checks of engine and editor; no other companies' names in the public types; a **size budget**; `npm audit` of what users install; Roar Rig's Python tests (rig, turned models, heights) |
+| Other checks | Type checks of engine and editor; no other companies' names in the public types; a **size budget**; `npm audit` of what users install and a full audit of the development tools; a software bill of materials with a licence check; Roar Rig's Python tests (rig, turned models, heights) |
 | When they run | **Every push and pull request** (Tests workflow). The website deploys only after type checks, unit tests and a browser smoke test pass |
 
 ## Security
@@ -21,7 +21,7 @@ See [SECURITY.md](../SECURITY.md) for the threat model and the table of all 17 r
 - Event sheets use a **calculator, not code** (`src/expr.ts`).
 - **Every page has a content security policy**; 2D games no longer need `eval`, so they run on strict sites.
 - Project files get a **full check** before opening or playing; model downloads have a **size limit**.
-- **CodeQL** scanning (JavaScript/TypeScript, Python, workflows) on every change and weekly: 20 findings so far, 16 fixed in code, 4 reviewed and dismissed with written reasons (two by design, two false positives). **Dependabot** proposes updates. **npm audit**: 0 known vulnerabilities.
+- **CodeQL** scanning (JavaScript/TypeScript, Python, workflows) on every change and weekly: 20 findings so far, 16 fixed in code, 4 reviewed and dismissed with written reasons (two by design, two false positives). **Dependabot** proposes updates. **npm audit**: 0 known vulnerabilities in what users install (production audit). The full audit, development tools included, is explained in [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md).
 - npm releases only from this repository's workflow, with signed provenance, approved by the owner.
 
 ## Performance

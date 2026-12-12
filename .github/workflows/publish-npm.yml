@@ -16,17 +16,21 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: Newest npm (trusted publishing needs 11.5.1 or later)
-        run: npm install -g npm@latest
+      - name: A fixed npm (trusted publishing needs 11.5.1 or later; pinned so a release never depends on the day)
+        run: npm install -g npm@11.21.3
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - name: Software bill of materials and licence check (shipped in the package)
+        run: npm run sbom
       - name: Skip if this version is already on npm
         id: seen
         run: |
@@ -37,4 +41,5 @@ jobs:
           fi
       - name: Stage on npm (the owner approves it on npmjs.com)
         if: steps.seen.outputs.skip != 'true'
+        # Trusted publishing signs provenance automatically: anyone can check which workflow and commit made it.
         run: npm stage publish --access public

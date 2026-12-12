@@ -1,0 +1,419 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:7c5e0338-7698-4b45-a675-63606c378385",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-12T21:29:53.588Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "roar-engine scripts/sbom.mjs",
+          "version": "0.3.2"
+        }
+      ]
+    },
+    "component": {
+      "type": "library",
+      "bom-ref": "pkg:npm/roar-engine@0.3.2",
+      "name": "roar-engine",
+      "version": "0.3.2",
+      "purl": "pkg:npm/roar-engine@0.3.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Roar.js — a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D."
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@dimforge/rapier2d-compat@0.21.0",
+      "name": "@dimforge/rapier2d-compat",
+      "version": "0.21.0",
+      "purl": "pkg:npm/%40dimforge/rapier2d-compat@0.21.0",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/dimforge/rapier"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "3409863"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@dimforge/rapier3d-compat@0.21.0",
+      "name": "@dimforge/rapier3d-compat",
+      "version": "0.21.0",
+      "purl": "pkg:npm/%40dimforge/rapier3d-compat@0.21.0",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/dimforge/rapier"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "4340292"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@xmldom/xmldom@0.8.15",
+      "name": "@xmldom/xmldom",
+      "version": "0.8.15",
+      "purl": "pkg:npm/%40xmldom/xmldom@0.8.15",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git://github.com/xmldom/xmldom.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "162397"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/acorn@8.19.2",
+      "name": "acorn",
+      "version": "8.19.2",
+      "purl": "pkg:npm/acorn@8.19.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/acornjs/acorn.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "236458"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/colord@2.14.1",
+      "name": "colord",
+      "version": "2.14.1",
+      "purl": "pkg:npm/colord@2.14.1",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/omgovich/colord.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "10285"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/draco3d@1.5.9",
+      "name": "draco3d",
+      "version": "1.5.9",
+      "purl": "pkg:npm/draco3d@1.5.9",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/google/draco.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "418809"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/earcut@3.2.4",
+      "name": "earcut",
+      "version": "3.2.4",
+      "purl": "pkg:npm/earcut@3.2.4",
+      "licenses": [
+        {
+          "expression": "ISC"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git://github.com/mapbox/earcut.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "43137"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/eventemitter3@5.0.4",
+      "name": "eventemitter3",
+      "version": "5.0.4",
+      "purl": "pkg:npm/eventemitter3@5.0.4",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git://github.com/primus/eventemitter3.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "9232"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ismobilejs@1.1.1",
+      "name": "ismobilejs",
+      "version": "1.1.1",
+      "purl": "pkg:npm/ismobilejs@1.1.1",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/kaimallea/isMobile.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "4737"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/meshoptimizer@1.3.0",
+      "name": "meshoptimizer",
+      "version": "1.3.0",
+      "purl": "pkg:npm/meshoptimizer@1.3.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/zeux/meshoptimizer"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "29019"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/parse-svg-path@0.2.0",
+      "name": "parse-svg-path",
+      "version": "0.2.0",
+      "purl": "pkg:npm/parse-svg-path@0.2.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git://github.com/jkroso/parse-svg-path.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "1791"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pixi.js@8.23.0",
+      "name": "pixi.js",
+      "version": "8.23.0",
+      "purl": "pkg:npm/pixi.js@8.23.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/pixijs/pixijs.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "2487100"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tiny-lru@11.4.7",
+      "name": "tiny-lru",
+      "version": "11.4.7",
+      "purl": "pkg:npm/tiny-lru@11.4.7",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git://github.com/avoidwork/tiny-lru.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "roar:bundled",
+          "value": "true"
+        },
+        {
+          "name": "roar:source-bytes",
+          "value": "12541"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:npm/roar-engine@0.3.2",
+      "dependsOn": [
+        "pkg:npm/@dimforge/rapier2d-compat@0.21.0",
+        "pkg:npm/@dimforge/rapier3d-compat@0.21.0",
+        "pkg:npm/@xmldom/xmldom@0.8.15",
+        "pkg:npm/acorn@8.19.2",
+        "pkg:npm/colord@2.14.1",
+        "pkg:npm/draco3d@1.5.9",
+        "pkg:npm/earcut@3.2.4",
+        "pkg:npm/eventemitter3@5.0.4",
+        "pkg:npm/ismobilejs@1.1.1",
+        "pkg:npm/meshoptimizer@1.3.0",
+        "pkg:npm/parse-svg-path@0.2.0",
+        "pkg:npm/pixi.js@8.23.0",
+        "pkg:npm/tiny-lru@11.4.7"
+      ]
+    }
+  ]
+}
