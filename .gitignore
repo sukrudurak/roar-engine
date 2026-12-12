@@ -5,3 +5,5 @@ demo-dist/
 .DS_Store
 .test-build/
 editor/public/player/
+editor/mobile/.make-test-app.out.mjs
+test-app/
