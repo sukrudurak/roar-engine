@@ -95,7 +95,7 @@ void main() {
   }
 
   // A few stars at night.
-  float stars = step(0.997, hash(floor(vUv * vec2(1024.0, 512.0)))) * (1.0 - day) * smoothstep(0.0, 0.2, d.y);
+  float stars = step(0.997, hash(floor(vUv * vec2(1024.0, 512.0)))) * (1.0 - smoothstep(-0.12, 0.0, sun.y)) * smoothstep(0.0, 0.2, d.y);
   col += vec3(stars) * 3.0;
 
   // Ground below the horizon: dim and a little of the sky colour.
@@ -129,6 +129,59 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
 }
 float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.02 + 3.1; a *= 0.5; } return v; }
+#ifdef VOLUME_CLOUDS
+// Real cloud volumes: march a ray through a layer of 3D noise 1.5–3.5 km up, with light marched towards the sun.
+float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float n3(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float cloudAt(vec3 p, int octaves) {
+  float h = (p.y - 1.5) / 2.0;
+  if (h < 0.0 || h > 1.0) return 0.0;
+  vec3 q = p * 0.42 + vec3(uTime * 0.03, 0.0, uTime * 0.011) * uWind;
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { if (i >= octaves) break; v += a * n3(q); q = q * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; }
+  float cover = mix(uClouds, 1.0, uStorm * 0.85);
+  float shape = smoothstep(0.0, 0.15, h) * smoothstep(1.0, 0.45, h);   // flat bottoms, rounded tops
+  return max(v * shape - (1.0 - cover) * 0.72 - 0.1 * shape, 0.0) * 9.0;
+}
+vec3 volumeClouds(vec3 d, vec3 c, vec3 sun) {
+  if (d.y <= 0.01) return c;
+  float t0 = 1.5 / d.y, t1 = min(3.5 / d.y, t0 + 14.0);
+  const int STEPS = 28;
+  float dt = (t1 - t0) / float(STEPS);
+  float t = t0 + dt * hash(gl_FragCoord.xy);            // jitter hides banding
+  float T = 1.0;
+  vec3 acc = vec3(0.0);
+  float day = smoothstep(-0.15, 0.25, sun.y);
+  float low = (1.0 - smoothstep(0.0, 0.45, sun.y)) * smoothstep(-0.2, 0.0, sun.y);
+  vec3 sunCol = mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 0.55, 0.32), low) * 2.2 * day * (1.0 - uStorm * 0.7);
+  vec3 ambient = mix(vec3(0.5, 0.57, 0.7), vec3(0.5, 0.4, 0.45), low) * mix(0.05, 0.6, day) * (1.0 - uStorm * 0.5);
+  float mu = dot(d, sun);
+  float phase = 0.55 * (1.0 - 0.36) / pow(1.0 + 0.36 - 1.2 * mu, 1.5) / 4.0 + 0.45 * 0.08;   // forward glow near the sun
+  for (int i = 0; i < STEPS; i++) {
+    vec3 p = d * t;
+    float dens = cloudAt(p, 4);
+    if (dens > 0.001) {
+      float l = 0.0;
+      for (int j = 1; j <= 3; j++) l += cloudAt(p + sun * 0.22 * float(j), 2);
+      float toSun = exp(-l * 0.22 * 2.8);
+      float powder = 1.0 - exp(-dens * 2.0);
+      vec3 light = sunCol * toSun * (phase * 6.0) * mix(1.0, powder, 0.6) + ambient;
+      light += vec3(0.75, 0.8, 1.0) * uFlash * 3.0;
+      float a = exp(-dens * dt);
+      acc += T * (1.0 - a) * light;
+      T *= a;
+      if (T < 0.03) break;
+    }
+    t += dt;
+  }
+  float fade = smoothstep(0.01, 0.08, d.y);
+  return mix(c, c * T + acc * uBrightness, fade);
+}
+#endif
 float density(vec2 p) {
   float cover = mix(uClouds, 1.0, uStorm * 0.85);
   return smoothstep(1.0 - cover * 0.8, 1.25 - cover * 0.8, fbm(p));
@@ -141,6 +194,9 @@ void main() {
   vec3 c = textureLod(uEnvMap, equirectUv(d), 0.0).rgb;
   if (uPlain == 0) {
     c = mix(c, vec3(0.16, 0.17, 0.2) * uBrightness, uStorm * 0.7);   // a storm turns the whole sky grey and dark
+#ifdef VOLUME_CLOUDS
+    if (uClouds > 0.0 || uStorm > 0.0) c = volumeClouds(d, c, normalize(uSun));
+#else
     if (d.y > 0.0 && (uClouds > 0.0 || uStorm > 0.0)) {
       // A cloud ceiling high above: soft edges, lit from the sun's side, darker underneath (fake volume).
       vec2 at = d.xz / (d.y + 0.08) * 1.3 + vec2(uTime * 0.012, uTime * 0.004) * uWind;
@@ -157,6 +213,7 @@ void main() {
       cloud += vec3(0.75, 0.8, 1.0) * uFlash * dens * 3.0;       // lightning lights the clouds from inside
       c = mix(c, cloud, dens * smoothstep(0.0, mix(0.12, 0.03, uStorm), d.y) * 0.97);
     }
+#endif
     c += vec3(0.6, 0.65, 0.8) * uFlash * 0.25;
   }
 #ifdef HDR_OUTPUT

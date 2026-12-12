@@ -12,6 +12,7 @@ class Valley extends Scene3D {
   playing = false;
   time: SkyTime = 'golden';
   storm = false;
+  volume = false;
 
   async create() {
     const hill = (x: number, z: number) => {
@@ -52,6 +53,19 @@ class Valley extends Scene3D {
     this.monument = await this.text3d('ROAR', 0, baseY + 1.9, 0, { size: 1.6, depth: 0.45, color: '#d9a441', metal: 0.85, rough: 0.28, glow: '#ffb347', glowStrength: 0.15, wear: 0.35 });
     this.light = this.sphere(0, baseY + 4.2, 0, 0.55, { color: '#ffcf6b', metal: 0.2, rough: 0.2, glow: '#ffb347', glowStrength: 2.5 });
     this.light.onUpdate = (_dt, a) => { a.y = baseY + 4.2 + Math.sin(this.game.time * 1.3) * 0.18; };
+
+    // Grass waving round the stones, leaves drifting down and a banner on a pole.
+    await this.grass({ area: 34, count: 26000, height: 0.42, color: '#2e5a26', tip: '#a7c95a', where: (x, z) => Math.hypot(x, z) > 2.9 && hill(x, z) > -0.2 });
+    await this.leaves({ centre: { x: 0, y: baseY + 6, z: 0 }, area: { x: 26, y: 9, z: 26 }, count: 160 });
+    const px = 4.2, pz = -3.4, py = hill(px, pz);
+    this.cylinder(px, py + 3.2, pz, 0.07, 6.4, { color: '#3a3128', rough: 0.8 });
+    const banner = document.createElement('canvas');
+    banner.width = 256; banner.height = 160;
+    const g = banner.getContext('2d')!;
+    g.fillStyle = '#8f1d1d'; g.fillRect(0, 0, 256, 160);
+    g.fillStyle = '#d9a441'; g.fillRect(0, 70, 256, 20);
+    g.font = 'bold 54px Georgia, serif'; g.textAlign = 'center'; g.fillText('ROAR', 128, 60); g.fillText('✦', 128, 140);
+    await this.cloth(px + 0.07, py + 6.2, pz, { width: 2.6, height: 1.6, pin: 'left', wind: 1, turn: -30, texture: banner });
 
     this.dust();
     this.flock({ count: 45, centre: { x: 0, y: 16, z: -10 }, area: { x: 60, y: 8, z: 50 } });
@@ -99,7 +113,7 @@ class Valley extends Scene3D {
       const b = add('grades', label, () => { if (preset) void this.effect('grade', { preset }); else this.effectOff('grade'); }, 'grade');
       if (preset === 'tealOrange') b.classList.add('on');
     }
-    const sky = () => void this.realSky({ time: this.time, sunTurn: 205, storm: this.storm });
+    const sky = () => void this.realSky({ time: this.time, sunTurn: 205, storm: this.storm, volumeClouds: this.volume, cloudShadows: this.volume ? 0.55 : 0 });
     const times: [string, SkyTime][] = [['Dawn', 'dawn'], ['Midday', 'midday'], ['Golden', 'golden'], ['Sunset', 'sunset'], ['Blue hour', 'blue'], ['Night', 'night']];
     for (const [label, time] of times) {
       const b = add('times', label, () => { this.time = time; sky(); }, 'time');
@@ -107,6 +121,7 @@ class Valley extends Scene3D {
     }
     add('weather', 'Clear', () => { this.storm = false; sky(); }, 'weather').classList.add('on');
     add('weather', 'Storm', () => { this.storm = true; sky(); }, 'weather');
+    add('weather', '3D clouds', (b) => { this.volume = !this.volume; b.classList.toggle('on', this.volume); sky(); });
     let bars = true;
     add('extras', 'Bars', (b) => { bars = !bars; b.classList.toggle('on', bars); if (bars) void this.effect('letterbox', { size: 2.39 }); else this.effectOff('letterbox'); }).classList.add('on');
     let film = true;

@@ -714,8 +714,10 @@ export class Scene3D {
    * - `clouds`, `haze`: 0 (none) to 1 (lots). `brightness`: 1 = normal.
    * - `time`: a ready time of day — 'dawn', 'morning', 'midday', 'golden' (golden hour), 'sunset', 'blue' (blue hour), 'night'.
    * - `storm`: true (or 0–1) for dark clouds, lightning and rain. `wind`: how fast the clouds drift (1 = gentle).
+   * - `volumeClouds`: real 3D clouds lit by the sun (heavier to draw; lovely for film shots).
+   * - `cloudShadows`: 0–1, shadows of the clouds drifting over the ground.
    */
-  async realSky(opts: { time?: SkyTime; sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number; storm?: boolean | number; wind?: number } = {}): Promise<Actor3D> {
+  async realSky(opts: { time?: SkyTime; sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number; storm?: boolean | number; wind?: number; volumeClouds?: boolean; cloudShadows?: number } = {}): Promise<Actor3D> {
     await this.worldFx();
     const preset = opts.time ? SKY_TIMES[opts.time] : undefined;
     if (preset) opts = { ...preset, ...opts, sunHeight: opts.sunHeight ?? preset.sunHeight };
@@ -731,6 +733,8 @@ export class Scene3D {
       storm: opts.storm === true ? 1 : opts.storm === false || opts.storm === undefined ? 0 : opts.storm,
       flash: 0,
       wind: opts.wind ?? (opts.storm ? 4 : 1),
+      volume: !!opts.volumeClouds,
+      shadows: opts.cloudShadows ?? 0,
       version: (this.world.sky?.version ?? 0) + 1,
     };
     this._setStorm(this.world.sky.storm);
@@ -888,6 +892,33 @@ export class Scene3D {
       }
     };
     return a;
+  }
+
+  /**
+   * Grass that waves in the wind, on the terrain or ground. Thousands of blades drawn in one go. Use await.
+   * @example await this.grass({ area: 60, count: 30000, height: 0.5 });
+   */
+  async grass(opts: import('./nature').GrassOptions = {}): Promise<Actor3D> {
+    const { makeGrass } = await import('./nature');
+    return makeGrass(this, opts, (g) => this.owned.add(g));
+  }
+
+  /** Leaves that flutter down, rest on the ground for a moment and fall again. Use await. */
+  async leaves(opts: import('./nature').LeavesOptions = {}): Promise<Actor3D> {
+    const { makeLeaves } = await import('./nature');
+    return makeLeaves(this, opts, (g) => this.owned.add(g));
+  }
+
+  /**
+   * A cloth that hangs and blows in the wind: a flag, a banner, a curtain, a sail. (x, y, z) is its top-left corner.
+   * Change the wind later with cloth.wind = 2. Use await.
+   * @example const flag = await this.cloth(0, 6, 0, { width: 3, height: 2, pin: 'left', texture: myFlagPicture });
+   */
+  async cloth(x: number, y: number, z: number, opts: import('./nature').ClothOptions = {}): Promise<Actor3D & { wind: number }> {
+    const { makeCloth } = await import('./nature');
+    const { actor, cloth } = makeCloth(this, x, y, z, opts, (g) => this.owned.add(g));
+    Object.defineProperty(actor, 'wind', { get: () => cloth.wind, set: (v: number) => { cloth.wind = v; } });
+    return actor as Actor3D & { wind: number };
   }
 
   /** Floating specks of dust in the light (a ready mix of particles). */

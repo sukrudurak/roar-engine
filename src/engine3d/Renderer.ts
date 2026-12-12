@@ -283,7 +283,9 @@ export class Renderer {
     const gl = this.gl, env = this.frameEnv!;
     const fx = this.fx;
     if (!fx) return;
-    const p = this.program('skybg', fx.QUAD_VS, fx.SKY_BG_FS, hdr ? ['HDR_OUTPUT'] : []);
+    const defs = hdr ? ['HDR_OUTPUT'] : [];
+    if (scene.sky?.volume) defs.push('VOLUME_CLOUDS');
+    const p = this.program('skybg', fx.QUAD_VS, fx.SKY_BG_FS, defs);
     gl.useProgram(p.prog);
     const vp = mat4.multiply(mat4.create(), camera.projection, camera.view);
     this.uMat4(p, 'uInvViewProj', mat4.invert(mat4.create(), vp) ?? mat4.create());
@@ -553,6 +555,7 @@ export class Renderer {
     if (mat.map) d.push('USE_MAP');
     if (mat.vertexColors && m.geometry.color) d.push('VERTEX_COLORS');
     if (mat.unlit) d.push('UNLIT');
+    if (mat.sway > 0) d.push('SWAY');
     if (hdr) d.push('HDR_OUTPUT');
     return d;
   }
@@ -570,6 +573,9 @@ export class Renderer {
     const psIndex = ps ? L.pts.slice(0, S.MAX_POINT).indexOf(ps.light) : -1;
     if (psIndex >= 0) defs.push('POINT_SHADOW');
     if (mat.wear > 0 || mat.rust > 0) defs.push('WEATHER');
+    const sky = scene.sky;
+    const cloudShadow = sky && (sky.shadows ?? 0) > 0 && (sky.clouds > 0 || sky.storm > 0) && m.receiveShadow;
+    if (cloudShadow) defs.push('CLOUD_SHADOW');
     const p = this.program('standard', S.STANDARD_VS, S.STANDARD_FS, defs);
     gl.useProgram(p.prog);
 
@@ -580,8 +586,14 @@ export class Renderer {
     gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(new Float32Array(9), m.worldMatrix));
     const rep = mat.map?.repeat ?? [1, 1];
     gl.uniform2f(this.loc(p, 'uUvRepeat'), rep[0], rep[1]);
+    if (mat.sway > 0) { gl.uniform1f(this.loc(p, 'uSway'), mat.sway); gl.uniform1f(this.loc(p, 'uSwayTime'), this.time); }
     gl.uniform3f(this.loc(p, 'uCameraPos'), camPos.x, camPos.y, camPos.z);
     gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
+    if (cloudShadow) {
+      gl.uniform1f(this.loc(p, 'uCloudShadow'), sky!.shadows!);
+      gl.uniform1f(this.loc(p, 'uCloudCover'), Math.min(1, sky!.clouds + sky!.storm * 0.85));
+      gl.uniform1f(this.loc(p, 'uCloudTime'), this.time * (sky!.wind ?? 1));
+    }
 
     // Material
     gl.uniform3fv(this.loc(p, 'uColor'), mat.color);

@@ -33,8 +33,7 @@ Demo: [cinematic.html](https://sukrudurak.github.io/roar-engine/cinematic.html).
 | Old materials | Look `{ wear: 0–1, rust: 0–1 }` — grime, scuffs, calmer shine; rust patches |
 | Snow and rock | `terrain(size, height, { snow: 9, rock: true })` |
 
-Still to do: true volumetric (ray-marched) clouds, cloth, falling leaves and grass, cloud shadows on the ground,
-and an AI loop that compares key frames with a reference picture.
+Part 3 ✅ (2026-12-12): `realSky({ volumeClouds })` ray-marches 3D clouds 1.5–3.5 km up (28 steps, 3 light steps towards the sun, forward glow, powder edges); `realSky({ cloudShadows })` darkens sunlight under drifting cloud shapes (CLOUD_SHADOW in the standard shader); material `sway` bends plants in the wind in the vertex shader; `grass()`, `leaves()` and `cloth()` live in the lazy `src/world3d/nature.ts`. Still to do: the AI key-frame loop (an agent workflow: compare a reference picture with renders and adjust).
 
 Already there from Phase 4: bloom, smooth edges (FXAA), focus, film grain, vignette, real sky, water, mirrors.
 

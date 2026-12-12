@@ -45,6 +45,10 @@ uniform mat4 uView;
 uniform mat4 uProj;
 uniform mat3 uNormalMat;
 uniform vec2 uUvRepeat;
+#ifdef SWAY
+uniform float uSway;
+uniform float uSwayTime;
+#endif
 uniform mat4 uShadowMat;
 uniform float uShadowNormalBias;
 #ifdef SKINNED
@@ -79,6 +83,14 @@ void main() {
   normalMat = transpose(inverse(mat3(model)));
 #endif
   vec4 world = model * pos;
+#ifdef SWAY
+  // Plants bend in the wind: the higher a point (in the model's own height), the further it moves.
+  float bend = max(pos.y, 0.0) * uSway;
+  float gust = 0.65 + 0.35 * sin(uSwayTime * 0.7 + world.x * 0.06 + world.z * 0.04);
+  vec2 wave = vec2(sin(uSwayTime * 1.9 + world.x * 0.45 + world.z * 0.23), cos(uSwayTime * 1.5 + world.z * 0.37 - world.x * 0.15));
+  world.xz += (wave * 0.35 + vec2(0.45, 0.18)) * bend * gust;
+  world.y -= bend * bend * 0.12;
+#endif
   vWorldPos = world.xyz;
   vNormal = normalize(normalMat * nor);
   vUv = aUv * uUvRepeat;
@@ -160,6 +172,23 @@ float pointShadow(vec3 lightPos) {
 }
 #endif
 
+#ifdef CLOUD_SHADOW
+// Shadows of the clouds drifting over the ground (the same wind as the sky).
+uniform float uCloudShadow;
+uniform float uCloudCover;
+uniform float uCloudTime;
+float csHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float csNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(csHash(i), csHash(i + vec2(1, 0)), u.x), mix(csHash(i + vec2(0, 1)), csHash(i + vec2(1, 1)), u.x), u.y);
+}
+float cloudShade(vec3 wp, vec3 L) {
+  vec2 p = (wp.xz + L.xz / max(L.y, 0.2) * 30.0) / 45.0 + vec2(uCloudTime * 0.06, uCloudTime * 0.022);
+  float f = csNoise(p) * 0.55 + csNoise(p * 2.1 + 3.0) * 0.3 + csNoise(p * 4.3 + 7.0) * 0.15;
+  float c = smoothstep(1.0 - uCloudCover * 0.85, 1.12 - uCloudCover * 0.85, f);
+  return 1.0 - c * uCloudShadow;
+}
+#endif
 #ifdef WEATHER
 uniform float uWear;
 uniform float uRust;
@@ -251,6 +280,9 @@ void main() {
     if (i >= uNumDir) break;
     vec3 rad = uDirColor[i];
     if (i == uShadowLight) rad *= shadowAmount();
+#ifdef CLOUD_SHADOW
+    rad *= cloudShade(vWorldPos, uDirDir[i]);
+#endif
     color += surfaceLight(N, V, uDirDir[i], rad, diffuse, f0, a);
   }
   for (int i = 0; i < ${MAX_POINT}; i++) {

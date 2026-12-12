@@ -439,6 +439,8 @@ export class StandardMaterial {
   unlit = false;
   vertexColors = false;
   doubleSided = false;
+  /** Bend in the wind (metres at the top of the model; grass and plants). 0 = still. */
+  sway = 0;
   depthWrite = true;
   /** false = always drawn on top (gizmos, outlines in an editor). */
   depthTest = true;
@@ -624,6 +626,10 @@ export interface SkySettings {
   flash: number;
   /** Cloud drift speed. */
   wind: number;
+  /** Real 3D cloud volumes (heavier to draw; best for film shots). */
+  volume?: boolean;
+  /** How dark the drifting cloud shadows on the ground are (0 = none, 1 = strong). */
+  shadows?: number;
   /** Change this to bake the sky again. */
   version: number;
 }
