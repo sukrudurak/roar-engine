@@ -47,6 +47,7 @@ export function textGeometry(text: string, opts: TextOptions = {}): Geometry {
   const s = (opts.size ?? 1) / (px * 0.72);          // capital letters are about 0.72 of the font size
   const half = (opts.depth ?? 0.3) / 2;
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  const walls: number[] = [];                       // side vertices, smoothed at the end
   const P = (x: number, y: number): [number, number] => [x * s, -y * s];
   const vert = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
     pos.push(x, y, z); nor.push(nx, ny, nz); return pos.length / 3 - 1;
@@ -97,6 +98,7 @@ export function textGeometry(text: string, opts: TextOptions = {}): Geometry {
       const a0 = vert(x1, y1, half, nx, ny, 0), a1 = vert(x2, y2, half, nx, ny, 0);
       const b1 = vert(x2, y2, -half, nx, ny, 0), b0 = vert(x1, y1, -half, nx, ny, 0);
       idx.push(a0, b0, b1, a0, b1, a1);
+      walls.push(a0, a1, b1, b0);
     }
   }
   // Solid parts: join runs of full cells into rectangles (rows first, then stack equal rows).
@@ -113,6 +115,28 @@ export function textGeometry(text: string, opts: TextOptions = {}): Geometry {
     for (let yy = y; yy <= y2; yy++) for (let k = x; k <= x2; k++) used[yy * cw + k] = 1;
     cap([P(x, y2 + 1), P(x2 + 1, y2 + 1), P(x2 + 1, y), P(x, y)]);
   }
+
+  // Smooth the sides where neighbouring panels meet at a gentle angle (curves look round, corners stay sharp).
+  const groups = new Map<string, number[]>();
+  for (const v of walls) {
+    const key = `${Math.round(pos[v * 3] * 1e4)},${Math.round(pos[v * 3 + 1] * 1e4)},${pos[v * 3 + 2] > 0 ? 1 : 0}`;
+    let g2 = groups.get(key);
+    if (!g2) groups.set(key, (g2 = []));
+    g2.push(v);
+  }
+  const smooth = new Float32Array(nor);
+  for (const list of groups.values()) {
+    for (const v of list) {
+      let x = 0, y = 0;
+      for (const u of list) {
+        const d = nor[v * 3] * nor[u * 3] + nor[v * 3 + 1] * nor[u * 3 + 1];
+        if (d > 0.6) { x += nor[u * 3]; y += nor[u * 3 + 1]; }
+      }
+      const l = Math.hypot(x, y) || 1;
+      smooth[v * 3] = x / l; smooth[v * 3 + 1] = y / l;
+    }
+  }
+  for (let i = 0; i < smooth.length; i++) nor[i] = smooth[i];
 
   // Centre it.
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;

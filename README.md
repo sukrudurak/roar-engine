@@ -136,6 +136,7 @@ Try them in the [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.ht
 | Group | Ready now | Still coming |
 |---|---|---|
 | ✨ Screen effects | `bloom()` or `effect(name, options)`: `bloom` (glow), `outline`, `focus` (depth of field), `ao` (soft shade), `film`, `glitch`, `pixel`, `trail`, `smooth`, `halftone`, `dots`, `vignette`, `sepia`, `rgbShift` — mix as many as you like; `effectOff(name)` | |
+| 🎬 Film look | `cinematic({ grade, bars, focus, grain })` in one call; extra effects `grade` (film, tealOrange, warm, cool, bleach, noir, dream), `godRays`, `motionBlur`, `chromatic`, `letterbox`; `camera.lens(35)`, `camera.focusOn(actor)` (rack focus), `camera.handheld()`; `realSky({ time: 'golden' })`; `game.renderFrames({ fps, seconds })` for films | volumetric clouds, flocks, shot lists |
 | 🎮 Controls | `orbit()` (drag to spin, scroll or pinch to zoom), `firstPerson()` (mouse look, WASD, Shift runs, walks on terrain), `fly()` (E / Space up, Q / Shift down), `drag(actors)` (pick up and slide things; they follow hills), `gizmo(actor, 'move' \| 'rotate' \| 'scale')` (editor arrows, rings and cubes) — each returns `{ stop() }` | |
 | 📦 Models | `model(url)` opens `.glb` and `.gltf` (with animations and skins), `.obj`, `.stl` (3D printing) and `.ply` (scanners, with colours); `copy(actor)` clones animated models | compressed `.glb`, `.fbx` |
 | 🌅 Sky and light | `sky()`, `fog()`, `skyLight()`, `sun()`, `bulb()` (with `shadows: true` for shadows in every direction), `spotlight()`, `reflections()`, `realSky({ sunHeight, sunTurn, clouds, haze })` (painted sky, sunset and night, with a matching sun), `skybox(url)` (360° photo), `water()` (waves, reflections, sun sparkle), `mirror()` (real reflections) | |
@@ -258,8 +259,8 @@ npm run dev
 - **Phase 1** ✅ Sprite-sheet animations, tile maps, sound, camera, behaviours, real 2D physics
 - **Phase 2** ✅ Roar Engine editor in the browser (early): scene view, objects, inspector, assets, behaviours, physics, scripts, Play — next: tile maps and 3D in the editor
 - **Phase 3** ✅ Event sheets (no-code logic) in the editor
-- **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
-- **Phase 4b** 🎬 Roar Cinematic: film-look 3D (lens effects, volumetric sky, golden light, camera shots) — see [the plan](docs/CINEMATIC-PLAN.md)
+- **Phase 4** ✅ 3D mode on Roar's own renderer: every effect, sky, water, mirror, 3D text, gizmo, VR and .glb export — next: 3D physics, compressed models
+- **Phase 4b** 🎬 Roar Cinematic — part 1 ✅ film look (`cinematic()`, grading, sun rays, motion blur, lens fringes, bars), lenses, rack focus, hand-held camera, time-of-day skies, frame-by-frame film rendering ([demo](https://sukrudurak.github.io/roar-engine/cinematic.html)); next: volumetric clouds, weathered materials, flocks and flames, shot lists — see [the plan](docs/CINEMATIC-PLAN.md)
 - **Phase 6** ✅ Web, PWA, single file, games websites (itch.io, Poki, CrazyGames with advert breaks), phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
 - **Phase 5** Templates and an AI helper
 - **Phase 7** 🦴 Roar Rig: automatic rigging, skin weights, retargeting and validation — see [the plan](docs/ROAR-RIG-PLAN.md)
@@ -272,7 +273,8 @@ Roar.js stands on the shoulders of great open-source work. Its fast 2D drawing c
 PixiJS and its 2D physics from Rapier, both built into Roar.js so you only install one package. The 3D renderer is Roar's own code;
 it learned a lot from Three.js and Babylon.js, and uses well-known published methods: the ACES filmic
 curve fit by Stephen Hill, Brian Karis's split-sum reflection approximation and the Möller–Trumbore ray test.
-Ideas also come from Construct 3, GDevelop, PlayCanvas and Phaser. The style of Roar Motion
+Ideas also come from Construct 3, GDevelop, PlayCanvas and Phaser, and Roar Cinematic follows the film methods described in
+Michael Heina's threejs-cinematic-skill-for-agents (ideas only; no code was copied). The style of Roar Motion
 (to / from / timelines / stagger) is inspired by GSAP; Roar Motion is its own code under the MIT licence.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licences.
 

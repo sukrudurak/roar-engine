@@ -1,6 +1,26 @@
 # Roar Cinematic — film-look 3D (planned, Phase 4b)
 
-**Status (2026-12-08):** idea and to-do only. Not started.
+**Status (2026-12-12):** part 1 done — the lens and film chain, camera tools, time-of-day skies and frame rendering.
+Demo: [cinematic.html](https://sukrudurak.github.io/roar-engine/cinematic.html).
+
+## Done in part 1
+
+| Feature | Roar API |
+|---|---|
+| A film look in one call | `await this.cinematic({ grade: 'tealOrange', bars: true, focus: hero, anamorphic: true })`, `cinematicOff()` |
+| Colour grading | `effect('grade', { preset })` — film, tealOrange, warm, cool, bleach, noir, dream |
+| Sun rays | `effect('godRays')` (from the sky around the first sunlight) |
+| Motion blur | `effect('motionBlur')` (from depth and last frame's camera) |
+| Lens colour fringes | `effect('chromatic')` |
+| Cinema bars | `effect('letterbox', { size: 2.39 })` |
+| Anamorphic focus | `effect('focus', { anamorphic: true })` (oval blur) |
+| Lenses | `camera.lens(24 / 35 / 50 / 85 / 200)` |
+| Rack focus | `camera.focusOn(actor or distance, seconds)` |
+| Hand-held camera | `camera.handheld(power)` |
+| Time of day | `realSky({ time: 'dawn' / 'morning' / 'midday' / 'golden' / 'sunset' / 'blue' / 'night' })` |
+| Film rendering | `game.renderFrames({ fps, seconds, type, onFrame })` — exact steps, any computer speed |
+
+Already there from Phase 4: bloom, smooth edges (FXAA), focus, film grain, vignette, real sky, water, mirrors.
 
 **Source of ideas:** [threejs-cinematic-skill-for-agents](https://github.com/michaelheina/threejs-cinematic-skill-for-agents)
 by Michael Heina (MIT licence). It is an agent skill that turns a reference picture into a real-time 3D scene
@@ -15,7 +35,7 @@ that looks filmed through a real camera lens.
 - **Light by design:** every cinematic feature lives in its own lazy file and downloads only when a game calls it.
 - Many items overlap with the "coming soon" 3D extras (glow, sky, focus blur, film grain), so build them once, well.
 
-## To do (Roar names are suggestions)
+## Still to do (Roar names are suggestions)
 
 | Group | Feature | Possible Roar API |
 |---|---|---|

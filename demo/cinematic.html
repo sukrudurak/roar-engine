@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Roar Cinematic — Roar.js</title>
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
+    #panel { position: fixed; left: 10px; bottom: 10px; z-index: 10; max-width: calc(100% - 20px);
+      background: rgba(10,10,16,.72); color: #fff; border-radius: 14px; padding: 8px 10px; box-sizing: border-box;
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; backdrop-filter: blur(6px); }
+    #panel b { font-size: 12px; color: #3ee6b0; margin: 0 4px 0 6px; letter-spacing: .06em; text-transform: uppercase; }
+    #panel button { font: 600 12px system-ui, sans-serif; padding: 6px 10px; border-radius: 999px;
+      border: 1px solid #3a3a55; background: #1e1e30; color: #fff; cursor: pointer; }
+    #panel button.on { background: #ffb347; color: #14141f; border-color: #ffb347; }
+    #caption { position: fixed; left: 0; right: 0; top: 13%; text-align: center; z-index: 5; color: #fff;
+      font: 300 clamp(16px, 2.4vw, 30px) Georgia, 'Times New Roman', serif; letter-spacing: .18em;
+      text-shadow: 0 2px 18px #000a; opacity: 0; transition: opacity 1.2s; pointer-events: none; }
+    #caption.show { opacity: 1; }
+    .links a { color: #9fd3ff; font-size: 12px; margin-left: 6px; }
+  </style>
+</head>
+<body>
+  <div id="caption"></div>
+  <div id="panel">
+    <b>Shots</b><span id="shots"></span>
+    <b>Look</b><span id="grades"></span>
+    <b>Time</b><span id="times"></span>
+    <b>Lens</b><span id="extras"></span>
+    <span class="links"><a href="./toolbox.html">3D Toolbox</a><a href="./">Home</a></span>
+  </div>
+  <script type="module" src="./cinematic.ts"></script>
+</body>
+</html>

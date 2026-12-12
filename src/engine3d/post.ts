@@ -32,11 +32,60 @@ export interface PostOptions {
   blur?: number;
   size?: number;
   grey?: boolean;
+  /** focus: oval (anamorphic) blur. */
+  anamorphic?: boolean;
+  /** grade: a ready look. */
+  preset?: string;
 }
 
 /** The order effects run in. */
-export const ORDER = ['ao', 'focus', 'outline', 'trail', 'smooth', 'pixel', 'rgbShift', 'glitch', 'dots', 'halftone', 'sepia', 'film', 'vignette'] as const;
+export const ORDER = ['ao', 'godRays', 'focus', 'motionBlur', 'outline', 'trail', 'smooth', 'pixel', 'chromatic', 'rgbShift', 'glitch', 'dots', 'halftone', 'grade', 'sepia', 'film', 'vignette', 'letterbox'] as const;
+
+/** Colour grading looks: saturation, contrast, warmth, tint, shadows (lift) and highlights (gain). */
+export const GRADES: Record<string, { sat: number; contrast: number; warm: number; tint: number; lift: [number, number, number]; gain: [number, number, number] }> = {
+  film:        { sat: 0.95, contrast: 1.08, warm: 0.03, tint: 0, lift: [0.02, 0.02, 0.03], gain: [1, 0.99, 0.96] },
+  tealOrange:  { sat: 1.1, contrast: 1.12, warm: 0.0, tint: 0, lift: [0.0, 0.035, 0.06], gain: [1.06, 0.98, 0.88] },
+  warm:        { sat: 1.05, contrast: 1.05, warm: 0.1, tint: 0.01, lift: [0.03, 0.015, 0.0], gain: [1.04, 1.0, 0.9] },
+  cool:        { sat: 0.95, contrast: 1.06, warm: -0.1, tint: 0, lift: [0.0, 0.015, 0.04], gain: [0.94, 0.99, 1.06] },
+  bleach:      { sat: 0.55, contrast: 1.25, warm: 0, tint: 0, lift: [0.02, 0.02, 0.02], gain: [1, 1, 1] },
+  noir:        { sat: 0.0, contrast: 1.35, warm: 0, tint: 0, lift: [0.0, 0.0, 0.0], gain: [1, 1, 1] },
+  dream:       { sat: 0.85, contrast: 0.9, warm: 0.04, tint: 0.03, lift: [0.08, 0.06, 0.09], gain: [1, 0.97, 1] },
+};
 export type PostName = (typeof ORDER)[number];
+
+function mulMat(a: ArrayLike<number>, b: ArrayLike<number>): Float32Array {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let v = 0;
+    for (let k = 0; k < 4; k++) v += a[k * 4 + r] * b[c * 4 + k];
+    o[c * 4 + r] = v;
+  }
+  return o;
+}
+function invert(m: Float32Array): Float32Array {
+  const inv = new Float32Array(16);
+  const a = m;
+  inv[0] = a[5]*a[10]*a[15]-a[5]*a[11]*a[14]-a[9]*a[6]*a[15]+a[9]*a[7]*a[14]+a[13]*a[6]*a[11]-a[13]*a[7]*a[10];
+  inv[4] = -a[4]*a[10]*a[15]+a[4]*a[11]*a[14]+a[8]*a[6]*a[15]-a[8]*a[7]*a[14]-a[12]*a[6]*a[11]+a[12]*a[7]*a[10];
+  inv[8] = a[4]*a[9]*a[15]-a[4]*a[11]*a[13]-a[8]*a[5]*a[15]+a[8]*a[7]*a[13]+a[12]*a[5]*a[11]-a[12]*a[7]*a[9];
+  inv[12] = -a[4]*a[9]*a[14]+a[4]*a[10]*a[13]+a[8]*a[5]*a[14]-a[8]*a[6]*a[13]-a[12]*a[5]*a[10]+a[12]*a[6]*a[9];
+  inv[1] = -a[1]*a[10]*a[15]+a[1]*a[11]*a[14]+a[9]*a[2]*a[15]-a[9]*a[3]*a[14]-a[13]*a[2]*a[11]+a[13]*a[3]*a[10];
+  inv[5] = a[0]*a[10]*a[15]-a[0]*a[11]*a[14]-a[8]*a[2]*a[15]+a[8]*a[3]*a[14]+a[12]*a[2]*a[11]-a[12]*a[3]*a[10];
+  inv[9] = -a[0]*a[9]*a[15]+a[0]*a[11]*a[13]+a[8]*a[1]*a[15]-a[8]*a[3]*a[13]-a[12]*a[1]*a[11]+a[12]*a[3]*a[9];
+  inv[13] = a[0]*a[9]*a[14]-a[0]*a[10]*a[13]-a[8]*a[1]*a[14]+a[8]*a[2]*a[13]+a[12]*a[1]*a[10]-a[12]*a[2]*a[9];
+  inv[2] = a[1]*a[6]*a[15]-a[1]*a[7]*a[14]-a[5]*a[2]*a[15]+a[5]*a[3]*a[14]+a[13]*a[2]*a[7]-a[13]*a[3]*a[6];
+  inv[6] = -a[0]*a[6]*a[15]+a[0]*a[7]*a[14]+a[4]*a[2]*a[15]-a[4]*a[3]*a[14]-a[12]*a[2]*a[7]+a[12]*a[3]*a[6];
+  inv[10] = a[0]*a[5]*a[15]-a[0]*a[7]*a[13]-a[4]*a[1]*a[15]+a[4]*a[3]*a[13]+a[12]*a[1]*a[7]-a[12]*a[3]*a[5];
+  inv[14] = -a[0]*a[5]*a[14]+a[0]*a[6]*a[13]+a[4]*a[1]*a[14]-a[4]*a[2]*a[13]-a[12]*a[1]*a[6]+a[12]*a[2]*a[5];
+  inv[3] = -a[1]*a[6]*a[11]+a[1]*a[7]*a[10]+a[5]*a[2]*a[11]-a[5]*a[3]*a[10]-a[9]*a[2]*a[7]+a[9]*a[3]*a[6];
+  inv[7] = a[0]*a[6]*a[11]-a[0]*a[7]*a[10]-a[4]*a[2]*a[11]+a[4]*a[3]*a[10]+a[8]*a[2]*a[7]-a[8]*a[3]*a[6];
+  inv[11] = -a[0]*a[5]*a[11]+a[0]*a[7]*a[9]+a[4]*a[1]*a[11]-a[4]*a[3]*a[9]-a[8]*a[1]*a[7]+a[8]*a[3]*a[5];
+  inv[15] = a[0]*a[5]*a[10]-a[0]*a[6]*a[9]-a[4]*a[1]*a[10]+a[4]*a[2]*a[9]+a[8]*a[1]*a[6]-a[8]*a[2]*a[5];
+  const det = a[0]*inv[0]+a[1]*inv[4]+a[2]*inv[8]+a[3]*inv[12];
+  const k = det ? 1 / det : 0;
+  for (let i = 0; i < 16; i++) inv[i] *= k;
+  return inv;
+}
 
 const HEAD = /* glsl */ `
 precision highp float;
@@ -86,7 +135,8 @@ void main() {
   focus: HEAD + DEPTH + /* glsl */ `
 uniform float uFocus;
 uniform float uBlur;
-float coc(vec2 uv) { return clamp(abs(linearDepth(uv) - uFocus) / max(uFocus, 0.001), 0.0, 1.0); }
+uniform float uOval;
+float coc(vec2 uv) { float d = linearDepth(uv); return clamp(abs(d - uFocus) / max(d, 0.001), 0.0, 1.0); }
 void main() {
   float c0 = coc(vUv);
   float maxR = uBlur * 12.0;
@@ -95,13 +145,51 @@ void main() {
   for (int i = 0; i < 32; i++) {
     float t = (float(i) + 0.5) / 32.0;
     float ang = float(i) * 2.399963;
-    vec2 off = vec2(cos(ang), sin(ang)) * sqrt(t) * maxR * c0 / uRes;
+    vec2 off = vec2(cos(ang), sin(ang) * uOval) * sqrt(t) * maxR * c0 / uRes;
     vec2 uv = vUv + off;
     float w = smoothstep(0.0, 0.2, coc(uv) + 0.05);   // keep sharp things from bleeding into the blur
     sum += texture(uTex, uv).rgb * w;
     wsum += w;
   }
   outColor = vec4(sum / wsum, 1.0);
+}`,
+
+  // Shafts of sunlight that stream out from behind things (from the sky around the sun).
+  godRays: HEAD + DEPTH + /* glsl */ `
+uniform vec2 uSunUv;
+uniform float uSunOn;
+uniform vec3 uSunColor;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  if (uSunOn < 0.5) { outColor = vec4(c, 1.0); return; }
+  vec2 delta = (vUv - uSunUv) / 48.0 * 0.85;
+  vec2 uv = vUv;
+  float decay = 1.0, light = 0.0;
+  for (int i = 0; i < 48; i++) {
+    uv -= delta;
+    float sky = step(0.9999, texture(uDepth, clamp(uv, 0.0, 1.0)).r);
+    vec3 s = texture(uTex, clamp(uv, 0.0, 1.0)).rgb;
+    light += sky * max(dot(s, vec3(0.333)) - 0.45, 0.0) * decay;
+    decay *= 0.955;
+  }
+  float fade = 1.0 - smoothstep(0.4, 1.2, length((vUv - uSunUv) * vec2(uRes.x / uRes.y, 1.0)));
+  outColor = vec4(c + uSunColor * light * 0.09 * uStrength * fade, 1.0);
+}`,
+
+  // The camera's own movement smears the picture a little (from depth and last frame's camera).
+  motionBlur: HEAD + DEPTH + /* glsl */ `
+uniform mat4 uInvViewProj;
+uniform mat4 uPrevViewProj;
+void main() {
+  float z = texture(uDepth, vUv).r;
+  vec4 world = uInvViewProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+  world /= world.w;
+  vec4 prev = uPrevViewProj * world;
+  vec2 prevUv = prev.xy / prev.w * 0.5 + 0.5;
+  vec2 vel = clamp((vUv - prevUv) * uStrength, vec2(-0.04), vec2(0.04));
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 10; i++) sum += texture(uTex, vUv - vel * (float(i) / 9.0 - 0.5)).rgb;
+  outColor = vec4(sum / 10.0, 1.0);
 }`,
 
   // A coloured line around chosen actors (seen through walls too, like a selection in an editor).
@@ -163,6 +251,14 @@ void main() {
   outColor = vec4(texture(uTex, uv).rgb, 1.0);
 }`,
 
+  // Colour fringes towards the edges, like a real lens.
+  chromatic: HEAD + /* glsl */ `
+void main() {
+  vec2 d = (vUv - 0.5);
+  vec2 off = d * dot(d, d) * 0.06 * uStrength;
+  outColor = vec4(texture(uTex, vUv + off).r, texture(uTex, vUv).g, texture(uTex, vUv - off).b, 1.0);
+}`,
+
   // Red and blue split apart, like an old lens.
   rgbShift: HEAD + /* glsl */ `
 void main() {
@@ -216,6 +312,25 @@ void main() {
   outColor = vec4(1.0 - vec3(cy, ma, ye), 1.0);
 }`,
 
+  // Colour grading: a film look (saturation, contrast, warmth, coloured shadows and highlights).
+  grade: HEAD + /* glsl */ `
+uniform float uSat;
+uniform float uContrast;
+uniform float uWarm;
+uniform float uTint;
+uniform vec3 uLift;
+uniform vec3 uGain;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  vec3 g = c;
+  g += vec3(uWarm, uTint, -uWarm) * 0.5;
+  g = g * uGain + uLift * (1.0 - g);
+  float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
+  g = mix(vec3(l), g, uSat);
+  g = (g - 0.5) * uContrast + 0.5;
+  outColor = vec4(mix(c, clamp(g, 0.0, 1.0), uStrength), 1.0);
+}`,
+
   // Warm brown old-photo colours.
   sepia: HEAD + /* glsl */ `
 void main() {
@@ -234,6 +349,16 @@ void main() {
   c *= 1.0 - uStrength * 0.15 * (0.5 + 0.5 * sin(vUv.y * uRes.y * 1.5));
   if (uGrey == 1) c = vec3(dot(c, vec3(0.3, 0.59, 0.11)));
   outColor = vec4(c, 1.0);
+}`,
+
+  // Black cinema bars for a wide film shape (2.39 : 1 unless you choose another).
+  letterbox: HEAD + /* glsl */ `
+uniform float uShape;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float bar = 0.5 * (1.0 - (uRes.x / uRes.y) / uShape);
+  float inside = step(bar, vUv.y) * step(vUv.y, 1.0 - bar);
+  outColor = vec4(c * inside, 1.0);
 }`,
 
   // Plain copy (used when the trail is the last effect, so the trail can keep its own copy).
@@ -279,7 +404,9 @@ export class PostChain {
     return this.a!;
   }
 
-  run(effects: Map<string, PostOptions>, depth: WebGLTexture, camera: Camera, time: number): void {
+  private prevViewProj?: Float32Array;
+
+  run(effects: Map<string, PostOptions>, depth: WebGLTexture, camera: Camera, time: number, sun?: { dir: [number, number, number]; color: [number, number, number] }): void {
     const H = this.host, gl = H.gl;
     const active: (PostName | 'copy')[] = ORDER.filter((n) => effects.has(n));
     if (active[active.length - 1] === 'trail') active.push('copy');
@@ -309,13 +436,38 @@ export class PostChain {
       gl.uniform2f(H.loc(p, 'uRes'), this.w, this.h);
       gl.uniform1f(H.loc(p, 'uTime'), time);
       gl.uniform1f(H.loc(p, 'uStrength'), o.strength ?? 1);
-      if (name === 'ao' || name === 'focus') {
+      if (name === 'ao' || name === 'focus' || name === 'godRays' || name === 'motionBlur') {
         H.bindTex(p, 'uDepth', depth, 1);
         gl.uniform1f(H.loc(p, 'uNear'), camera.near);
         gl.uniform1f(H.loc(p, 'uFar'), camera.far);
       }
       if (name === 'ao') gl.uniform1f(H.loc(p, 'uRadius'), o.radius ?? 0.5);
-      if (name === 'focus') { gl.uniform1f(H.loc(p, 'uFocus'), o.focus ?? 10); gl.uniform1f(H.loc(p, 'uBlur'), o.blur ?? 1); }
+      if (name === 'focus') { gl.uniform1f(H.loc(p, 'uFocus'), o.focus ?? 10); gl.uniform1f(H.loc(p, 'uBlur'), o.blur ?? 1); gl.uniform1f(H.loc(p, 'uOval'), o.anamorphic ? 1.8 : 1); }
+      if (name === 'godRays') {
+        let on = 0, su = 0.5, sv = 0.5;
+        if (sun) {
+          const cp = camera.worldPosition();
+          const w = [cp.x + sun.dir[0] * camera.far * 0.5, cp.y + sun.dir[1] * camera.far * 0.5, cp.z + sun.dir[2] * camera.far * 0.5, 1];
+          const vp = mulMat(camera.projection, camera.view);
+          const c = [0, 1, 2, 3].map((r) => vp[r] * w[0] + vp[4 + r] * w[1] + vp[8 + r] * w[2] + vp[12 + r] * w[3]);
+          if (c[3] > 0) { su = c[0] / c[3] * 0.5 + 0.5; sv = c[1] / c[3] * 0.5 + 0.5; on = 1; }
+        }
+        gl.uniform2f(H.loc(p, 'uSunUv'), su, sv);
+        gl.uniform1f(H.loc(p, 'uSunOn'), on);
+        gl.uniform3fv(H.loc(p, 'uSunColor'), sun?.color ?? [1, 0.9, 0.7]);
+      }
+      if (name === 'motionBlur') {
+        const vp = mulMat(camera.projection, camera.view);
+        gl.uniformMatrix4fv(H.loc(p, 'uInvViewProj'), false, invert(vp));
+        gl.uniformMatrix4fv(H.loc(p, 'uPrevViewProj'), false, this.prevViewProj ?? vp);
+      }
+      if (name === 'grade') {
+        const gr = GRADES[o.preset ?? 'film'] ?? GRADES.film;
+        gl.uniform1f(H.loc(p, 'uSat'), gr.sat); gl.uniform1f(H.loc(p, 'uContrast'), gr.contrast);
+        gl.uniform1f(H.loc(p, 'uWarm'), gr.warm); gl.uniform1f(H.loc(p, 'uTint'), gr.tint);
+        gl.uniform3fv(H.loc(p, 'uLift'), gr.lift); gl.uniform3fv(H.loc(p, 'uGain'), gr.gain);
+      }
+      if (name === 'letterbox') gl.uniform1f(H.loc(p, 'uShape'), o.size ?? 2.39);
       if (name === 'outline') {
         H.bindTex(p, 'uMask', this.mask!.tex, 1);
         gl.uniform3fv(H.loc(p, 'uColor'), o.color ?? [1, 0.55, 0.1]);
@@ -333,6 +485,7 @@ export class PostChain {
       }
       if (!last) [src, dst] = [dst, src];
     });
+    this.prevViewProj = mulMat(camera.projection, camera.view);
     gl.enable(gl.DEPTH_TEST);
   }
 

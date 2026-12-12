@@ -101,7 +101,12 @@ export type EffectName =
   | 'dots'
   | 'vignette'
   | 'sepia'
-  | 'rgbShift';
+  | 'rgbShift'
+  | 'godRays'
+  | 'motionBlur'
+  | 'chromatic'
+  | 'grade'
+  | 'letterbox';
 
 /** Settings for scene.effect(). Each effect uses the ones that make sense for it. */
 export interface EffectOptions {
@@ -123,6 +128,32 @@ export interface EffectOptions {
   size?: number;
   /** film: black and white. */
   grey?: boolean;
+  /** focus: oval blur like an anamorphic film lens. */
+  anamorphic?: boolean;
+  /** grade: 'film', 'tealOrange', 'warm', 'cool', 'bleach', 'noir' or 'dream'. letterbox: use size for the shape (2.39 = cinema). */
+  preset?: string;
+}
+
+/** Settings for scene.cinematic(): a film look in one call. */
+export interface CinematicOptions {
+  /** Colour look: 'film' (default), 'tealOrange', 'warm', 'cool', 'bleach', 'noir', 'dream' — or false. */
+  grade?: string | false;
+  /** Film grain 0–1 (default 0.15). */
+  grain?: number;
+  /** Darker corners 0–1 (default 0.45). */
+  vignette?: number;
+  /** Cinema bars: true (2.39 : 1) or a shape such as 1.85. */
+  bars?: boolean | number;
+  /** Shafts of sunlight (default on). */
+  rays?: boolean;
+  /** Motion blur when the camera moves (default on). */
+  blur?: boolean;
+  /** Lens colour fringes 0–1 (default 0.35). */
+  fringe?: number;
+  /** Something to keep sharp (rack focus); the rest goes soft. */
+  focus?: Actor3D | number;
+  /** Oval out-of-focus blur like an anamorphic lens. */
+  anamorphic?: boolean;
 }
 
 /** Options for particles(). */
@@ -147,6 +178,18 @@ interface Timer {
   fn: () => void;
   repeat: boolean;
 }
+
+/** Times of day for realSky({ time }). */
+export type SkyTime = 'dawn' | 'morning' | 'midday' | 'golden' | 'sunset' | 'blue' | 'night';
+const SKY_TIMES: Record<SkyTime, { sunHeight: number; clouds: number; haze: number; brightness: number }> = {
+  dawn: { sunHeight: 2, clouds: 0.3, haze: 0.7, brightness: 0.9 },
+  morning: { sunHeight: 20, clouds: 0.35, haze: 0.4, brightness: 1 },
+  midday: { sunHeight: 65, clouds: 0.3, haze: 0.2, brightness: 1 },
+  golden: { sunHeight: 9, clouds: 0.35, haze: 0.5, brightness: 1 },
+  sunset: { sunHeight: 3, clouds: 0.5, haze: 0.65, brightness: 1 },
+  blue: { sunHeight: -4, clouds: 0.2, haze: 0.4, brightness: 1.2 },
+  night: { sunHeight: -15, clouds: 0.15, haze: 0.2, brightness: 1 },
+};
 
 /** A colour as 0–1 screen values (effects work after tone mapping, so no linear conversion). */
 function colorToSRGB(c: number | string): [number, number, number] {
@@ -529,9 +572,12 @@ export class Scene3D {
    * - `sunHeight`: degrees above the horizon (90 = midday overhead, 5 = sunset, below 0 = night).
    * - `sunTurn`: compass direction of the sun in degrees.
    * - `clouds`, `haze`: 0 (none) to 1 (lots). `brightness`: 1 = normal.
+   * - `time`: a ready time of day — 'dawn', 'morning', 'midday', 'golden' (golden hour), 'sunset', 'blue' (blue hour), 'night'.
    */
-  async realSky(opts: { sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number } = {}): Promise<Actor3D> {
+  async realSky(opts: { time?: SkyTime; sunHeight?: number; sunTurn?: number; clouds?: number; haze?: number; brightness?: number } = {}): Promise<Actor3D> {
     await this.worldFx();
+    const preset = opts.time ? SKY_TIMES[opts.time] : undefined;
+    if (preset) opts = { ...preset, ...opts, sunHeight: opts.sunHeight ?? preset.sunHeight };
     const up = (opts.sunHeight ?? 35) * DEG, turn = (opts.sunTurn ?? 30) * DEG;
     const sun: [number, number, number] = [Math.cos(up) * Math.cos(turn), Math.sin(up), Math.cos(up) * Math.sin(turn)];
     this.world.skyPicture = null;
@@ -618,7 +664,7 @@ export class Scene3D {
     }
     const meshes: Mesh[] = [];
     if (name === 'outline') for (const a of opts.actors ?? []) a.obj.traverse((n) => { if (n instanceof Mesh) meshes.push(n); });
-    const defaults: Partial<Record<EffectName, number>> = { trail: 0.9, vignette: 0.5, sepia: 1, film: 0.5, rgbShift: 1, glitch: 1, ao: 1, outline: 1 };
+    const defaults: Partial<Record<EffectName, number>> = { trail: 0.9, vignette: 0.5, sepia: 1, film: 0.5, rgbShift: 1, glitch: 1, ao: 1, outline: 1, godRays: 1, motionBlur: 1, chromatic: 1, grade: 1 };
     r.post.set(name, {
       strength: opts.strength ?? defaults[name] ?? 1,
       radius: opts.radius,
@@ -628,12 +674,51 @@ export class Scene3D {
       blur: opts.blur,
       size: opts.size,
       grey: opts.grey,
+      anamorphic: opts.anamorphic,
+      preset: opts.preset,
     });
     if (!r.postChain) {
       postModule ??= import('../engine3d/post');
       const { PostChain } = await postModule;
       r.postChain ??= new PostChain(r.postHost());
     }
+  }
+
+  /**
+   * A film look in one call: smooth edges, colour grading, gentle glow, sun rays, motion blur, lens fringes,
+   * film grain and dark corners — plus cinema bars and focus if you ask. Pair it with camera.lens(),
+   * camera.focusOn() and camera.handheld(). Turn it off with cinematicOff().
+   *
+   * ```js
+   * await this.cinematic({ grade: 'tealOrange', bars: true, focus: hero });
+   * ```
+   */
+  async cinematic(opts: CinematicOptions = {}): Promise<void> {
+    const r = this.game.renderer;
+    if (!r.glow) r.glow = { strength: 0.45, radius: 0.5, threshold: 0.9 };
+    await this.effect('smooth');
+    if (opts.grade !== false) await this.effect('grade', { preset: opts.grade ?? 'film' });
+    if (opts.rays !== false) await this.effect('godRays', { strength: 1 });
+    if (opts.blur !== false) await this.effect('motionBlur', { strength: 0.6 });
+    await this.effect('chromatic', { strength: opts.fringe ?? 0.35 });
+    await this.effect('film', { strength: opts.grain ?? 0.15 });
+    await this.effect('vignette', { strength: opts.vignette ?? 0.45 });
+    if (opts.bars) await this.effect('letterbox', { size: opts.bars === true ? 2.39 : opts.bars });
+    if (opts.focus !== undefined) {
+      await this.effect('focus', { focus: 10, blur: 0.45, anamorphic: opts.anamorphic });
+      this.camera.focusOn(opts.focus);
+    }
+  }
+
+  /** Switch the film look off again (glow stays if you switched it on yourself). */
+  cinematicOff(): void {
+    for (const n of ['smooth', 'grade', 'godRays', 'motionBlur', 'chromatic', 'film', 'vignette', 'letterbox', 'focus'] as EffectName[]) this.effectOff(n);
+    this.camera.focusGoal = null;
+  }
+
+  /** @internal camera.focusOn() switches the focus effect on if it is off */
+  private ensureFocus(): void {
+    if (!this.game.renderer.post.has('focus')) void this.effect('focus', { focus: 10, blur: 1 });
   }
 
   /** Switch an effect off again. */
@@ -1182,6 +1267,7 @@ export class Scene3D {
   setup(game: Game3D): void {
     this.game = game;
     this.camera = new Camera3D(game.width / game.height);
+    this.camera.onFocusStart = () => this.ensureFocus();
   }
 
   /** @internal */
@@ -1200,6 +1286,8 @@ export class Scene3D {
       }
     }
     this.camera.update(dt);
+    const f = this.game.renderer.post.get('focus');
+    if (f && this.camera.focusGoal !== null && this.camera.focusNow > 0) f.focus = this.camera.focusNow;
   }
 
   /** @internal */

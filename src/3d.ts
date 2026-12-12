@@ -13,6 +13,8 @@ export {
   type Handle,
   type EffectName,
   type EffectOptions,
+  type CinematicOptions,
+  type SkyTime,
   type ParticleOptions,
 } from './world3d/Scene3D';
 export { Actor3D, type Vec3 } from './world3d/Actor3D';

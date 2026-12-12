@@ -43,6 +43,7 @@ export class Renderer {
   fx?: typeof import('./worldfx');
   private frameEnv: { tex: WebGLTexture; maxLod: number; plain: boolean } | null = null;
   private framePointShadow?: { light: PointLight; far: number };
+  private frameSun?: { dir: [number, number, number]; color: [number, number, number] };
   private skyEnv?: { tex: WebGLTexture; fbo: WebGLFramebuffer; version: number };
   private cubeShadow?: { tex: WebGLTexture; fbo: WebGLFramebuffer; size: number };
   private mirrors = new WeakMap<Mesh, RenderTarget & { depth: WebGLRenderbuffer; matrix: Mat4; ok: boolean }>();
@@ -148,6 +149,12 @@ export class Renderer {
 
     // ---- Sky picture, bulb shadow and mirrors (world features, once loaded) ----
     this.frameEnv = this.prepareEnv(scene);
+    const sunLight = dirs[0];
+    if (sunLight) {
+      const v = sunLight.worldPosition().sub(sunLight.target.worldPosition()).normalize();
+      const k = Math.max(sunLight.color[0], sunLight.color[1], sunLight.color[2]) || 1;
+      this.frameSun = { dir: [v.x, v.y, v.z], color: [sunLight.color[0] / k, sunLight.color[1] / k, sunLight.color[2] / k] };
+    } else this.frameSun = undefined;
     this.framePointShadow = this.renderPointShadow(pts, meshes);
     const lists = { meshes, points, sprites, lines };
     const lights = { dirs, pts, spots, hemi, ambient, shadowLight };
@@ -779,7 +786,7 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.info.drawCalls += glow ? 12 : 1;
     if (usePost) {
-      this.postChain!.run(this.post, hdr.depthTex, camera, this.time);
+      this.postChain!.run(this.post, hdr.depthTex, camera, this.time, this.frameSun);
       this.info.drawCalls += this.post.size;
     }
     gl.enable(gl.DEPTH_TEST);

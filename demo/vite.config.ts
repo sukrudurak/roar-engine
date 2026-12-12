@@ -24,6 +24,7 @@ export default defineConfig({
         motion: fileURLToPath(new URL('./motion.html', import.meta.url)),
         platformer: fileURLToPath(new URL('./platformer.html', import.meta.url)),
         physics: fileURLToPath(new URL('./physics.html', import.meta.url)),
+        cinematic: fileURLToPath(new URL('./cinematic.html', import.meta.url)),
       },
     },
   },

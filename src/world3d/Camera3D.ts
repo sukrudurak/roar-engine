@@ -35,6 +35,15 @@ export class Camera3D {
   private shakeTime = 0;
   private shakePower = 0;
   private lookPoint = new Vec3();
+  private hand = { power: 0, t: Math.random() * 100, x: 0, y: 0 };
+  /** @internal where the focus blur is sharp, worked out each frame (see focusOn) */
+  focusGoal: Actor3D | number | null = null;
+  /** @internal */
+  focusSpeed = 1;
+  /** @internal */
+  focusNow = -1;
+  /** @internal switches the focus effect on (set by the scene) */
+  onFocusStart?: () => void;
 
   /** @internal */
   constructor(aspect: number) {
@@ -92,8 +101,39 @@ export class Camera3D {
     return this;
   }
 
+  /**
+   * Choose a lens like a film camera, in millimetres: 18 = very wide, 35 = natural, 50 = like the eye,
+   * 85 = portrait, 200 = long zoom. (It sets the field of view for a full-frame camera.)
+   */
+  lens(mm: number): this {
+    this.cam.fov = (2 * Math.atan(12 / Math.max(1, mm)) * 180) / Math.PI;
+    this.cam.updateProjection();
+    return this;
+  }
+
+  /**
+   * Make an actor (or a distance) sharp and the rest soft, and move the focus smoothly when it changes
+   * ("rack focus"). `seconds` = how long the change takes. Switches the focus effect on.
+   */
+  focusOn(target: Actor3D | number, seconds = 0.8): this {
+    this.focusGoal = target;
+    this.focusSpeed = Math.max(0.01, seconds);
+    this.onFocusStart?.();
+    return this;
+  }
+
+  /** A gentle sway, as if the camera were held by hand. 0 = off; 1 = normal; 3 = nervous. */
+  handheld(power = 1): this {
+    this.hand.power = power;
+    return this;
+  }
+
   /** @internal */
   update(dt: number): void {
+    // Take last frame's hand-held sway away before anything else moves the camera.
+    this.cam.position.x -= this.hand.x;
+    this.cam.position.y -= this.hand.y;
+    this.hand.x = this.hand.y = 0;
     const t = this.target;
     if (t && t.alive) {
       const o = this.followOpts;
@@ -111,6 +151,23 @@ export class Camera3D {
       const p = this.shakePower;
       this.cam.position.x += (Math.random() - 0.5) * p;
       this.cam.position.y += (Math.random() - 0.5) * p;
+    }
+    if (this.hand.power > 0) {
+      const h = this.hand;
+      h.t += dt;
+      const k = 0.02 * h.power;
+      h.x = (Math.sin(h.t * 1.1) + Math.sin(h.t * 2.7 + 1.3) * 0.5) * k;
+      h.y = (Math.sin(h.t * 1.7 + 0.4) + Math.sin(h.t * 3.9) * 0.4) * k * 0.8;
+      this.cam.position.x += h.x;
+      this.cam.position.y += h.y;
+    }
+    // Rack focus: glide towards the wanted distance.
+    if (this.focusGoal !== null) {
+      const g = this.focusGoal;
+      const want = typeof g === 'number' ? g : this.cam.worldPosition().sub(g.obj.worldPosition()).length();
+      if (this.focusNow < 0) this.focusNow = want;
+      const k = 1 - Math.exp(-dt * 4 / this.focusSpeed);
+      this.focusNow += (want - this.focusNow) * k;
     }
   }
 }

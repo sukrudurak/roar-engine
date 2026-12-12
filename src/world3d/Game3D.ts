@@ -125,15 +125,43 @@ export class Game3D {
 
   /** @internal set while a VR headset drives the frames (see xr.ts) */
   xrActive = false;
+  private recording = false;
+
+  /**
+   * Make a film frame by frame: the game is stepped at an exact rate (not in real time), and each finished
+   * picture is handed to you. Great for trailers — join the pictures into a video afterwards.
+   *
+   * ```js
+   * const frames = await game.renderFrames({ fps: 30, seconds: 4 });   // 120 PNG pictures
+   * ```
+   */
+  async renderFrames(opts: { fps?: number; seconds?: number; type?: 'image/png' | 'image/jpeg'; onFrame?: (picture: Blob, index: number) => void | Promise<void> } = {}): Promise<Blob[]> {
+    const fps = opts.fps ?? 30, count = Math.round((opts.seconds ?? 3) * fps);
+    const out: Blob[] = [];
+    this.recording = true;
+    try {
+      let t = this.last < 0 ? 0 : this.last;
+      for (let i = 0; i < count; i++) {
+        t += 1000 / fps;
+        this.step(t, (scene) => this.renderer.render(scene.world, scene.camera.cam), 1 / fps);
+        const blob: Blob = await new Promise((r) => this.canvas.toBlob((b) => r(b!), opts.type ?? 'image/png', 0.92));
+        if (opts.onFrame) await opts.onFrame(blob, i);
+        else out.push(blob);
+      }
+    } finally {
+      this.recording = false;
+    }
+    return out;
+  }
 
   private frame(timestamp: number): void {
-    if (this.xrActive) return;
+    if (this.xrActive || this.recording) return;
     this.step(timestamp, (scene) => this.renderer.render(scene.world, scene.camera.cam));
   }
 
   /** @internal One frame: game logic, then `draw` (the screen, or each eye of a headset). */
-  step(timestamp: number, draw: (scene: Scene3D) => void): void {
-    const dt = this.last < 0 ? 0 : Math.min((timestamp - this.last) / 1000, 1 / 20);
+  step(timestamp: number, draw: (scene: Scene3D) => void, exactDt?: number): void {
+    const dt = exactDt ?? (this.last < 0 ? 0 : Math.max(0, Math.min((timestamp - this.last) / 1000, 1 / 20)));
     this.last = timestamp;
     const scene = this.scene;
     if (!scene || this.paused) {
