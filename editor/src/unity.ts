@@ -358,6 +358,7 @@ ${sceneBuilders.join('\n\n')}
 
 Made with Roar Engine. This is a **starter**, not a perfect copy: scenes, objects, pictures, sounds,
 behaviours, physics, the camera and event sheets come across; Roar.js scripts arrive as comments to rewrite in C#.
+Tile maps do not come across yet: rebuild them with Unity's Tilemap tools.
 ${note}
 ## How to open it (Unity 6)
 

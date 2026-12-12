@@ -50,3 +50,10 @@ test('every particle effect has its own settings and 3D lights, text and particl
   );
   assert.deepEqual(checkProject(p), []);
 });
+
+test('a 2D scene can carry a painted tile map', () => {
+  const p = newProject();
+  p.scenes[0].tiles = { size: 32, rows: ['....', '.~~.', '####'], colors: { '#': '#5a8f4e', '~': '#3a8fd8' }, solid: '#' };
+  assert.deepEqual(checkProject(p), []);
+  assert.equal(p.version, 1);
+});

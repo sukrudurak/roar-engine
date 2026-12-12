@@ -55,6 +55,19 @@ playProject(project, { parent: '#game' });
 - `physics` uses the same options as `actor.physics()`; `behaviours` the same as `actor.behave()`.
 - Pictures and sounds are stored inside the file as `data:` URLs, so one file holds the whole game.
 
+## Tile maps (2D)
+
+A 2D scene can have `"tiles"`: a level made of squares, drawn behind the objects and painted with **Tiles** in the editor.
+
+```json
+"tiles": { "size": 32, "rows": ["......", "..~~..", "######"], "colors": { "#": "#5a8f4e", "~": "#3a8fd8" }, "solid": "#=0123456789" }
+```
+
+- Each row is text, one character per tile: `.` is empty, other characters use `colors`.
+- `tileset`: the id of a picture asset with tiles side by side, each `size` pixels; the digits `0`–`9` draw those tiles.
+- `solid`: the characters that stop players, enemies and bullets (default `#`, `=` and every digit).
+- In a script the map is `scene.maps[0]` (`find`, `tileAt`, `setTile`, `isSolidAt`, …).
+
 ## Scripts (Roar.js)
 
 Like a C# script on a Unity object. Each object (and each scene) can have code with these functions:

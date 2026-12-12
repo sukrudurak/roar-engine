@@ -12,8 +12,9 @@ import type { GameEvent, Value, EventRunner } from './events';
 import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, type ScriptHooks } from './scripting';
 
 export { PROJECT_FORMAT, PROJECT_VERSION, newProject, checkProject } from './projectfile';
-export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, Kind2D, Kind3D } from './projectfile';
-import { checkProject, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from './projectfile';
+export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, ProjectTiles, Kind2D, Kind3D } from './projectfile';
+export { DEFAULT_TILE_COLORS, DEFAULT_SOLID } from './projectfile';
+import { checkProject, DEFAULT_SOLID, DEFAULT_TILE_COLORS, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from './projectfile';
 
 let eventsModule: Promise<typeof import('./events')> | undefined;
 
@@ -60,6 +61,13 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
         /** Talk to a games website (itch.io, Poki, CrazyGames export): portal.adBreak(), portal.rewarded(), portal.happy(). Does nothing elsewhere. */
         portal: portalHelper(),
       };
+
+      // The tile map first, so it is behind everything and solid before anything moves.
+      const t = ps.tiles;
+      if (t?.rows?.some((r) => /[^. ]/.test(r))) {
+        const sheet = t.tileset ? project.assets.find((x) => x.id === t.tileset)?.url : undefined;
+        await this.tilemap({ map: t.rows.map((r) => r.replace(/ /g, '.')), size: t.size ?? 32, tiles: sheet, colors: t.colors ?? DEFAULT_TILE_COLORS, solid: t.solid ?? DEFAULT_SOLID });
+      }
 
       for (const o of ps.objects) {
         const a = await this.build(o, assets);

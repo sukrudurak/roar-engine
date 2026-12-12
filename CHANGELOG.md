@@ -6,6 +6,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 ## Next (on GitHub, not yet on npm)
 
 - **API reference** for coders at [/api/](https://sukrudurak.github.io/roar-engine/api/): every class, method and option
+- **Tile maps in the 2D editor**: press **Tiles** and paint a level (ground, brick, water, spikes or your own tile picture)
 - **Unity starter for 3D games** (Unity 6, Universal 3D): shapes, models, lights, 3D text, particles, physics, sky and camera
 - 3D editor: **lights** (bulb and spot), **3D text** and **particles** (snow, rain, sparks, dust, bubbles, fire)
 - Editor **welcome card** the first time you open it, and a **Help** button (or press **?**) with the guides and keyboard shortcuts

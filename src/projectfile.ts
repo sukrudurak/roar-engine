@@ -24,6 +24,11 @@ export interface ProjectAsset {
   fps?: number;
 }
 
+/** The tile kinds the editor offers before you add a tileset. */
+export const DEFAULT_TILE_COLORS: Record<string, string> = { '#': '#5a8f4e', '=': '#8a5a3c', '~': '#3a8fd8', '^': '#c9c9d6' };
+/** Tiles that block by default. */
+export const DEFAULT_SOLID = '#=0123456789';
+
 /** The kinds of object in a 2D scene. */
 export type Kind2D = 'rect' | 'circle' | 'text' | 'sprite';
 /** The kinds of object in a 3D scene (sizes in metres). */
@@ -109,12 +114,30 @@ export interface ProjectObject {
   script?: string;
 }
 
+/**
+ * 2D: a tile map painted in the editor, drawn behind the objects. Each row is text, one character per tile:
+ * '.' is empty, a digit 0–9 draws that tile from the tileset picture, other characters use `colors`.
+ */
+export interface ProjectTiles {
+  /** Size of one tile in pixels (default 32). */
+  size?: number;
+  rows: string[];
+  /** Colours for drawn characters, e.g. { '#': '#5a8f4e', '~': '#3a8fd8' }. */
+  colors?: Record<string, string>;
+  /** Id of a picture asset holding the tiles side by side (for the digits 0–9). */
+  tileset?: string;
+  /** Characters that stop players and bullets (default '#=' and every digit). */
+  solid?: string;
+}
+
 export interface ProjectScene {
   id: string;
   name: string;
   background?: string;
   objects: ProjectObject[];
   camera?: { follow?: string; zoom?: number; bounds?: { x: number; y: number; width: number; height: number } };
+  /** 2D: a tile map (a level made of squares) behind the objects. */
+  tiles?: ProjectTiles | null;
   /** 3D: where the camera starts and how it moves. */
   camera3d?: {
     x: number; y: number; z: number;

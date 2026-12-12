@@ -3,11 +3,26 @@
  * scroll to zoom, drag with the right mouse button (or Space) to look around.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { ProjectAsset, ProjectObject } from 'roar-engine';
+import { DEFAULT_TILE_COLORS, type ProjectAsset, type ProjectObject, type ProjectTiles } from 'roar-engine';
 import { makeObject, uniqueName, type Editor } from './store';
 import { importFiles } from './assets';
 
 interface View { x: number; y: number; zoom: number }
+
+/** Names of the ready tile kinds. */
+export const TILE_NAMES: Record<string, string> = { '#': 'Ground', '=': 'Brick', '~': 'Water', '^': 'Spikes' };
+const MAX_COLS = 400, MAX_ROWS = 200;
+
+/** Put one character in the tile rows (the rows grow as needed; '.' is empty). */
+export function paintTile(t: ProjectTiles, col: number, row: number, ch: string): boolean {
+  if (col < 0 || row < 0 || col >= MAX_COLS || row >= MAX_ROWS) return false;
+  while (t.rows.length <= row) t.rows.push('');
+  const r = t.rows[row].padEnd(col + 1, '.');
+  if (r[col] === ch) return false;
+  t.rows[row] = (r.slice(0, col) + ch + r.slice(col + 1)).replace(/\.+$/, '');
+  while (t.rows.length && !t.rows[t.rows.length - 1]) t.rows.pop();
+  return true;
+}
 
 const images = new Map<string, HTMLImageElement>();
 function image(url: string, onLoad: () => void): HTMLImageElement | null {
@@ -54,7 +69,9 @@ export function SceneView({ ed }: { ed: Editor }) {
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 0 });
   const [tick, setTick] = useState(0);
   const [snap, setSnap] = useState(true);
-  const drag = useRef<{ mode: 'move' | 'resize' | 'pan'; id?: string; sx: number; sy: number; ox: number; oy: number; start: ProjectObject } | null>(null);
+  const [paint, setPaint] = useState<string | null>(null);
+  const stroke = useRef(0);
+  const drag = useRef<{ mode: 'move' | 'resize' | 'pan' | 'paint'; id?: string; sx: number; sy: number; ox: number; oy: number; start: ProjectObject } | null>(null);
   const space = useRef(false);
   const project = ed.project!;
   const scene = ed.scene!;
@@ -111,6 +128,35 @@ export function SceneView({ ed }: { ed: Editor }) {
     for (let x = wx0; x < wx1; x += step) { ctx.moveTo(x, wy0); ctx.lineTo(x, wy1); }
     for (let y = wy0; y < wy1; y += step) { ctx.moveTo(wx0, y); ctx.lineTo(wx1, y); }
     ctx.stroke();
+    // The tile map, behind the objects.
+    const t = scene.tiles;
+    if (t) {
+      const ts = t.size ?? 32;
+      const colours = t.colors ?? DEFAULT_TILE_COLORS;
+      const sheetUrl = t.tileset ? project.assets.find((a) => a.id === t.tileset)?.url : undefined;
+      const sheet = sheetUrl ? image(sheetUrl, () => setTick((n) => n + 1)) : null;
+      const per = sheet ? Math.max(1, Math.floor(sheet.naturalWidth / ts)) : 1;
+      t.rows.forEach((row, r) => {
+        for (let c = 0; c < row.length; c++) {
+          const ch = row[c];
+          if (ch === '.' || ch === ' ') continue;
+          if (/[0-9]/.test(ch)) {
+            const n = Number(ch);
+            if (sheet) ctx.drawImage(sheet, (n % per) * ts, Math.floor(n / per) * ts, ts, ts, c * ts, r * ts, ts, ts);
+            else { ctx.fillStyle = '#888'; ctx.fillRect(c * ts, r * ts, ts, ts); }
+          } else if (colours[ch]) { ctx.fillStyle = colours[ch]; ctx.fillRect(c * ts, r * ts, ts, ts); }
+        }
+      });
+      if (paint !== null) {
+        ctx.lineWidth = 1 / view.zoom;
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        const x0 = Math.max(0, Math.floor(wx0 / ts) * ts), y0 = Math.max(0, Math.floor(wy0 / ts) * ts);
+        ctx.beginPath();
+        for (let x = x0; x < wx1; x += ts) { ctx.moveTo(x, y0); ctx.lineTo(x, wy1); }
+        for (let y = y0; y < wy1; y += ts) { ctx.moveTo(x0, y); ctx.lineTo(wx1, y); }
+        ctx.stroke();
+      }
+    }
     ctx.strokeStyle = 'rgba(246,86,2,0.9)';
     ctx.lineWidth = 2 / view.zoom;
     ctx.strokeRect(0, 0, game.width, game.height);
@@ -180,7 +226,7 @@ export function SceneView({ ed }: { ed: Editor }) {
     ctx.fillStyle = '#ffffff99';
     ctx.font = '12px system-ui, sans-serif';
     ctx.fillText(`${Math.round(view.zoom * 100)}%  ·  game ${game.width}×${game.height}`, 10, H - 10);
-  }, [project, scene, ed.object, view, tick]);
+  }, [project, scene, ed.object, view, tick, paint]);
 
   /** Which object is under a point (top-most first). */
   const hit = (wx: number, wy: number): ProjectObject | null => {
@@ -221,6 +267,12 @@ export function SceneView({ ed }: { ed: Editor }) {
       drag.current = { mode: 'pan', sx: cx, sy: cy, ox: view.x, oy: view.y, start: null as any };
       return;
     }
+    if (paint !== null && scene.tiles) {
+      stroke.current++;
+      drag.current = { mode: 'paint', sx: w.x, sy: w.y, ox: 0, oy: 0, start: null as any };
+      paintAt(w.x, w.y);
+      return;
+    }
     if (onHandle(w.x, w.y) && ed.object) {
       drag.current = { mode: 'resize', id: ed.object.id, sx: w.x, sy: w.y, ox: 0, oy: 0, start: structuredClone(ed.object) };
       return;
@@ -240,6 +292,7 @@ export function SceneView({ ed }: { ed: Editor }) {
       return;
     }
     const w = toWorld(cx, cy);
+    if (d.mode === 'paint') { paintAt(w.x, w.y); return; }
     if (d.mode === 'move') {
       ed.updateObject(d.id!, (o) => { o.x = snapV(d.ox + w.x - d.sx); o.y = snapV(d.oy + w.y - d.sy); }, `move-${d.id}`);
     } else {
@@ -261,6 +314,24 @@ export function SceneView({ ed }: { ed: Editor }) {
   };
 
   const up = () => { drag.current = null; };
+
+  /** Paint (or rub out) the tile under a point; one drag is one undo step. */
+  const paintAt = (wx: number, wy: number) => {
+    const t = scene.tiles;
+    if (!t || paint === null) return;
+    const ts = t.size ?? 32;
+    const col = Math.floor(wx / ts), row = Math.floor(wy / ts);
+    const now = t.rows[row]?.[col] ?? '.';
+    if (now === paint || (paint === '.' && now === ' ')) return;
+    ed.update((p) => { const s = p.scenes.find((x) => x.id === scene.id)!; if (s.tiles) paintTile(s.tiles, col, row, paint); }, `paint-${stroke.current}`);
+  };
+
+  const startTiles = () => {
+    if (!scene.tiles) ed.update((p) => { p.scenes.find((x) => x.id === scene.id)!.tiles = { size: 32, rows: [], colors: { ...DEFAULT_TILE_COLORS } }; });
+    ed.select(null);
+    setPaint((v) => (v === null ? '#' : null));
+  };
+  const palette = scene.tiles ? [...Object.keys(scene.tiles.colors ?? DEFAULT_TILE_COLORS), ...(scene.tiles.tileset ? '0123456789'.split('') : [])] : [];
 
   const wheel = (e: React.WheelEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();
@@ -320,7 +391,27 @@ export function SceneView({ ed }: { ed: Editor }) {
       <div className="viewtools">
         <button className={snap ? 'on' : ''} onClick={() => setSnap(!snap)} title="Snap to an 8-pixel grid">Snap</button>
         <button onClick={() => setView({ x: 0, y: 0, zoom: 0 })} title="Show the whole game screen">Fit</button>
+        <button className={paint !== null ? 'on' : ''} onClick={startTiles} title="Paint a level made of tiles (squares)" data-testid="tiles-btn">Tiles</button>
       </div>
+      {paint !== null && scene.tiles && (
+        <div className="tilebar" data-testid="tilebar">
+          <span className="muted">Paint:</span>
+          {palette.map((ch) => {
+            const sheetUrl = scene.tiles!.tileset ? project.assets.find((a) => a.id === scene.tiles!.tileset)?.url : undefined;
+            const ts = scene.tiles!.size ?? 32;
+            const isDigit = /[0-9]/.test(ch);
+            const style = isDigit && sheetUrl ? { backgroundImage: `url(${sheetUrl})`, backgroundPosition: `-${Number(ch) * ts}px 0`, backgroundSize: 'auto', width: ts, height: ts, transform: `scale(${18 / ts})`, transformOrigin: 'top left' } : { background: (scene.tiles!.colors ?? DEFAULT_TILE_COLORS)[ch] };
+            return (
+              <button key={ch} className={paint === ch ? 'on' : ''} onClick={() => setPaint(ch)} title={TILE_NAMES[ch] ?? (isDigit ? `Tile ${ch} from the picture` : ch)} data-tile={ch}>
+                <i className="swatch"><i style={style} /></i>{TILE_NAMES[ch] ?? (isDigit ? ch : ch)}
+              </button>
+            );
+          })}
+          <button className={paint === '.' ? 'on' : ''} onClick={() => setPaint('.')} data-tile=".">Rubber</button>
+          <span className="muted hint-inline">Drag to paint · right-drag to slide the view</span>
+          <button onClick={() => setPaint(null)} data-testid="tiles-done">Done</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -13,7 +13,7 @@ export type { AnimatedActor, SheetOptions, SheetAnimation, Sound, TileMap, TileM
 export { Input, type Pointer } from './Input';
 export { Tween, Ease, type EaseFn, type TweenOptions } from './Tween';
 export { rand, randInt, pick, clamp, lerp } from './util';
-export { playProject, newProject, checkProject, PROJECT_FORMAT, PROJECT_VERSION, type RoarProject, type ProjectScene, type ProjectObject, type ProjectAsset } from './project';
+export { playProject, newProject, checkProject, PROJECT_FORMAT, PROJECT_VERSION, DEFAULT_TILE_COLORS, DEFAULT_SOLID, type ProjectTiles, type RoarProject, type ProjectScene, type ProjectObject, type ProjectAsset } from './project';
 export type { GameEvent, Condition, Action, Op, Value } from './events';
 // Roar Motion types (the animation code itself downloads only when first used;
 // for web pages without a game, import { animate } from 'roar-engine/motion').

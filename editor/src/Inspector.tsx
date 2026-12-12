@@ -2,7 +2,8 @@
  * The right panel: change the selected object — or the scene and game when nothing is selected.
  */
 import { X } from 'lucide-react';
-import type { BehaviourName, ProjectObject } from 'roar-engine';
+import { DEFAULT_SOLID, DEFAULT_TILE_COLORS, type BehaviourName, type ProjectObject } from 'roar-engine';
+import { TILE_NAMES } from './SceneView';
 import type { Editor } from './store';
 import { CodeBox } from './CodeBox';
 import { ObjectInspector3D, SceneInspector3D } from './Inspector3D';
@@ -199,6 +200,8 @@ function SceneInspector({ ed }: { ed: Editor }) {
         {p.scenes.length > 1 && <button className="small danger" onClick={() => { ed.update((pp) => { pp.scenes = pp.scenes.filter((x) => x.id !== s.id); if (pp.startScene === s.id) pp.startScene = pp.scenes[0].id; }); ed.setSceneId(p.scenes.find((x) => x.id !== s.id)!.id); }}>Delete scene</button>}
       </div>
 
+      {s.tiles && <TilesSection ed={ed} />}
+
       <h4>Scene script <span className="muted">Roar.js</span></h4>
       <CodeBox value={s.script ?? ''} placeholder={SCENE_SCRIPT} onChange={(v) => setScene((x) => { x.script = v; }, 'sscript')} onInsertExample={() => setScene((x) => { x.script = SCENE_SCRIPT; }, 'sscript-ex')} />
 
@@ -215,3 +218,49 @@ function SceneInspector({ ed }: { ed: Editor }) {
   );
 }
 
+
+/** The scene's tile map: tile size, the tileset picture, colours and which tiles are solid. */
+function TilesSection({ ed }: { ed: Editor }) {
+  const s = ed.scene!;
+  const t = s.tiles!;
+  const images = ed.project!.assets.filter((a) => a.type === 'image');
+  const set = (fn: (x: NonNullable<typeof s.tiles>) => void, key: string) => ed.update((pp) => { const sc = pp.scenes.find((x) => x.id === s.id)!; if (sc.tiles) fn(sc.tiles); }, `${key}-${s.id}`);
+  const colours = t.colors ?? DEFAULT_TILE_COLORS;
+  const solid = t.solid ?? DEFAULT_SOLID;
+  const kinds = [...Object.keys(colours), ...(t.tileset ? ['0–9'] : [])];
+  const count = t.rows.reduce((n, r) => n + r.replace(/[. ]/g, '').length, 0);
+  return (
+    <div data-testid="tiles-panel">
+      <h4>Tile map <span className="muted">{count} tile{count === 1 ? '' : 's'}</span></h4>
+      <div className="grid2">
+        <Num label="Tile size (px)" keyName="tsize" step={8} min={8} value={t.size ?? 32} onChange={(v) => set((x) => { x.size = Math.max(8, Math.round(v)); }, 'tsize')} />
+      </div>
+      <label className="field wide" title="A picture with your tiles side by side, each one tile size wide. Its tiles become 0, 1, 2 … in the paint bar.">
+        <span>Tile picture</span>
+        <select value={t.tileset ?? ''} onChange={(e) => set((x) => { x.tileset = e.target.value || undefined; }, 'tset')}>
+          <option value="">— none: coloured squares —</option>
+          {images.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </label>
+      {kinds.map((k) => {
+        const chars = k === '0–9' ? '0123456789' : k;
+        const on = chars.split('').every((c) => solid.includes(c));
+        return (
+          <div className="tile-row" key={k}>
+            {k === '0–9' ? <span className="tile-name">Picture tiles</span> : <>
+              <input type="color" value={colours[k]} onChange={(e) => set((x) => { x.colors = { ...(x.colors ?? DEFAULT_TILE_COLORS), [k]: e.target.value }; }, `tcol${k}`)} aria-label={`Colour of ${TILE_NAMES[k] ?? k}`} />
+              <span className="tile-name">{TILE_NAMES[k] ?? k}</span>
+            </>}
+            <label className="check"><input type="checkbox" checked={on} onChange={(e) => set((x) => {
+              let sv = (x.solid ?? DEFAULT_SOLID).split('').filter((c) => !chars.includes(c)).join('');
+              if (e.target.checked) sv += chars;
+              x.solid = sv;
+            }, `tsol${k}`)} /> Solid</label>
+          </div>
+        );
+      })}
+      <p className="hint">Solid tiles stop players, enemies and bullets. Press <b>Tiles</b> on the view to paint. In scripts: <code>scene.maps[0]</code>.</p>
+      <button className="small danger" onClick={() => { if (window.confirm('Remove the whole tile map from this scene?')) ed.update((pp) => { pp.scenes.find((x) => x.id === s.id)!.tiles = null; }); }}>Remove tile map</button>
+    </div>
+  );
+}
