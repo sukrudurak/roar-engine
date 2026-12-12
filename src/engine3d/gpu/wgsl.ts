@@ -292,7 +292,11 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   if (F.fogColor.w > 0.5) {
     color = mix(color, F.fogColor.rgb, smoothstep(F.fogRange.x, F.fogRange.y, o.viewDepth));
   }
+#if HDR
+  return vec4f(color, base.a);
+#else
   return vec4f(linearToSRGB(toneMap(color, F.cameraPos.w)), base.a);
+#endif
 }
 `;
 
@@ -316,7 +320,11 @@ fn linearToSRGB(c0: vec3f) -> vec3f {
   return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
 }
 @fragment fn fs() -> @location(0) vec4f {
+#if HDR
+  return D.color;
+#else
   return vec4f(linearToSRGB(D.color.rgb), D.color.a);
+#endif
 }
 `;
 
@@ -363,7 +371,11 @@ struct PO { @builtin(position) clip: vec4f, @location(0) c: vec2f };
 @fragment fn fs(o: PO) -> @location(0) vec4f {
   let d = length(o.c);
   if (d > 0.5) { discard; }
+#if HDR
+  return vec4f(D.color.rgb, D.color.a * smoothstep(0.5, 0.35, d));
+#else
   return vec4f(linearToSRGB(toneMap(D.color.rgb, F.cameraPos.w)), D.color.a * smoothstep(0.5, 0.35, d));
+#endif
 }
 `;
 
@@ -382,7 +394,11 @@ struct SO { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
 @fragment fn fs(o: SO) -> @location(0) vec4f {
   var c = D.color * textureSample(map, mapSampler, o.uv);
   if (c.a < 0.01) { discard; }
+#if HDR
+  return c;
+#else
   return vec4f(linearToSRGB(toneMap(c.rgb, F.cameraPos.w)), c.a);
+#endif
 }
 `;
 
@@ -470,8 +486,78 @@ fn equirectUv(d: vec3f) -> vec2f { return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0
       c = mix(c, cloud, dens * smoothstep(0.0, mix(0.12, 0.03, storm), d.y) * 0.97);
     }
     c += vec3f(0.6, 0.65, 0.8) * flash * 0.25;
+#if HDR
+    return vec4f(c, 1.0);
+#else
     return vec4f(linearToSRGB(toneMap(c, B.b.w)), 1.0);
+#endif
   }
+#if HDR
+  return vec4f(c, 0.0);
+#else
   return vec4f(linearToSRGB(c), 1.0);
+#endif
+}
+`;
+
+const FINITE = /* wgsl */ `
+fn finite(c: vec3f) -> vec3f { return select(c, vec3f(0.0), (c != c) | (abs(c) > vec3f(1e30))); }
+`;
+
+/** Glow, step 1: keep only the bright parts. */
+export const BRIGHT = /* wgsl */ `
+${SKY_COMMON}
+${FINITE}
+@group(0) @binding(0) var<uniform> U: vec4f;   // x threshold
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let c = finite(textureSampleLevel(src, smp, q.uv, 0.0).rgb);
+  let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+  return vec4f(c * smoothstep(U.x, U.x + 0.01, l), 1.0);
+}
+`;
+
+/** Glow, step 2: soft blur in one direction. */
+export const BLUR = /* wgsl */ `
+${SKY_COMMON}
+@group(0) @binding(0) var<uniform> U: vec4f;   // xy one step
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let d = U.xy;
+  var c = textureSampleLevel(src, smp, q.uv, 0.0).rgb * 0.2270270270;
+  c += textureSampleLevel(src, smp, q.uv + d * 1.3846153846, 0.0).rgb * 0.3162162162;
+  c += textureSampleLevel(src, smp, q.uv - d * 1.3846153846, 0.0).rgb * 0.3162162162;
+  c += textureSampleLevel(src, smp, q.uv + d * 3.2307692308, 0.0).rgb * 0.0702702703;
+  c += textureSampleLevel(src, smp, q.uv - d * 3.2307692308, 0.0).rgb * 0.0702702703;
+  return vec4f(c, 1.0);
+}
+`;
+
+/** Glow, step 3: the picture plus five glow sizes, tone mapped onto the screen. */
+export const COMPOSITE = /* wgsl */ `
+${SKY_COMMON}
+${COLOR_OUT}
+${FINITE}
+@group(0) @binding(0) var<uniform> U: vec4f;   // x strength, y radius, z exposure
+@group(0) @binding(1) var scene: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@group(0) @binding(3) var g0: texture_2d<f32>;
+@group(0) @binding(4) var g1: texture_2d<f32>;
+@group(0) @binding(5) var g2: texture_2d<f32>;
+@group(0) @binding(6) var g3: texture_2d<f32>;
+@group(0) @binding(7) var g4: texture_2d<f32>;
+fn w(f: f32) -> f32 { return mix(f, 1.2 - f, U.y); }
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let s = textureSampleLevel(scene, smp, q.uv, 0.0);
+  var c = finite(s.rgb);
+  let g = w(1.0) * textureSampleLevel(g0, smp, q.uv, 0.0).rgb + w(0.8) * textureSampleLevel(g1, smp, q.uv, 0.0).rgb
+        + w(0.6) * textureSampleLevel(g2, smp, q.uv, 0.0).rgb + w(0.4) * textureSampleLevel(g3, smp, q.uv, 0.0).rgb
+        + w(0.2) * textureSampleLevel(g4, smp, q.uv, 0.0).rgb;
+  c += g * U.x;
+  let lit = linearToSRGB(toneMap(c, U.z));
+  let plain = linearToSRGB(min(c, vec3f(1.0)));
+  return vec4f(mix(plain, lit, clamp(s.a, 0.0, 1.0)), 1.0);
 }
 `;

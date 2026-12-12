@@ -33,7 +33,8 @@ Then make the GitHub release `v0.2.0` with the notes below.
   physics, Roar Motion animations, WebGPU with automatic WebGL 2 fallback
 - **3D (`roar-engine/3d`), on Roar's own renderer:** shapes, lights, shadows, terrain, models (.glb/.gltf with skins
   and animations — compressed too — .fbx, .obj, .stl, .ply), every screen effect, real sky with 3D clouds and cloud
-  shadows, water, mirrors, 3D text, gizmo, VR, .glb export, real 3D physics with joints and cars
+  shadows, water, mirrors, 3D text, gizmo, VR, .glb export, real 3D physics with joints and cars; a WebGPU renderer to try
+  (`renderer: 'webgpu'`: shapes, models, characters, lights, shadows, sky, particles and glow)
 - **Roar Cinematic:** film look in one call, lenses, rack focus, shot lists, storms, fire, birds, grass, falling
   leaves, cloth, worn and rusty materials, frame-by-frame film rendering
 - **Roar Engine editor:** scenes, objects, inspector, scripts, event sheets, templates, an AI helper that writes events

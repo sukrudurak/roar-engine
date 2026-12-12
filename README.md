@@ -267,7 +267,7 @@ npm run dev
 - **Phase 6** ✅ Web, PWA, single file, games websites (itch.io, Poki, CrazyGames with advert breaks), phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
 - **Phase 5** ✅ templates and the AI helper (*Describe it*) in the editor — later: cloud save
 - **Phase 7** 🦴 Roar Rig — stage 1 ✅ automatic humanoid rigging (`python rig/roar_rig.py auto hero.glb -o hero-rigged.glb`, Mixamo bone names, Idle/Walk/Wave, `actor.showSkeleton()`; [demo](https://sukrudurak.github.io/roar-engine/rig.html), [how](rig/README.md)); next: fingers, IK, retargeting, creatures
-- **Phase 8** ⚡ WebGPU with automatic WebGL 2 fallback — 2D ✅ (`new Game({ renderer: 'auto' })`, `game.rendererName`); 3D stages 1–2 ✅ (`new Game3D({ renderer: 'webgpu' })`: shapes, models, characters, lights, shadows, fog, painted sky, particles, sprites — effects, water and mirrors next) — see [the plan](docs/WEBGPU-PLAN.md)
+- **Phase 8** ⚡ WebGPU with automatic WebGL 2 fallback — 2D ✅ (`new Game({ renderer: 'auto' })`, `game.rendererName`); 3D stages 1–3 ✅ (`new Game3D({ renderer: 'webgpu' })`: shapes, models, characters, lights, shadows, fog, painted sky, particles, sprites, glow — other screen effects, water and mirrors next) — see [the plan](docs/WEBGPU-PLAN.md)
 - **Phase 9 (idea, last)** 🪄 Roar Create: upload a T-pose image and get a rigged 3D character — see [the idea](docs/ROAR-CREATE-PLAN.md)
 
 ## Credits

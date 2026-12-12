@@ -1,6 +1,6 @@
 # ⚡ WebGPU with automatic WebGL 2 fallback (plan)
 
-**Status:** 2D done; 3D stages 1 and 2 done (12 December 2026) — opt in with `new Game3D({ renderer: 'webgpu' })`.
+**Status:** 2D done; 3D stages 1–3 done (12 December 2026) — opt in with `new Game3D({ renderer: 'webgpu' })`.
 
 Today every Roar game runs on **WebGL 2**: 2D through PixiJS v8 (WebGL mode) and 3D through Roar's own WebGL 2 renderer.
 
@@ -37,8 +37,10 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
 - [x] Stage 2: the painted sky (baked 360° picture, live clouds, storms, lightning, stars), sky photos, sky
       reflections on shiny things, particles and sprites — checked against WebGL (about 2 of 255 apart; particles start
       in random places)
-- [ ] Still WebGL only (skipped with a console note in WebGPU mode): screen effects and glow, mirrors, water, fire,
-      bulb shadows, 3D clouds, cloud shadows, VR
+- [x] Stage 3: glow (bloom) — high-dynamic-range picture, bright pass, blur at five sizes, tone-mapped composite;
+      matches WebGL within about 3 of 255
+- [ ] Still WebGL only (skipped with a console note in WebGPU mode): the other screen effects (`effect()`), mirrors,
+      water, fire, bulb shadows, 3D clouds, cloud shadows, VR
 
 ### 3. 3D extras (rebuild in the new "node" style, one by one, still lazy)
 - [ ] Screen effects (`effect()`): bloom first, then outline, focus, ao, film, glitch, pixel, trail, smooth, halftone, dots, vignette, sepia, rgbShift

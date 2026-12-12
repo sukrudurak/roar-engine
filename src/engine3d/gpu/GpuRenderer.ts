@@ -11,7 +11,7 @@ import {
   AmbientLight, Camera, DirectionalLight, Geometry, HemisphereLight, InstancedMesh, Line, Mesh, Node3D,
   PointLight, Points, Scene, SkinnedMesh, SpotLight, Sprite, Texture,
 } from '../scene';
-import { DEPTH, LINE, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
+import { BLUR, BRIGHT, COMPOSITE, DEPTH, LINE, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
 
 const FRAME_SIZE = 864;
 const DRAW_STRIDE = 256;
@@ -43,7 +43,8 @@ export class GpuRenderer {
   readonly name = 'webgpu';
   exposure = 1;
   shadows = true;
-  glow: unknown = null;
+  /** Glow (bloom); null = off. */
+  glow: { strength: number; radius: number; threshold: number } | null = null;
   post = new Map<string, unknown>();
   postChain?: unknown;
   target: unknown = null;
@@ -163,7 +164,9 @@ export class GpuRenderer {
   render(scene: Scene, camera: Camera): void {
     const d = this.device;
     this.info.drawCalls = 0;
-    if (this.glow || this.post.size) note('Glow and screen effects');
+    if (this.post.size) note('Screen effects (glow works)');
+    this.hdr = !!this.glow;
+    this.out = this.hdr ? 'rgba16float' : this.format;
     scene.updateWorld();
     if (!camera.manual) {
       if (!camera.parent) camera.updateWorld();
@@ -276,7 +279,7 @@ export class GpuRenderer {
       pass.end();
     }
 
-    // ---- Main pass ----
+    // ---- Main pass (into a bright-colour picture first when glow is on) ----
     const W = this.canvas.width, H = this.canvas.height;
     if (!this.msaa || this.msaa.width !== W || this.msaa.height !== H) {
       this.msaa?.destroy(); this.depth?.destroy();
@@ -286,8 +289,11 @@ export class GpuRenderer {
     const bg = scene.background ?? this.clearColor;
     const encS = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
     const out = this.ctx.getCurrentTexture();
+    const hdrT = this.hdr ? this.ensureHdr(W, H) : undefined;
     const pass = enc.beginRenderPass({
-      colorAttachments: [{ view: this.msaa.createView(), resolveTarget: out.createView(), clearValue: { r: encS(bg[0]), g: encS(bg[1]), b: encS(bg[2]), a: 1 }, loadOp: 'clear', storeOp: 'discard' }],
+      colorAttachments: [hdrT
+        ? { view: hdrT.ms.createView(), resolveTarget: hdrT.scene.createView(), clearValue: { r: bg[0], g: bg[1], b: bg[2], a: 0 }, loadOp: 'clear', storeOp: 'discard' }
+        : { view: this.msaa.createView(), resolveTarget: out.createView(), clearValue: { r: encS(bg[0]), g: encS(bg[1]), b: encS(bg[2]), a: 1 }, loadOp: 'clear', storeOp: 'discard' }],
       depthStencilAttachment: { view: this.depth!.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
     if (env && scene.skyBackground) this.drawSky(pass, scene, camera, env);
@@ -305,6 +311,7 @@ export class GpuRenderer {
       else this.drawSprite(pass, n as Sprite, slot.get(n)!);
     }
     pass.end();
+    if (hdrT) this.glowPasses(enc, hdrT, out);
     const want = this.wanted.splice(0);
     let read: GPUBuffer | undefined, row = 0;
     if (want.length) {
@@ -317,6 +324,10 @@ export class GpuRenderer {
   }
 
   private pointScale = 1;
+  private hdr = false;
+  private out: GPUTextureFormat = 'bgra8unorm';
+  private hdrTargets?: { w: number; h: number; ms: GPUTexture; scene: GPUTexture; bright: GPUTexture; levels: { a: GPUTexture; b: GPUTexture }[] };
+  private postBufs: GPUBuffer[] = [];
   private useEnv = false;
   private wanted: ((img: ImageData) => void)[] = [];
   /** @internal The next picture drawn, read back from the GPU (for tests and film frames). */
@@ -428,7 +439,7 @@ export class GpuRenderer {
     u.set([sky?.clouds ?? 0, sky?.storm ?? 0, sky?.flash ?? 0, this.time], 20);
     u.set([sky?.wind ?? 1, sky?.brightness ?? 1, env.plain ? 1 : 0, this.exposure], 24);
     this.device.queue.writeBuffer(this.bgBuf, 0, u);
-    pass.setPipeline(this.simplePipeline('skybg', SKY_BG, this.layouts.sky, this.format, true));
+    pass.setPipeline(this.simplePipeline('skybg', SKY_BG, this.layouts.sky, this.out, true));
     pass.setBindGroup(0, this.device.createBindGroup({ layout: this.layouts.sky, entries: [
       { binding: 0, resource: { buffer: this.bgBuf } },
       { binding: 1, resource: env.tex.createView() },
@@ -440,10 +451,10 @@ export class GpuRenderer {
 
   /** A full-screen pipeline with one bind group (sky bake and sky background). */
   private simplePipeline(name: string, code: string, layout: GPUBindGroupLayout, format: GPUTextureFormat, main: boolean): GPURenderPipeline {
-    const key = `simple|${name}|${format}`;
+    const key = `simple|${name}|${format}|${main && this.hdr}`;
     let p = this.pipelines.get(key);
     if (p) return p;
-    const mod = this.module(name, code, new Set());
+    const mod = this.module(name, code, main ? this.hdrSet() : new Set());
     p = this.device.createRenderPipeline({
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
       vertex: { module: mod, entryPoint: 'vs' },
@@ -455,17 +466,76 @@ export class GpuRenderer {
     return p;
   }
 
+  private hdrSet(): Set<string> { return new Set(this.hdr ? ['HDR'] : []); }
+
+  private ensureHdr(W: number, H: number) {
+    const t = this.hdrTargets;
+    if (t && t.w === W && t.h === H) return t;
+    if (t) { t.ms.destroy(); t.scene.destroy(); t.bright.destroy(); t.levels.forEach((l) => { l.a.destroy(); l.b.destroy(); }); }
+    const d = this.device, F: GPUTextureFormat = 'rgba16float';
+    const tex = (w: number, h: number) => d.createTexture({ size: [Math.max(1, w), Math.max(1, h)], format: F, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    this.hdrTargets = {
+      w: W, h: H,
+      ms: d.createTexture({ size: [W, H], format: F, sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT }),
+      scene: tex(W, H), bright: tex(W >> 1, H >> 1),
+      levels: [1, 2, 3, 4, 5].map((i) => ({ a: tex(W >> i, H >> i), b: tex(W >> i, H >> i) })),
+    };
+    return this.hdrTargets;
+  }
+
+  /** Bright parts → blur at five sizes → added back and tone mapped onto the screen (like the WebGL glow). */
+  private glowPasses(enc: GPUCommandEncoder, t: NonNullable<GpuRenderer['hdrTargets']>, out: GPUTexture): void {
+    const d = this.device, g = this.glow!;
+    const smp = this.samplers.get('glow') ?? (() => { const x = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }); this.samplers.set('glow', x); return x; })();
+    let n = 0;
+    const uni = (v: number[]) => {
+      let b = this.postBufs[n];
+      if (!b) { b = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.postBufs[n] = b; }
+      n++;
+      d.queue.writeBuffer(b, 0, new Float32Array([...v, 0, 0, 0, 0].slice(0, 4)));
+      return b;
+    };
+    const run = (name: string, code: string, target: GPUTexture, format: GPUTextureFormat, entries: GPUBindGroupEntry[], extra = 0) => {
+      const key = `post|${name}|${format}`;
+      let p = this.pipelines.get(key);
+      const mod = this.module(name, code, new Set());
+      if (!p) {
+        p = d.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
+        this.pipelines.set(key, p);
+      }
+      const pass = enc.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+      pass.setPipeline(p);
+      pass.setBindGroup(0, d.createBindGroup({ layout: p.getBindGroupLayout(0), entries }));
+      pass.draw(3);
+      pass.end();
+      this.info.drawCalls += 1 + extra;
+    };
+    run('bright', BRIGHT, t.bright, 'rgba16float', [{ binding: 0, resource: { buffer: uni([g.threshold]) } }, { binding: 1, resource: t.scene.createView() }, { binding: 2, resource: smp }]);
+    let src = t.bright;
+    for (const l of t.levels) {
+      run('blur', BLUR, l.a, 'rgba16float', [{ binding: 0, resource: { buffer: uni([1 / src.width, 0]) } }, { binding: 1, resource: src.createView() }, { binding: 2, resource: smp }]);
+      run('blur', BLUR, l.b, 'rgba16float', [{ binding: 0, resource: { buffer: uni([0, 1 / l.a.height]) } }, { binding: 1, resource: l.a.createView() }, { binding: 2, resource: smp }]);
+      src = l.b;
+    }
+    run('composite', COMPOSITE, out, this.format, [
+      { binding: 0, resource: { buffer: uni([g.strength, g.radius, this.exposure]) } },
+      { binding: 1, resource: t.scene.createView() },
+      { binding: 2, resource: smp },
+      ...t.levels.map((l, i) => ({ binding: 3 + i, resource: l.b.createView() })),
+    ]);
+  }
+
   private drawPoints(pass: GPURenderPassEncoder, n: Points, index: number): void {
     const geo = this.gpuGeo(n.geometry);
     const add = n.material.additive;
-    const key = `points|${add}`;
+    const key = `points|${add}|${this.out}`;
     let p = this.pipelines.get(key);
     if (!p) {
-      const mod = this.module('points', POINTS, new Set());
+      const mod = this.module('points', POINTS, this.hdrSet());
       p = this.device.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 12, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
-        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.format, blend: add
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: add
           ? { color: { srcFactor: 'src-alpha', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } }
           : { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
@@ -482,18 +552,19 @@ export class GpuRenderer {
   }
 
   private drawSprite(pass: GPURenderPassEncoder, n: Sprite, index: number): void {
-    let p = this.pipelines.get('sprite');
+    const key = `sprite|${this.out}`;
+    let p = this.pipelines.get(key);
     if (!p) {
-      const mod = this.module('sprite', SPRITE, new Set());
+      const mod = this.module('sprite', SPRITE, this.hdrSet());
       p = this.device.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs' },
-        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
         multisample: { count: SAMPLES },
       });
-      this.pipelines.set('sprite', p);
+      this.pipelines.set(key, p);
     }
     pass.setPipeline(p);
     this.bindDraw(pass, n, index);
@@ -554,6 +625,7 @@ export class GpuRenderer {
     if (mat.sway > 0) s.add('SWAY');
     if (mat.wear > 0 || mat.rust > 0) s.add('WEATHER');
     if (this.useEnv) s.add('ENV_MAP');
+    if (this.hdr) s.add('HDR');
     void geo;
     return s;
   }
@@ -597,12 +669,13 @@ export class GpuRenderer {
     const missing = layout.map((b) => (b.arrayStride === 0 ? 0 : 1)).join('');
     const key = depthOnly
       ? `depth|${[...defs].filter((d) => d === 'SKINNED' || d === 'INSTANCED' || d === 'SWAY').sort()}|${missing}|${geo.colorSize}`
-      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.transparent}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}`;
+      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.transparent}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const d = this.device;
     if (depthOnly) {
       const dd = new Set([...defs].filter((x) => x === 'SKINNED' || x === 'INSTANCED' || x === 'SWAY'));
+      void 0;
       p = d.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: this.module('depth', DEPTH, dd), entryPoint: 'vs', buffers: layout },
@@ -614,7 +687,7 @@ export class GpuRenderer {
       p = d.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs', buffers: layout },
-        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.format, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
         primitive: { topology: wire ? 'line-list' : 'triangle-list', cullMode: mat.doubleSided || wire ? 'none' : 'back', frontFace: 'ccw' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: mat.transparent ? false : mat.depthWrite, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
         multisample: { count: SAMPLES },
@@ -654,14 +727,14 @@ export class GpuRenderer {
   private drawLine(pass: GPURenderPassEncoder, l: Line, index: number): void {
     const geo = this.gpuGeo(l.geometry);
     const mat = l.material;
-    const key = `line|${l.segments}|${mat.transparent}|${mat.depthTest}`;
+    const key = `line|${l.segments}|${mat.transparent}|${mat.depthTest}|${this.out}`;
     let p = this.pipelines.get(key);
     if (!p) {
-      const mod = this.module('line', LINE, new Set());
+      const mod = this.module('line', LINE, this.hdrSet());
       p = this.device.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
-        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.format, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
         primitive: { topology: l.segments ? 'line-list' : 'line-strip' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: !mat.transparent, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
         multisample: { count: SAMPLES },
