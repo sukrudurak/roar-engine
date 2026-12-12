@@ -4,7 +4,9 @@
  */
 export { Game, type GameOptions } from './Game';
 export { Scene, type SceneClass, type TextStyle, type TextActor } from './Scene';
-export { Actor, type View } from './Actor';
+export { Actor, type View, type Behaviour, type BehaviourName } from './Actor';
+export { Camera2D, type Follow2DOptions } from './Camera2D';
+export type { AnimatedActor, SheetOptions, SheetAnimation, Sound, TileMap, TileMapOptions } from './types2d';
 export { Input, type Pointer } from './Input';
 export { Tween, Ease, type EaseFn, type TweenOptions } from './Tween';
 export { rand, randInt, pick, clamp, lerp } from './util';

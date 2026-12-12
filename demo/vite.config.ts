@@ -22,6 +22,7 @@ export default defineConfig({
         game3d: fileURLToPath(new URL('./3d.html', import.meta.url)),
         toolbox: fileURLToPath(new URL('./toolbox.html', import.meta.url)),
         motion: fileURLToPath(new URL('./motion.html', import.meta.url)),
+        platformer: fileURLToPath(new URL('./platformer.html', import.meta.url)),
       },
     },
   },

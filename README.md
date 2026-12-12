@@ -15,7 +15,7 @@ teachers and students. Short, plain method names make it quick to write by hand 
 > Roar.js is the engine behind **Roar Engine**, part of the [ClassRoar](https://classroar.com) family.
 > Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
 
-**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
+**▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [2D Platformer](https://sukrudurak.github.io/roar-engine/platformer.html) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
 
 ---
@@ -34,7 +34,7 @@ Roar.js only downloads what your game actually uses.
 
 | Always included (small) | Downloaded only when you first use it |
 |---|---|
-| 2D: game loop, scenes, shapes, text, input, tweens | Roar Motion (`to`, `from`, `timeline`...) |
+| 2D: game loop, scenes, shapes, text, input, tweens, camera | Roar Motion (`to`, `from`, `timeline`...), sprite sheets, tile maps, sound, behaviours |
 | 3D (`roar-engine/3d`): Roar's own renderer, shapes, lights, camera, shadows, glow, gravity, picking | 3D extras: the model loader, orbit controls, the advanced toolkit |
 
 2D games never load the 3D engine, because it lives in `roar-engine/3d`.
@@ -187,6 +187,38 @@ Want it ready before the first animation? `await this.motionReady()` in `create(
 | Juice | `this.tween()`, `this.shake()`, `this.burst()` and `Ease` functions |
 | Helpers | `rand`, `randInt`, `pick`, `clamp`, `lerp` |
 
+### 2D extras — downloaded only when you use them
+
+```js
+// A level from rows of text: digits or your own key draw tiles, other letters are markers.
+const map = await this.tilemap({
+  tiles: 'tiles.png', size: 32, key: { '=': 0, '#': 1 },
+  map: ['..........C....',
+        '..P.....=====..',
+        '================'],
+});
+
+// An animated hero from a sprite sheet.
+const p = map.find('P')[0];
+const hero = await this.spriteSheet(p.x, p.y, 'hero.png', {
+  frameWidth: 32, frameHeight: 32, animations: { idle: '0-1', run: '2-5', jump: [6], fall: [7] },
+});
+await hero.behave('platformer', { speed: 250, jump: 520, jumps: 2 }); // runs, jumps and picks animations
+this.camera.follow(hero);                                              // the level scrolls
+
+const coin = await this.sound('coin.wav');
+coin.play();
+```
+
+| Part | What it does |
+|---|---|
+| `this.camera` | `follow(actor, { smooth, offsetX, offsetY, deadzone })`, `zoom`, `bounds(x, y, w, h)`, `shake()`, `toWorld()` / `toScreen()`. `this.pointer` gives the mouse in world position. `actor.fixToScreen()` keeps scores and buttons still |
+| `await this.spriteSheet(x, y, url, { frameWidth, frameHeight, animations })` | Animations as `'0-5'`, `'0,2,4'`, `[8]` or `{ frames, fps, loop }`; `play(name)`, `stop()`, `showFrame(n)`, `onAnimationEnd`, `flipX` |
+| `await this.tilemap(...)` | Rows of text, numbers or a [Tiled](https://www.mapeditor.org/) `.json` map; `find('C')`, `tileAt`, `setTile`, `isSolidAt`, `cellAt`, `objects`; no picture? use `colors: { '#': '#5a3' }` |
+| `await actor.behave(name, options)` | `platformer` (double jump, ledge forgiveness, short hops), `eightDirection`, `bullet`, `wrap`, `fade`. Solid tiles and actors tagged `'solid'` block them. `behaviour.enabled`, `behaviour.options`, `behaviour.stop()` |
+| `await this.sound(url, { loop, volume })` | `play({ volume, rate })`, `stop()`, `volume(v)` |
+| `input.setKey('left', true)` | Press keys from your own on-screen touch buttons |
+
 ### Friendly key names
 
 `left` `right` `up` `down` `jump` `action` — they work with arrow keys and WASD.
@@ -204,7 +236,7 @@ npm run dev
 ## Roadmap
 
 - **Phase 0** ✅ Game loop, scenes, shapes, input, tweens, demo game
-- **Phase 1** Animations, tilemaps, physics (Rapier), sound, cameras, behaviours
+- **Phase 1** ✅ Sprite-sheet animations, tile maps, sound, camera, behaviours — next: real physics (Rapier)
 - **Phase 2** Roar Engine editor in the browser (drag and drop)
 - **Phase 3** Event sheets (no-code logic)
 - **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools

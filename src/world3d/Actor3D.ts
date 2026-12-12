@@ -53,7 +53,7 @@ export class Actor3D {
   readonly tags = new Set<string>();
   alive = true;
   /** Your own logic for this actor, called every frame. */
-  onUpdate?: (dt: number, self: this) => void;
+  onUpdate?(dt: number, self: this): void;
   /** Names of the animations inside a loaded model. */
   animations: string[] = [];
 

@@ -12,6 +12,26 @@ export interface View {
 }
 import type { Scene } from './Scene';
 
+/** Ready-made behaviours you can give an actor with actor.behave(name). */
+export type BehaviourName = 'platformer' | 'eightDirection' | 'bullet' | 'wrap' | 'fade';
+
+/** A behaviour working on an actor. Change its options at any time, e.g. b.options.speed = 400. */
+export interface Behaviour {
+  readonly name: BehaviourName;
+  /** Its settings (speed, jump...). */
+  options: Record<string, any>;
+  /** Switch it off for a while (true = working). */
+  enabled: boolean;
+  /** Remove the behaviour from the actor. */
+  stop(): void;
+  /** @internal */
+  update(dt: number): void;
+  /** @internal True if this behaviour moves the actor itself. */
+  readonly moves: boolean;
+  /** Platformer only: jump now (handy for touch buttons). */
+  jump?(): void;
+}
+
 /**
  * Actor — anything that lives in a scene: a player, a coin, a label.
  *
@@ -29,32 +49,39 @@ export class Actor {
   /** False after destroy(). */
   alive = true;
   /** Your own logic for this actor, called every frame. */
-  onUpdate?: (dt: number, self: this) => void;
+  onUpdate?(dt: number, self: this): void;
+  /** True while standing on something (set by the platformer behaviour). */
+  onGround = false;
+  /** @internal */
+  readonly behaviours: Behaviour[] = [];
 
   scene!: Scene;
 
   constructor(public readonly view: View, private hitW?: number, private hitH?: number) {}
 
-  get x() { return this.view.x; }
-  set x(v: number) { this.view.x = v; }
-  get y() { return this.view.y; }
-  set y(v: number) { this.view.y = v; }
+  /** Where the actor was when it was removed (reading x and y stays safe afterwards). */
+  private last?: { x: number; y: number; rotation: number; alpha: number; scale: number };
 
-  get width() { return this.hitW ?? this.view.width; }
-  get height() { return this.hitH ?? this.view.height; }
+  get x() { return this.last ? this.last.x : this.view.x; }
+  set x(v: number) { if (!this.last) this.view.x = v; }
+  get y() { return this.last ? this.last.y : this.view.y; }
+  set y(v: number) { if (!this.last) this.view.y = v; }
 
-  get rotation() { return this.view.rotation; }
-  set rotation(v: number) { this.view.rotation = v; }
+  get width() { return this.hitW ?? (this.last ? 0 : this.view.width); }
+  get height() { return this.hitH ?? (this.last ? 0 : this.view.height); }
 
-  get visible() { return this.view.visible; }
-  set visible(v: boolean) { this.view.visible = v; }
+  get rotation() { return this.last ? this.last.rotation : this.view.rotation; }
+  set rotation(v: number) { if (!this.last) this.view.rotation = v; }
 
-  get alpha() { return this.view.alpha; }
-  set alpha(v: number) { this.view.alpha = v; }
+  get visible() { return this.last ? false : this.view.visible; }
+  set visible(v: boolean) { if (!this.last) this.view.visible = v; }
+
+  get alpha() { return this.last ? this.last.alpha : this.view.alpha; }
+  set alpha(v: number) { if (!this.last) this.view.alpha = v; }
 
   /** Set the same scale on x and y. */
-  set scale(v: number) { this.view.scale.set(v); }
-  get scale() { return this.view.scale.x; }
+  set scale(v: number) { if (!this.last) this.view.scale.set(this.flipX ? -v : v, v); }
+  get scale() { return this.last ? this.last.scale : Math.abs(this.view.scale.x); }
 
   tag(...names: string[]): this {
     names.forEach((n) => this.tags.add(n));
@@ -63,6 +90,28 @@ export class Actor {
 
   is(name: string): boolean {
     return this.tags.has(name);
+  }
+
+  /** Face left (true) or right (false) by mirroring the picture. */
+  get flipX() { return !this.last && this.view.scale.x < 0; }
+  set flipX(v: boolean) { if (!this.last) this.view.scale.x = Math.abs(this.view.scale.x) * (v ? -1 : 1); }
+
+  /**
+   * Give the actor a ready-made behaviour (downloads the first time):
+   * 'platformer', 'eightDirection', 'bullet', 'wrap' or 'fade'.
+   *
+   * ```js
+   * await player.behave('platformer', { speed: 250, jump: 520 });
+   * ```
+   */
+  async behave(name: BehaviourName, options: Record<string, any> = {}): Promise<Behaviour> {
+    return this.scene.addBehaviour(this, name, options);
+  }
+
+  /** Keep the actor in the same place on the screen when the camera moves (scores, buttons, lives). */
+  fixToScreen(): this {
+    this.scene.toScreenLayer(this);
+    return this;
   }
 
   /** Set the hit box size (centred on the actor). */
@@ -107,10 +156,20 @@ export class Actor {
     this.scene?.remove(this);
   }
 
-  /** Called by the scene every frame. */
+  /** @internal Remember the last place before the picture is removed. */
+  keepLastPlace(): void {
+    if (!this.last) this.last = { x: this.view.x, y: this.view.y, rotation: this.view.rotation, alpha: this.view.alpha, scale: Math.abs(this.view.scale.x) };
+  }
+
+  /** @internal Called by the scene every frame. */
   step(dt: number): void {
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    this.onUpdate?.(dt, this);
+    const mover = this.behaviours.find((b) => b.moves && b.enabled);
+    if (mover) mover.update(dt);
+    else {
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+    }
+    for (const b of this.behaviours) if (b !== mover && b.enabled && this.alive) b.update(dt);
+    if (this.alive) this.onUpdate?.(dt, this);
   }
 }

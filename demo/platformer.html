@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Lion Leap — a Roar.js platformer</title>
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f1020; overflow: hidden; font-family: system-ui, sans-serif; }
+    body { display: flex; align-items: center; justify-content: center; }
+    #game { width: 100vw; height: 100vh; display: flex; align-items: center; }
+    .switch { position: fixed; right: 12px; bottom: 12px; color: #fff; background: #14141fcc; padding: 8px 12px; border-radius: 999px; text-decoration: none; font-size: 13px; z-index: 5; }
+    #pad { position: fixed; inset: auto 0 16px 0; display: none; justify-content: space-between; padding: 0 16px; pointer-events: none; z-index: 4; }
+    #pad .grp { display: flex; gap: 12px; }
+    #pad button { pointer-events: auto; width: 72px; height: 72px; border-radius: 50%; border: 2px solid #ffffff88; background: #ffffff22; color: #fff; font-size: 28px; touch-action: none; user-select: none; -webkit-user-select: none; }
+    @media (pointer: coarse) { #pad { display: flex; } }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="pad">
+    <div class="grp"><button data-key="left">◀</button><button data-key="right">▶</button></div>
+    <div class="grp"><button data-key="jump">⤒</button></div>
+  </div>
+  <a class="switch" href="./">◀ More demos</a>
+  <script type="module" src="./platformer.ts"></script>
+</body>
+</html>

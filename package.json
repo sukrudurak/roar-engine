@@ -64,7 +64,7 @@
     "demo:build": "vite build demo",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "esbuild tests/motion.test.ts --bundle --platform=node --format=esm --outfile=.test-build/motion.test.mjs --log-level=warning && node --test .test-build/motion.test.mjs"
+    "test": "esbuild tests/motion.test.ts tests/two.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs"
   },
   "devDependencies": {
     "pixi.js": "^8.23.0",

@@ -1,10 +1,18 @@
 import { Assets, Container, Graphics, Sprite, Text } from 'pixi.js';
-import { Actor } from './Actor';
+import { Actor, type Behaviour, type BehaviourName } from './Actor';
+import { Camera2D } from './Camera2D';
+import type { AnimatedActor, SheetOptions, Sound, TileMap, TileMapOptions } from './types2d';
 import type { Game } from './Game';
 import type { Input } from './Input';
 import { Tween, type TweenOptions } from './Tween';
 import type { Playable, Timeline, Targets, AnimVars, TimelineVars } from './motion/Motion';
 import { SceneMotion } from './motion/SceneMotion';
+
+// Each extra lives in its own small file and downloads the first time a game uses it.
+let sheetModule: Promise<typeof import('./two/sheet')> | undefined;
+let soundModule: Promise<typeof import('./two/sound')> | undefined;
+let mapModule: Promise<typeof import('./two/tilemap')> | undefined;
+let behaviourModule: Promise<typeof import('./two/behaviours')> | undefined;
 
 
 interface Timer {
@@ -36,11 +44,33 @@ export class Scene {
   game!: Game;
   /** @internal */
   readonly stage = new Container();
+  /** @internal Everything in the world (moves with the camera). */
+  readonly world = new Container();
+  /** @internal Things fixed to the screen (scores, buttons). */
+  readonly screen = new Container();
+  /** @internal Tile maps that block movement. */
+  readonly maps: TileMap[] = [];
   private actors: Actor[] = [];
   private tweens: Tween[] = [];
   private timers: Timer[] = [];
-  private shakeTime = 0;
-  private shakePower = 0;
+  private sounds: { dispose(): void }[] = [];
+  private _camera?: Camera2D;
+
+  constructor() {
+    this.stage.addChild(this.world, this.screen);
+  }
+
+  /** The camera: follow(actor), zoom, bounds(...), shake(). */
+  get camera(): Camera2D {
+    return (this._camera ??= new Camera2D(this.game.width, this.game.height));
+  }
+
+  /** Where the mouse or finger is in the world (takes the camera into account). */
+  get pointer(): { x: number; y: number; down: boolean; pressed: boolean } {
+    const p = this.input.pointer;
+    const w = this.camera.toWorld(p.x, p.y);
+    return { x: w.x, y: w.y, down: p.down, pressed: p.pressed };
+  }
 
   /** Runs once when the scene starts. Can be async (for loading pictures). */
   create(): void | Promise<void> {}
@@ -63,7 +93,7 @@ export class Scene {
   add<T extends Actor>(actor: T): T {
     actor.scene = this;
     this.actors.push(actor);
-    this.stage.addChild(actor.view as Container);
+    this.world.addChild(actor.view as Container);
     return actor;
   }
 
@@ -107,11 +137,92 @@ export class Scene {
     return this.add(new Actor(s));
   }
 
+  /**
+   * An animated character from a sprite sheet (one picture with all the frames). Use await.
+   *
+   * ```js
+   * const hero = await this.spriteSheet(100, 300, 'hero.png', {
+   *   frameWidth: 32, frameHeight: 32, animations: { idle: '0-1', run: '2-7', jump: [8] },
+   * });
+   * hero.play('run');
+   * ```
+   */
+  async spriteSheet(x: number, y: number, url: string, opts: SheetOptions): Promise<AnimatedActor> {
+    sheetModule ??= import('./two/sheet');
+    const actor = await (await sheetModule).makeSheet(url, opts, !!this.game.pixelArt);
+    actor.x = x;
+    actor.y = y;
+    const first = actor.animations[0];
+    if (first) actor.play(first);
+    return this.add(actor);
+  }
+
+  /**
+   * Load a sound (mp3, ogg, wav). Use await, then sound.play().
+   * Browsers only play sound after the player has clicked, tapped or pressed a key once.
+   */
+  async sound(url: string, opts: { loop?: boolean; volume?: number } = {}): Promise<Sound> {
+    soundModule ??= import('./two/sound');
+    const s = await (await soundModule).makeSound(url, opts);
+    this.sounds.push(s);
+    return s;
+  }
+
+  /**
+   * A level made of tiles. Give rows of text, or the address of a map made in the free Tiled editor (.json).
+   * Solid tiles stop actors that use the platformer, eightDirection and bullet behaviours.
+   *
+   * ```js
+   * const map = await this.tilemap({
+   *   tiles: 'tiles.png', size: 32,
+   *   map: ['..........',
+   *         '..C....C..',
+   *         '0000..0000'],
+   * });
+   * for (const c of map.find('C')) this.circle(c.x, c.y, 8, 'gold').tag('coin');
+   * ```
+   */
+  async tilemap(source: TileMapOptions | string, at: { x?: number; y?: number } = {}): Promise<TileMap> {
+    mapModule ??= import('./two/tilemap');
+    const mod = await mapModule;
+    const pixelArt = !!this.game.pixelArt;
+    const map = typeof source === 'string' ? await mod.loadTiled(source, pixelArt, at) : await mod.makeTileMap(source, pixelArt);
+    this.world.addChildAt(map.view, 0);
+    this.maps.push(map);
+    const destroy = map.destroy.bind(map);
+    map.destroy = () => {
+      const i = this.maps.indexOf(map);
+      if (i >= 0) this.maps.splice(i, 1);
+      destroy();
+    };
+    // Big levels: keep the camera inside the map.
+    if (!this.camera.hasBounds && (map.width > this.width || map.height > this.height)) this.camera.bounds(map.x, map.y, map.width, map.height);
+    return map;
+  }
+
+  /** Is there a solid tile (or an actor tagged 'solid') at this point in the world? */
+  isSolidAt(x: number, y: number): boolean {
+    if (this.maps.some((m) => m.isSolidAt(x, y))) return true;
+    return this.withTag('solid').some((a) => Math.abs(a.x - x) * 2 < a.width && Math.abs(a.y - y) * 2 < a.height);
+  }
+
+  /** @internal Used by actor.behave(). */
+  async addBehaviour(actor: Actor, name: BehaviourName, options: Record<string, any>): Promise<Behaviour> {
+    behaviourModule ??= import('./two/behaviours');
+    return (await behaviourModule).makeBehaviour(actor, name, options);
+  }
+
+  /** @internal Used by actor.fixToScreen(). */
+  toScreenLayer(actor: Actor): void {
+    this.screen.addChild(actor.view as Container);
+  }
+
   /** Remove an actor from this scene. */
   remove(actor: Actor): void {
     actor.alive = false;
     const i = this.actors.indexOf(actor);
     if (i >= 0) this.actors.splice(i, 1);
+    actor.keepLastPlace();
     actor.view.destroy();
   }
 
@@ -141,8 +252,7 @@ export class Scene {
 
   /** Shake the camera. power is in pixels. */
   shake(power = 8, seconds = 0.25): void {
-    this.shakePower = power;
-    this.shakeTime = seconds;
+    this.camera.shake(power, seconds);
   }
 
   /** A quick burst of little circles — nice for coins and hits. */
@@ -219,11 +329,18 @@ export class Scene {
       }
     }
 
-    if (this.shakeTime > 0) {
-      this.shakeTime -= dt;
-      const p = this.shakeTime > 0 ? this.shakePower : 0;
-      this.stage.position.set((Math.random() - 0.5) * 2 * p, (Math.random() - 0.5) * 2 * p);
-    }
+    const cam = this.camera;
+    cam.update(dt);
+    this.world.scale.set(cam.zoom);
+    this.world.position.set(this.width / 2 - cam.x * cam.zoom + cam.shakeX, this.height / 2 - cam.y * cam.zoom + cam.shakeY);
+  }
+
+  /** @internal Called by the Game when the scene ends. */
+  teardown(): void {
+    this.destroy();
+    this.motion.kill();
+    this.sounds.forEach((s) => s.dispose());
+    this.sounds = [];
   }
 }
 

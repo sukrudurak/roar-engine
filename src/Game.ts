@@ -84,6 +84,11 @@ export class Game {
     });
   }
 
+  /** @internal Sharp pixels for pixel-art games. */
+  get pixelArt(): boolean {
+    return !!this.opts.pixelArt;
+  }
+
   /** The game's <canvas> element. */
   get canvas(): HTMLCanvasElement {
     return this.app.canvas;
@@ -111,8 +116,7 @@ export class Game {
   async go(next: SceneClass | Scene): Promise<void> {
     await this.ready;
     if (this.scene) {
-      this.scene.destroy();
-      this.scene.motion.kill();
+      this.scene.teardown();
       this.app.stage.removeChild(this.scene.stage);
       this.scene.stage.destroy({ children: true });
     }

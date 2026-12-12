@@ -73,6 +73,18 @@ export class Input {
     return (this.isDown('down') ? 1 : 0) - (this.isDown('up') ? 1 : 0);
   }
 
+  /**
+   * Press or release a key from your own code — for on-screen touch buttons.
+   * input.setKey('left', true) works just like holding the left arrow.
+   */
+  setKey(name: string, down: boolean): void {
+    const code = this.codes(name)[0];
+    if (down) {
+      if (!this.held.has(code)) this.justPressed.add(code);
+      this.held.add(code);
+    } else this.held.delete(code);
+  }
+
   /** @internal Called when the game area changes size. */
   setSize(width: number, height: number): void {
     this.gameWidth = width;
