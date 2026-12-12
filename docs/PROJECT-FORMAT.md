@@ -187,3 +187,20 @@ playProject3D(project, { parent: '#game' });
   bottom) instead of `setText`. *Is clicked* picks the object under the mouse, *is off the screen* means out of the
   camera's view, and *jumps* pushes an object with physics up when it stands on something.
 - 3D games export in every way, including a Unity 3D starter (see [Exporting](EXPORT.md)).
+
+## How files are checked
+
+Every file is checked before it opens or plays (`validateProject()` in `src/validate.ts`; the editor, the players and
+the AI helper all use it). Each finding has a level:
+
+| Level | Meaning | Example |
+|---|---|---|
+| **error** | The file is refused, with a plain reason | an object without `x`, a number that is `NaN`, an unknown event type, a light angle of 120° |
+| **warning** | It opens, but something will not work as meant | an event names an object that is not in the scene, `alpha` above 1, a behaviour setting Roar does not know |
+| **missing** | A picture, sound, model, scene or camera target it points to is not there | a sprite whose picture was deleted |
+| **deprecated** | An old way of writing something that still works (none at the moment) | |
+
+Event sheets are checked against the shared schema in `src/eventschema.ts` (fields, ranges such as `chance` 0–100 and
+`every` 0.01–3600 seconds, comparisons, key names, variable names, 2D/3D only). Limits (`LIMITS`): 200 scenes,
+5,000 objects a scene and 50,000 in all, 2,000 events a scene and 10,000 in all, 50 conditions and 50 actions an event,
+scripts of 200,000 characters (1,000,000 in all), values of 500 characters, about 30 MB an asset and 150 MB in all.

@@ -4,37 +4,20 @@
  * Everything that comes back is checked before it reaches the sheet: unknown kinds, objects or fields are dropped
  * with a note, so a wrong answer can never break a project.
  */
-import type { GameEvent, ProjectScene, RoarProject } from 'roar-engine';
+import { ACTION_SCHEMA, CONDITION_SCHEMA, KEYS, OPS, PROPS, PROPS_3D, schemaFor as engineSchemaFor, validateProject, type GameEvent, type PartSpec, type ProjectScene, type RoarProject } from 'roar-engine';
 
-type F = 'target' | 'other' | 'at' | 'object' | 'key' | 'prop' | 'op' | 'value' | 'number' | 'text' | 'var' | 'scene' | 'sound' | 'color' | 'where';
-/** Every condition and action the sheet understands, with its fields (? = may be left out). */
-export const SCHEMA: { conditions: Record<string, Record<string, F | `${F}?`>>; actions: Record<string, Record<string, F | `${F}?`>> } = {
-  conditions: {
-    start: {}, everyFrame: {}, every: { seconds: 'number' }, keyPressed: { key: 'key' }, keyDown: { key: 'key' }, pointerPressed: {},
-    clicked: { target: 'target' }, overlaps: { target: 'target', other: 'other' },
-    compare: { target: 'target', prop: 'prop', op: 'op', value: 'value' }, variable: { name: 'var', op: 'op', value: 'value' },
-    onGround: { target: 'target' }, offScreen: { target: 'target' }, noneLeft: { target: 'target' }, chance: { percent: 'number' },
-  },
-  actions: {
-    set: { target: 'target', prop: 'prop', value: 'value' }, add: { target: 'target', prop: 'prop', value: 'value' }, destroy: { target: 'target' },
-    spawn: { object: 'object', at: 'at?', x: 'value?', y: 'value?' }, setVar: { name: 'var', value: 'value' }, addVar: { name: 'var', value: 'value' },
-    setText: { target: 'target', text: 'text' }, goTo: { scene: 'scene' }, restart: {}, shake: { power: 'number?' },
-    burst: { target: 'target', color: 'color?' }, playSound: { sound: 'sound' }, jump: { target: 'target' },
-    tween: { target: 'target', prop: 'prop', value: 'value', seconds: 'number' }, log: { text: 'text' },
-    showText: { text: 'text', where: 'where?' },
-  },
-};
+/**
+ * Every condition and action the sheet understands, with its fields (? = may be left out), for the AI's
+ * instructions. Made from the engine's shared event schema, so the AI, the sheet and the project check agree.
+ */
+const toPrompt = (t: Record<string, PartSpec>) => Object.fromEntries(Object.entries(t).map(([type, s]) => [type, Object.fromEntries(Object.entries(s.fields).map(([k, f]) => [k, `${f.kind}${f.optional ? '?' : ''}`]))])) as Record<string, Record<string, string>>;
+export const SCHEMA = { conditions: toPrompt(CONDITION_SCHEMA), actions: toPrompt(ACTION_SCHEMA) };
 
 /** The conditions and actions for this kind of game (3D games have no text objects; 2D games have no showText). */
 export function schemaFor(three: boolean): typeof SCHEMA {
-  const actions = { ...SCHEMA.actions };
-  delete actions[three ? 'setText' : 'showText'];
-  return { conditions: SCHEMA.conditions, actions };
+  const s = engineSchemaFor(three);
+  return { conditions: toPrompt(s.conditions), actions: toPrompt(s.actions) };
 }
-const PROPS_3D = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'scale', 'visible'];
-const KEYS = ['left', 'right', 'up', 'down', 'jump', 'action', 'Space', 'Enter', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyE', 'KeyQ', 'KeyR', 'ShiftLeft'];
-const PROPS = ['x', 'y', 'vx', 'vy', 'rotation', 'scale', 'alpha', 'visible', 'flipX'];
-const OPS = ['=', '!=', '<', '<=', '>', '>='];
 
 export const MODELS = [
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet (good and quick)' },
@@ -150,7 +133,12 @@ export function cleanEvents(raw: any, project: RoarProject, scene: ProjectScene)
     if (conditions.some((c: any) => c === null) || !conditions.length) { dropped.push(`Left out "${e?.comment ?? 'an event'}" because one of its conditions could not be used`); continue; }
     const kept = actions.filter(Boolean);
     if (!kept.length) { dropped.push(`Left out "${e?.comment ?? 'an event'}" because none of its actions could be used`); continue; }
-    events.push({ id: newId(), comment: typeof e.comment === 'string' ? e.comment.slice(0, 120) : undefined, conditions, actions: kept });
+    const ev: GameEvent = { id: newId(), comment: typeof e.comment === 'string' ? e.comment.slice(0, 120) : undefined, conditions, actions: kept };
+    // Last check: the same rules as every project file (ranges, kinds, lengths), so nothing the AI writes can fail later.
+    const trial = { ...project, variables: { ...project.variables, ...variables }, scenes: project.scenes.map((s) => ({ ...s, events: s.id === scene.id ? [ev] : [] })) };
+    const bad = validateProject(trial).filter((i) => i.level === 'error' && /event 1\b/.test(i.where));
+    if (bad.length) { dropped.push(`Left out "${ev.comment ?? 'an event'}": ${bad[0].message}`); continue; }
+    events.push(ev);
   }
   return { events, variables, note: typeof raw?.note === 'string' ? raw.note.slice(0, 300) : '', dropped };
 }

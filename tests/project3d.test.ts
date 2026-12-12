@@ -72,24 +72,24 @@ test('broken or huge files are refused with plain reasons', () => {
   const reasons = (p: any) => checkProject(p).join(' ');
   let p = good(); p.scenes[0].objects[0].x = 'abc'; assert.match(reasons(p), /x must be a number/);
   p = good(); p.scenes[0].objects[0].x = Infinity; assert.match(reasons(p), /x must be a number/);
-  p = good(); p.scenes[0].objects[0].y = 1e9; assert.match(reasons(p), /y must be a number/);
+  p = good(); p.scenes[0].objects[0].y = 1e9; assert.match(reasons(p), /y must be between/);
   p = good(); p.scenes[0].objects.push({ ...p.scenes[0].objects[0] }); assert.match(reasons(p), /used twice/);
-  p = good(); p.scenes[0].objects[0].kind = 'rect'; assert.match(reasons(p), /not a 3D kind/);
-  p = good(); p.scenes[0].objects = 'nope'; assert.match(reasons(p), /objects must be a list/);
+  p = good(); p.scenes[0].objects[0].kind = 'rect'; assert.match(reasons(p), /not a kind of 3D object/);
+  p = good(); p.scenes[0].objects = 'nope'; assert.match(reasons(p), /Objects must be a list/);
   p = good(); p.assets = [{ id: 'x', name: 'x', type: 'image', url: 'javascript:alert(1)' }]; assert.match(reasons(p), /not allowed/);
-  p = good(); p.assets = [{ id: 'x', name: 'x', type: 'virus', url: 'data:,' }]; assert.match(reasons(p), /type must be/);
+  p = good(); p.assets = [{ id: 'x', name: 'x', type: 'virus', url: 'data:,' }]; assert.match(reasons(p), /type must be image, sound or model/);
   p = good(); p.scenes[0].events = [{ conditions: 'x', actions: [] }]; assert.match(reasons(p), /event 1/);
   p = good(); p.variables = { score: {} }; assert.match(reasons(p), /variable "score"/);
   p = good(); p.game.width = 100000; assert.match(reasons(p), /width and a height/);
-  p = good(); p.scenes[0].objects = Array.from({ length: 6000 }, (_, i) => ({ id: `o${i}`, name: 'B', kind: 'box', x: 0, y: 0 })); assert.match(reasons(p), /too many objects/);
-  p = good(); p.startScene = 'zz'; assert.match(reasons(p), /start scene/);
-  assert.deepEqual(checkProject(null), ['This is not a Roar project file (format should be "roar-project").']);
+  p = good(); p.scenes[0].objects = Array.from({ length: 6000 }, (_, i) => ({ id: `o${i}`, name: 'B', kind: 'box', x: 0, y: 0 })); assert.match(reasons(p), /Too many objects/);
+  p = good(); p.startScene = 'zz'; assert.match(reasons(p), /start scene does not exist/);
+  assert.deepEqual(checkProject(null), ['File: This is not a Roar project file (format should be "roar-project").']);
 });
 
 test('missing pictures and a lost camera target are notes, not errors', async () => {
   const { projectNotes } = await import('../src/projectfile');
   const p: any = project3d();
-  p.scenes[0].objects.push({ id: 'm', name: 'Hero', kind: 'model', x: 0, y: 0, asset: 'gone' });
+  p.scenes[0].objects.push({ id: 'm', name: 'Hero', kind: 'model', x: 0, y: 0, z: 0, asset: 'gone' });
   p.scenes[0].camera3d.follow = 'nobody';
   assert.deepEqual(checkProject(p), []);
   assert.equal(projectNotes(p).length, 2);

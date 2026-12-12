@@ -3,7 +3,7 @@
  * "When Player overlaps #coin → Destroy #coin, Add 1 to score".
  */
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
-import type { Action, Condition, GameEvent, Value } from 'roar-engine';
+import { KEYS, OPS, PROPS, PROPS_3D, schemaFor, type Action, type Condition, type GameEvent, type Value } from 'roar-engine';
 import { newId, type Editor } from './store';
 import { AiHelper } from './AiHelper';
 
@@ -48,16 +48,13 @@ export const ACTIONS: Record<Action['type'], Spec> = {
   showText: { label: 'Show text on the screen', group: 'Effects', parts: ['Show', { key: 'text', kind: 'text' }, 'at the', { key: 'where', kind: 'where' }], make: () => ({ type: 'showText', text: 'Coins: {coins}', where: 'top' }) },
 };
 
-/** What 3D games cannot use (they have no text objects or platformer behaviour), and what only they use. */
-const ONLY_2D = new Set(['setText']);
-const ONLY_3D = new Set(['showText']);
-const forMode = (specs: Record<string, Spec>, three: boolean) =>
-  Object.fromEntries(Object.entries(specs).filter(([k]) => (three ? !ONLY_2D.has(k) : !ONLY_3D.has(k))));
+/** Only what works in this kind of game, as the engine's shared event schema says. */
+const forMode = (specs: Record<string, Spec>, three: boolean) => {
+  const ok = schemaFor(three);
+  return Object.fromEntries(Object.entries(specs).filter(([k]) => k in ok.conditions || k in ok.actions));
+};
 
-const KEYS = ['left', 'right', 'up', 'down', 'jump', 'action', 'Space', 'Enter', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyE', 'KeyQ', 'KeyR', 'ShiftLeft'];
-const PROPS = ['x', 'y', 'vx', 'vy', 'rotation', 'scale', 'alpha', 'visible', 'flipX'];
-const PROPS_3D = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'scale', 'visible'];
-const OPS = ['=', '!=', '<', '<=', '>', '>='];
+// Keys, properties and comparisons: KEYS, PROPS, PROPS_3D and OPS from the engine's shared event schema.
 
 function Picker({ ed, field, value, onChange }: { ed: Editor; field: Field; value: any; onChange: (v: any) => void }) {
   const p = ed.project!, s = ed.scene!;
