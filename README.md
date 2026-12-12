@@ -1,4 +1,10 @@
-# 🦁 Roar.js
+<p align="center">
+  <img src="https://raw.githubusercontent.com/sukrudurak/roar-engine/main/brand/roar-js-logo.png" alt="Roar.js logo" width="200">
+  &nbsp;&nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/sukrudurak/roar-engine/main/brand/roar-engine-logo.png" alt="Roar Engine logo" width="200">
+</p>
+
+# Roar.js
 
 **A friendly web game engine for everyone.**
 Make 2D and 3D browser games with a few lines of JavaScript. One package, nothing else to install.
@@ -217,6 +223,17 @@ curve fit by Stephen Hill, Brian Karis's split-sum reflection approximation and 
 Ideas also come from Construct 3, GDevelop, PlayCanvas and Phaser. The style of Roar Motion
 (to / from / timelines / stagger) is inspired by GSAP; Roar Motion is its own code under the MIT licence.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licences.
+
+## Brand
+
+Roar.js and Roar Engine share the lion-and-paw identity of the Roar family. The four pads show what each one is about:
+
+| Roar.js — the code library | Roar Engine — the full engine |
+|---|---|
+| `</>` code · stacked layers (reusable parts) · feather (light by design) · pointer (interaction) | 3D cube · character (animation) · camera frustum · monitor and phone (every device) |
+| *Build lighter. Create smarter. Interact naturally.* | *Build once. Roar everywhere.* |
+
+Logos and the lion-only icon are in [`brand/`](brand/). The logos are © Sukru Durak and are not covered by the MIT licence of the code.
 
 ## Licence
 
