@@ -4,14 +4,20 @@
 
 ## Stage 1 (built)
 
-Decisions (Sukru, 12 December 2026): **free TRELLIS.2 only**; **rigging on the user's own computer** with Roar Rig.
+Decisions (Sukru, 12 December 2026): **free TRELLIS only**; **rigging on the user's own computer** with Roar Rig.
+
+Found while testing: Microsoft's TRELLIS.2 page asks Hugging Face for **6 minutes of GPU per model**, more than a
+visitor without an account (about 2 minutes a day) or a free account may use, so in practice it needs a paid PRO
+account. The page therefore uses the first **TRELLIS** (also Microsoft, MIT) through `trellis-community/TRELLIS`,
+the copy kept running by Hugging Face's Apolinário: it asks for 2 minutes and made our sample in **17 seconds**.
+TRELLIS.2 stays as an option for people with a PRO token.
 
 | Step | How |
 |---|---|
 | 1. Picture | Upload a T-pose picture (or use the sample). A see-through background is used as it is; otherwise TRELLIS.2 removes the background |
-| 2. 3D model | The page calls Microsoft's TRELLIS.2 Space on Hugging Face **straight from the user's browser** (Gradio's browser client, downloaded only when used). Light settings for games: 512 resolution, 100,000 triangles (the fewest it allows), 1024 texture. Optional: the user's own free Hugging Face token for more turns — kept in the page's memory only, never saved or sent anywhere else |
-| Backup | If the Space is busy or out of free turns: make the model on the TRELLIS.2 page and open the `.glb` here |
-| 3. Check and rig | Preview (scaled to 1.8 m), download, then `python roar_rig.py auto character.glb -o character-rigged.glb --height 1.8` on the user's computer. New `--height` option: image-to-3D models come out about 1 m tall |
+| 2. 3D model | The page calls TRELLIS on Hugging Face **straight from the user's browser** (Gradio's browser client, downloaded only when used). Light settings for games: simplify 95 %, 1024 texture (our sample: one mesh, 3,700 faces, 1.1 MB). Optional: the user's own free Hugging Face token for more turns — kept in the page's memory only, never saved or sent anywhere else |
+| Backup | If the Space is busy or out of free turns: make the model on the TRELLIS page and open the `.glb` here |
+| 3. Check and rig | Preview (turned to face the front, scaled to 1.8 m), download, then `python roar_rig.py auto character.glb -o character-rigged.glb --height 1.8` on the user's computer. New `--height` option: image-to-3D models come out about 1 m tall. Roar Rig now also **turns the character to face the front** (TRELLIS hands it back turned sideways): arms out make the widest direction, and toes point forward (`--keep-facing` to switch this off) |
 | 4. Play | Open the rigged `.glb`: Idle, Walk, Wave and Show bones |
 | 5. Use | `await this.model('character-rigged.glb')` and `hero.play('Walk')` |
 

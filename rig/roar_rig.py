@@ -68,6 +68,38 @@ def load(path):
     return meshes, notes
 
 
+def face_front(meshes, notes):
+    """Turn the character so its arms point along X and it faces the front (-Y in Blender, +Z in glTF).
+    Image-to-3D tools often hand back characters turned sideways or backwards."""
+    from mathutils import Matrix
+    import numpy as np
+    def verts():
+        return np.concatenate([np.array([v.co[:] for v in m.data.vertices]) for m in meshes])
+    def turn(deg):
+        R = Matrix.Rotation(math.radians(deg), 4, 'Z')
+        for m in meshes:
+            m.data.transform(R)
+            m.data.update()
+    p = verts()
+    span = p.max(0) - p.min(0)
+    if span[1] > span[0] * 1.15:          # arms out to the sides make the widest direction
+        turn(90)
+        notes.append('Turned 90 degrees: the arms were pointing front to back.')
+        p = verts()
+    lo, hi = p.min(0), p.max(0)
+    H = hi[2] - lo[2]
+    if H <= 0:
+        return
+    band = max(0.02 * H, 1e-6)
+    shin = p[np.abs(p[:, 2] - (lo[2] + 0.15 * H)) < band]
+    feet = p[p[:, 2] < lo[2] + 0.05 * H]
+    if len(shin) and len(feet):
+        ay = np.median(shin[:, 1])
+        if feet[:, 1].max() - ay > (ay - feet[:, 1].min()) * 1.3:   # toes point to +Y: facing backwards
+            turn(180)
+            notes.append('Turned round to face the front.')
+
+
 def fit_height(meshes, height):
     """Scale the character to `height` metres, feet on the floor and centred (image-to-3D models come out about 1 m)."""
     from mathutils import Matrix, Vector
@@ -539,6 +571,8 @@ def auto(args):
     warnings, notes = [], []
     meshes, n = load(args.input)
     notes += n
+    if not args.keep_facing:
+        face_front(meshes, notes)
     if args.height:
         fit_height(meshes, args.height)
         notes.append(f'Scaled to {args.height} m tall, feet on the floor.')
@@ -591,6 +625,7 @@ def main():
     a.add_argument('-o', '--output', required=True)
     a.add_argument('--type', default='humanoid', choices=['humanoid'])
     a.add_argument('--report')
+    a.add_argument('--keep-facing', action='store_true', help='do not turn the character to face the front')
     a.add_argument('--height', type=float, help='scale the character to this many metres tall first (for example 1.8)')
     a.add_argument('--no-animations', action='store_true')
     a.add_argument('--force', action='store_true', help='save even if validation fails')

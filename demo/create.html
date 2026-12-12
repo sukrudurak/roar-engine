@@ -46,19 +46,23 @@
     <img id="thumb" alt="Your picture" />
 
     <h2 id="h2"><span class="n">2</span>Make the 3D model</h2>
-    <p>Made by <a href="https://huggingface.co/spaces/microsoft/TRELLIS.2" target="_blank" rel="noopener">TRELLIS.2</a>, Microsoft's free image-to-3D model on Hugging Face. <b>Your picture is sent there.</b> It takes 1–3 minutes.</p>
+    <p>Made by <a href="https://huggingface.co/spaces/trellis-community/TRELLIS" target="_blank" rel="noopener">TRELLIS</a>, Microsoft's free image-to-3D model, on Hugging Face. <b>Your picture is sent there.</b> It usually takes under a minute.</p>
+    <select id="maker">
+      <option value="trellis">TRELLIS — free (a few models a day)</option>
+      <option value="trellis2">TRELLIS.2 — newer, needs a Hugging Face PRO token</option>
+    </select>
     <select id="detail">
-      <option value="512">Light — best for games (faster)</option>
-      <option value="1024">Detailed</option>
+      <option value="light">Light — best for games</option>
+      <option value="detailed">Detailed</option>
     </select>
     <details>
-      <summary class="note">Busy or out of free turns? Use your own Hugging Face token</summary>
-      <p class="note">Free turns are shared by everyone on your internet connection. A free Hugging Face account gives you more: make a <b>read</b> token at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> and paste it here. It is only kept on this page until you close it.</p>
+      <summary class="note">Out of free turns? Use your own Hugging Face token</summary>
+      <p class="note">Without an account, Hugging Face gives everyone on one internet connection about 2 minutes of GPU a day (about two models). A free account gives a little more; PRO gives much more and runs TRELLIS.2: make a <b>read</b> token at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> and paste it here. It is only kept on this page until you close it.</p>
       <input id="token" type="password" placeholder="hf_…" autocomplete="off" />
     </details>
     <button id="make" class="main" disabled>Make 3D model</button>
     <div id="status" class="status"></div>
-    <p class="note">Or make it on the <a href="https://huggingface.co/spaces/microsoft/TRELLIS.2" target="_blank" rel="noopener">TRELLIS.2 page</a> yourself and bring the file here:</p>
+    <p class="note">Or make it on the <a href="https://huggingface.co/spaces/trellis-community/TRELLIS" target="_blank" rel="noopener">TRELLIS page</a> yourself and bring the file here:</p>
     <label class="btn" for="glbIn">Open a .glb…</label>
     <input id="glbIn" type="file" accept=".glb" />
 
@@ -70,7 +74,7 @@ pip install bpy==5.3.0
 <span class="c"># then, in the folder with your model:</span>
 python roar_rig.py auto <span class="s">character.glb</span> -o <span class="s">character-rigged.glb</span> --height <span class="v">1.8</span></pre>
     <p><a href="https://raw.githubusercontent.com/sukrudurak/roar-engine/main/rig/roar_rig.py" target="_blank" rel="noopener" download>Download roar_rig.py</a> · <a href="https://github.com/sukrudurak/roar-engine/tree/main/rig" target="_blank" rel="noopener">How Roar Rig works</a></p>
-    <p class="note">Roar Rig checks every rig and refuses to save one that would bend badly.</p>
+    <p class="note">Roar Rig turns the character to face the front, checks every rig and refuses to save one that would bend badly.</p>
 
     <h2 id="h4"><span class="n">4</span>Bring it back and play</h2>
     <label class="btn" for="rigIn">Open the rigged .glb…</label>
@@ -80,7 +84,7 @@ python roar_rig.py auto <span class="s">character.glb</span> -o <span class="s">
     <h2 id="h5"><span class="n">5</span>Use it in your game</h2>
     <pre><span class="k">const</span> <span class="v">hero</span> = <span class="k">await</span> <span class="k">this</span>.<span class="f">model</span>(<span class="s">'character-rigged.glb'</span>, <span class="v">0</span>, <span class="v">0</span>, <span class="v">0</span>);
 <span class="v">hero</span>.<span class="f">play</span>(<span class="s">'Walk'</span>);   <span class="c">// Idle, Walk, Wave</span></pre>
-    <p class="note">3D models by TRELLIS.2 (Microsoft, MIT licence). Check that you have the right to use the picture you upload.</p>
+    <p class="note">3D models by TRELLIS and TRELLIS.2 (Microsoft, MIT licence). Check that you have the right to use the picture you upload.</p>
     <p><a href="./rig.html">Roar Rig demo</a> · <a href="./toolbox.html">3D Toolbox</a> · <a href="./index.html">Home</a></p>
   </div>
   <div id="drop">Drop a .glb here</div>

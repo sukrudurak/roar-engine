@@ -37,6 +37,22 @@ def main():
         for label, ok in [('validation ok', r['ok']), (f"height 2.4 m (got {r['height']})", abs(r['height'] - 2.4) < 0.01)]:
             print(('ok   ' if ok else 'FAIL ') + f'--height: {label}')
             fails += not ok
+        # Turned models (image-to-3D tools often hand them back sideways): Roar Rig turns them to face the front.
+        for deg in (90, 180, 270):
+            src = os.path.join(out, f'turned{deg}.glb')
+            code = ('import bpy, math; bpy.ops.wm.read_factory_settings(use_empty=True); '
+                    f'bpy.ops.import_scene.gltf(filepath={os.path.join(MODELS, "t-pose-hero.glb")!r}); '
+                    f'[setattr(o, "rotation_euler", (0, 0, math.radians({deg}))) for o in bpy.context.scene.objects if o.parent is None]; '
+                    f'bpy.ops.export_scene.gltf(filepath={src!r})')
+            subprocess.run([sys.executable, '-c', code], check=True, capture_output=True)
+            rep = os.path.join(out, f'turned{deg}.json')
+            subprocess.run([sys.executable, RIG, 'auto', src, '-o', os.path.join(out, f'turned{deg}-rigged.glb'), '--report', rep], check=True, capture_output=True)
+            r = json.load(open(rep))
+            got, want = r['joints']['left_wrist'], EXPECT['t-pose-hero']['left_wrist']
+            d = sum((a - b) ** 2 for a, b in zip(got, want)) ** 0.5
+            for label, ok in [('validation ok', r['ok']), ('no warnings', not r['warnings']), (f'left wrist back in place (off by {d:.3f})', d < TOL)]:
+                print(('ok   ' if ok else 'FAIL ') + f'turned {deg}: {label}')
+                fails += not ok
     print('passed' if not fails else f'{fails} failed')
     sys.exit(1 if fails else 0)
 

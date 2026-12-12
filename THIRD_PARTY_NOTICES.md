@@ -298,6 +298,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### TRELLIS.2 (the 3D model maker, called over the internet)
+### TRELLIS and TRELLIS.2 (the 3D model makers, called over the internet)
 
-https://github.com/microsoft/TRELLIS.2 — Microsoft, MIT licence. Roar Create calls the public TRELLIS.2 demo on Hugging Face; no TRELLIS.2 code is included.
+https://github.com/microsoft/TRELLIS and https://github.com/microsoft/TRELLIS.2 — Microsoft, MIT licence. Roar Create calls
+their public demos on Hugging Face (`trellis-community/TRELLIS`, `microsoft/TRELLIS.2`); no TRELLIS code is included.
