@@ -20,6 +20,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - **Graphics:** 3D games try WebGPU first, without making a WebGL 2 context they throw away (a browser with WebGPU but no WebGL 2 can now play 3D); lost WebGL graphics come back with the same scene; one failing frame no longer stops the game (docs/RENDERERS.md)
 - New `npm run renderers`: WebGPU failure modes, lost graphics, reference pictures for 17 features, WebGL 2 and WebGPU compared
 - **Models:** damaged, cut-short and oversized files stop with a clear message; a load budget limits what a model unpacks into (corners, triangles, animation, picture size read before unpacking); OBJ faces and PLY counts are checked; about 2,300 damaged files are tested on every run (docs/ASSETS.md)
+- **Supply chain:** full `npm audit` from 6 findings to 1 documented exception (typedoc's minimatch, docs tool only); a software bill of materials (`sbom.cdx.json`) ships in the package; seven libraries bundled through PixiJS are now credited; GitHub actions pinned to commits, narrower permissions (docs/SUPPLY-CHAIN.md)
 - New `npm run stress`: 100 scene changes in 2D and 3D, 100 Play and Stop cycles, counted WebGL objects and memory, in three browsers (docs/LIFECYCLE.md)
 
 ## 0.3.2 — 12 December 2026 · Safe, tested and measured

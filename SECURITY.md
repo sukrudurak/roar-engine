@@ -48,7 +48,7 @@ What Roar protects, from whom, and how. "Project" means a `.roar.json` file or a
 | A script with a loop that never ends freezes the page | A mistake, or on purpose | Loops in scripts are stopped after 1.5 s (loop guard); work is saved before Play; a frozen tab is noticed next time |
 | A broken or huge file freezes or crashes the editor | Same, or by accident | Every file is checked (shape, kinds, numbers, limits, ids) before it opens or plays; models have a size limit |
 | An outside script is injected into the editor or site | A bug, or a compromised outside service | Every page has a content security policy: only this site's own code runs; the editor may contact only Anthropic's API (AI helper) and Roar Create only Hugging Face |
-| A dependency has a known security hole | Upstream libraries | `npm audit` runs on every push; Dependabot proposes updates; CodeQL scans the code weekly and on every change |
+| A dependency has a known security hole | Upstream libraries | `npm audit` (production and full) runs on every push, with a software bill of materials and licence check; actions are pinned to commits; Dependabot proposes updates; CodeQL scans the code weekly and on every change |
 | A changed or fake npm package | Someone with stolen credentials | Only this repository's workflow can publish (npm trusted publishing with signed provenance) and the owner approves every version |
 | Untested code reaches the public site | Mistakes | Type checks, unit tests and a browser smoke test must pass before every deploy; full tests in four browsers run on every push |
 

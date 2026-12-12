@@ -19,8 +19,10 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -40,9 +42,13 @@ jobs:
         run: node editor/build-player.mjs
       - name: Size budget
         run: npm run size
-      - name: Security audit of what users install
+      - name: Security audit of what users install (production dependencies; Roar has none, everything is bundled)
         run: npm audit --omit=dev --audit-level=high
-      - uses: actions/upload-artifact@v4
+      - name: Full security audit, development tools included (fails on high or critical; see docs/SUPPLY-CHAIN.md)
+        run: npm audit --audit-level=high
+      - name: Software bill of materials and licence check
+        run: npm run sbom
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage
           path: coverage/
@@ -50,8 +56,10 @@ jobs:
   browsers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -65,7 +73,7 @@ jobs:
         run: IDLE=10 WEBGPU=1 BROWSERS=chromium,firefox,webkit xvfb-run -a node scripts/stress.mjs
       - name: Keep the stress report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: stress-results
           path: stress-results/
@@ -73,7 +81,7 @@ jobs:
         run: WEBGPU=1 BROWSERS=chromium,firefox,webkit xvfb-run -a node scripts/renderers.mjs
       - name: Keep the renderer pictures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: renderer-results
           path: renderer-results/
