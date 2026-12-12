@@ -157,6 +157,7 @@ function comingSoon(what: string): void {
 }
 
 let orbitModule: Promise<typeof import('../engine3d/orbit')> | undefined;
+let controlsModule: Promise<typeof import('../engine3d/controls')> | undefined;
 let gltfModule: Promise<typeof import('../engine3d/gltf')> | undefined;
 let engineModule: Promise<typeof import('../engine3d/index')> | undefined;
 
@@ -558,22 +559,59 @@ export class Scene3D {
     return { stop };
   }
 
-  /** First-person view with mouse look and WASD. (Coming soon.) */
-  async firstPerson(_opts: { speed?: number; eyeHeight?: number } = {}): Promise<Handle> {
-    comingSoon('firstPerson()');
-    return { stop() {} };
+  /**
+   * First-person view: look with the mouse (click the game to lock it, Esc to free it)
+   * or drag on touch screens; walk with WASD or the arrows. Shift runs.
+   */
+  async firstPerson(opts: { speed?: number; eyeHeight?: number } = {}): Promise<Handle> {
+    return this.useLook({ speed: opts.speed ?? 5, fly: false, eyeHeight: opts.eyeHeight ?? 1.7 });
   }
 
-  /** Fly freely like a drone. (Coming soon.) */
-  async fly(_opts: { speed?: number } = {}): Promise<Handle> {
-    comingSoon('fly()');
-    return { stop() {} };
+  /** Fly freely like a drone: WASD or arrows to move where you look, E or Space up, Q or Shift down. */
+  async fly(opts: { speed?: number } = {}): Promise<Handle> {
+    return this.useLook({ speed: opts.speed ?? 10, fly: true, eyeHeight: 0 });
   }
 
-  /** Let the player drag actors around with the mouse or finger. (Coming soon.) */
-  async drag(_actors: Actor3D[], _opts: { onDrag?: (a: Actor3D) => void; onDrop?: (a: Actor3D) => void } = {}): Promise<Handle> {
-    comingSoon('drag()');
-    return { stop() {} };
+  /** Let the player drag actors across the floor with the mouse or a finger. They follow hills. */
+  async drag(actors: Actor3D[], opts: { onDrag?: (a: Actor3D) => void; onDrop?: (a: Actor3D) => void } = {}): Promise<Handle> {
+    controlsModule ??= import('../engine3d/controls');
+    const { DragControls } = await controlsModule;
+    let lift: number | null = null;
+    const d = new DragControls<Actor3D>(this.camera.cam, this.game.canvas, {
+      items: () => actors.filter((a) => a.alive && a.obj.visible),
+      node: (a) => a.obj,
+      world: this.world,
+      onStart: (a) => {
+        if (this.camera.orbitControls) this.camera.orbitControls.enabled = false;
+        const g = this.groundAt(a.x, a.z);
+        lift = g === null ? null : a.y - g;
+      },
+      onDrag: (a) => {
+        // Follow hills and valleys: keep the same height above the ground.
+        const g = this.groundAt(a.x, a.z);
+        if (lift !== null && g !== null) a.y = g + lift;
+        opts.onDrag?.(a);
+      },
+      onDrop: (a) => {
+        if (this.camera.orbitControls) this.camera.orbitControls.enabled = true;
+        opts.onDrop?.(a);
+      },
+    });
+    const stop = () => d.dispose();
+    this.cleanups.push(stop);
+    return { stop };
+  }
+
+  private async useLook(o: { speed: number; fly: boolean; eyeHeight: number }): Promise<Handle> {
+    controlsModule ??= import('../engine3d/controls');
+    const { LookControls } = await controlsModule;
+    this.camera.orbitControls?.dispose();
+    this.camera.unfollow();
+    const c = new LookControls(this.camera.cam, this.game.canvas, this.input, { ...o, groundAt: (x, z) => this.groundAt(x, z) });
+    this.camera.orbitControls = c;
+    const stop = () => { c.dispose(); if (this.camera.orbitControls === c) this.camera.orbitControls = undefined; };
+    this.cleanups.push(stop);
+    return { stop };
   }
 
   /** Arrows to move / rotate / scale an actor, like in a game editor. (Coming soon.) */
