@@ -1,0 +1,39 @@
+# The Roar Engine journey — evidence for the release clip
+
+This page collects proof of what was built and when, so the release clip can tell the story
+from the first coin to the finished engine. **Add a line and a picture after every milestone.**
+
+Pictures live in [`img/`](img/) and are named `date-phase-what.jpg`. Commit IDs link each step to the code.
+
+## Timeline
+
+| Date | Milestone | Commit | Evidence |
+|---|---|---|---|
+| 2026-12-07 | **Phase 0** — game loop, scenes, input, tweens; first demo *Coin Catcher*; first npm release `roar-engine` 0.1.0 | f479ff5, 2bd3a9e | ![](img/2026-12-07-phase0-coin-catcher.jpg) |
+| 2026-12-07 | Home moves to github.com/sukrudurak/roar-engine; one package, nothing else to install | 92dc411, 1f9e3de | — |
+| 2026-12-07 | **3D mode** (first version, built on Three.js) — *Gem Garden* | de4888e | ![](img/2026-12-07-phase4-gem-garden-threejs.jpg) |
+| 2026-12-07 | 3D Toolbox: 14 effects, controls, models, sky, water — each downloaded only when used ("light by design") | e02064a | ![](img/2026-12-07-phase4-toolbox-effects-threejs.jpg) |
+| 2026-12-07 | **Roar Motion** — our own animation system (timelines, stagger, paths) | 6d08880 | ![](img/2026-12-07-motion-stagger-grid.jpg) ![](img/2026-12-07-motion-dance-timeline.jpg) |
+| 2026-12-07 | Plans: Roar Rig (Phase 7), WebGPU (Phase 8), Roar Create (Phase 9) | 488346e, aaa3bfa, 3512e6c | docs/ROAR-RIG-PLAN.md, WEBGPU-PLAN.md, ROAR-CREATE-PLAN.md |
+| 2026-12-08 | **Roar's own 3D renderer** — zero Three.js code; Gem Garden matched against the old screenshots; 3D core ~60 KB | e633cdb | ![](img/2026-12-08-own-renderer-gem-garden.jpg) ![](img/2026-12-08-own-renderer-vs-threejs.jpg) |
+| 2026-12-08 | Own renderer: toolbox, glow, labels, debug grid; skinned animated model test | e633cdb | ![](img/2026-12-08-own-renderer-toolbox.jpg) ![](img/2026-12-08-own-renderer-skinned-model-test.jpg) |
+| 2026-12-08 | Roar Engine is for everyone: developers, vibe coders, AI agents, learners | 79ffef7 | — |
+| 2026-12-08 | Plan: Roar Cinematic, film-look 3D (Phase 4b) | 940dd17 | docs/CINEMATIC-PLAN.md |
+| 2026-12-12 | firstPerson(), fly() and drag() on our own renderer | f3e946f | ![](img/2026-12-12-first-person-controls.jpg) ![](img/2026-12-12-drag-controls.jpg) |
+| 2026-12-12 | Brand: Roar.js and Roar Engine logos, lion icon | fff4ee7 | [brand/](../../brand/) |
+| 2026-12-12 | **Phase 1** — 2D camera, sprite sheets, tile maps, sound, behaviours; *Lion Leap* platformer with our own pixel art and sounds | 172b043 | ![](img/2026-12-12-platformer-own-pixel-art.jpg) ![](img/2026-12-12-phase1-platformer-jump.jpg) ![](img/2026-12-12-phase1-platformer-win.jpg) |
+
+## Numbers worth showing in the clip
+
+- 3D core of Roar's own renderer: about 60 KB (minified) — the first version that used Three.js needed several hundred KB.
+- Gem Garden colours match the Three.js version within a few values (checked by script).
+- Automatic tests: 18 (Motion) → 26 (with 2D behaviours, collisions and camera).
+- Every extra downloads only when a game first uses it (checked by watching network requests).
+
+## For the clip (to do at release)
+
+- Record each demo on a real computer with a GPU (smooth 60 fps): Coin Catcher, Lion Leap, Gem Garden, 3D Toolbox, Motion.
+- Show the Three.js → Roar renderer side-by-side (`img/2026-12-08-own-renderer-vs-threejs.jpg`).
+- Show "light by design": the network panel when a feature is first used.
+- Show the logos and the slogans: *Build lighter. Create smarter. Interact naturally.* · *Build once. Roar everywhere.*
+- Story line: idea → first coin → 3D → own renderer → 2D engine → editor → export → release.
