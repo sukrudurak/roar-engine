@@ -14,9 +14,11 @@ teachers and students. Short, plain method names make it quick to write by hand 
 
 > **Roar.js on Roar Engine is like C# on Unity:** you write your game's code with Roar.js, and Roar Engine is the full engine you build it in
 > ([open the editor](https://sukrudurak.github.io/roar-engine/editor/), early preview). Part of the [ClassRoar](https://classroar.com) family.
-> Status: **v0.2 – 2D + 3D (early preview)**. Things will change.
+> Status: **v0.3 – 2D + 3D (early preview)**. Things will change.
 
-**🛠️ Open the editor:** [Roar Engine editor](https://sukrudurak.github.io/roar-engine/editor/) — build scenes, add behaviours, physics and Roar.js scripts, then press Play.
+**🛠️ Open the editor:** [Roar Engine editor](https://sukrudurak.github.io/roar-engine/editor/) — build 2D and 3D scenes, add behaviours, physics, events and Roar.js scripts, then press Play.
+
+**📘 Start here:** [Your first 2D game](docs/guides/FIRST-GAME-2D.md) · [Your first 3D game](docs/guides/FIRST-GAME-3D.md) — 10 minutes each, no code.
 
 **▶ Play the demos:** [2D Coin Catcher](https://sukrudurak.github.io/roar-engine/) · [2D Platformer](https://sukrudurak.github.io/roar-engine/platformer.html) · [Physics Playground](https://sukrudurak.github.io/roar-engine/physics.html) · [3D Gem Garden](https://sukrudurak.github.io/roar-engine/3d.html) · [3D Toolbox](https://sukrudurak.github.io/roar-engine/toolbox.html) · [Motion](https://sukrudurak.github.io/roar-engine/motion.html)
 **📦 npm package:** [roar-engine](https://www.npmjs.com/package/roar-engine) · old address [github.com/sukrudurak/roar.js](https://github.com/sukrudurak/roar.js) points here
