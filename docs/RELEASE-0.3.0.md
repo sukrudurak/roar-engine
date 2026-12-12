@@ -1,4 +1,4 @@
-# Roar Engine 0.3.0 — prepared 12 December 2026
+# Roar Engine 0.3.0 — published 12 December 2026
 
 Everything since 0.2.0 (published the same morning).
 
@@ -11,9 +11,18 @@ Everything since 0.2.0 (published the same morning).
   is on the demo site only, not in the package
 - Every WebGPU stage compared with WebGL picture by picture (see [the WebGPU plan](WEBGPU-PLAN.md))
 
-## To publish (owner)
+Published to npm on 12 December 2026 (approved by Sukru with his security key; npm held it as staged first).
 
-The same steps as [0.2.0](RELEASE-0.2.0.md#to-publish-owner), with `v0.3.0`.
+## Releasing from now on (no npm sign-in)
+
+Set up on 12 December 2026: npm trusts the GitHub workflow `.github/workflows/publish-npm.yml` (trusted publishing).
+
+1. Bump `version` in `package.json` and `VERSION` in `src/index.ts`, push
+2. Publish a GitHub release `vX.Y.Z` — the workflow tests, builds and **stages** the version on npm
+3. Approve it at npmjs.com → Account settings → Staged Packages (security key)
+
+The workflow may only stage, never publish straight away (the safer setting). npm asks for one publish through the
+workflow before 14 December 2026 to confirm the connection.
 
 ## Release notes
 

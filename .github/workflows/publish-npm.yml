@@ -1,6 +1,7 @@
-# Publish roar-engine to npm when a GitHub release is published (or by hand from the Actions tab).
-# No npm password or token: npm trusts this workflow (trusted publishing, set up once on npmjs.com).
-name: Publish to npm
+# Stage roar-engine on npm when a GitHub release is published (or by hand from the Actions tab).
+# No npm password or token: npm trusts this workflow (trusted publishing, set up on npmjs.com on 12 December 2026).
+# It may only *stage* a version: the owner then approves it at npmjs.com -> Account settings -> Staged Packages.
+name: Stage on npm
 
 on:
   release:
@@ -34,6 +35,6 @@ jobs:
             echo "roar-engine $v is already on npm, nothing to publish."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Publish
+      - name: Stage on npm (the owner approves it on npmjs.com)
         if: steps.seen.outputs.skip != 'true'
-        run: npm publish --access public
+        run: npm stage publish --access public
