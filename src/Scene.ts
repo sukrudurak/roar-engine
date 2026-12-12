@@ -93,7 +93,16 @@ export class Scene {
   // ---------- Adding things ----------
 
   /** Add an actor to this scene. */
+  /**
+   * The most objects one scene may hold (default 200,000). A game that keeps making objects without removing
+   * them stops with a clear message instead of using up the computer's memory. Raise it if you really need more.
+   */
+  static maxObjects = 200_000;
+
   add<T extends Actor>(actor: T): T {
+    if (this.actors.length >= Scene.maxObjects) {
+      throw new Error(`[Roar.js] This scene already has ${Scene.maxObjects.toLocaleString('en-GB')} objects. Remove objects you no longer need (actor.destroy()), or raise Scene.maxObjects.`);
+    }
     actor.scene = this;
     this.actors.push(actor);
     this.world.addChild(actor.view as Container);

@@ -8,6 +8,19 @@ type Play = (project: any, opts: { parent: HTMLElement; scene?: string }) => { d
 export function startPreview(play: Play): void {
   const box = document.getElementById('game')!;
   const send = (msg: Record<string, unknown>) => parent.postMessage({ roarPreview: true, ...msg }, '*');
+  // At most 20 messages a second reach the editor's message strip; the rest are counted and summarised.
+  let budget = 20, hidden = 0;
+  setInterval(() => {
+    if (hidden) { send({ type: 'log', kind: 'warn', text: `${hidden} more message${hidden === 1 ? '' : 's'} hidden (too many at once).` }); hidden = 0; }
+    budget = 20;
+  }, 1000);
+  const log = (kind: string, t: string) => { if (budget-- > 0) send({ type: 'log', kind, text: t.slice(0, 500) }); else hidden++; };
+  // A heartbeat four times a second, with memory use where the browser tells it (Chromium), so the editor can
+  // stop a game that uses too much memory.
+  setInterval(() => {
+    const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    send({ type: 'alive', heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null });
+  }, 250);
   const text = (args: unknown[]) => args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ');
 
   // Pass Roar.js messages and errors to the editor's message strip.
@@ -16,11 +29,11 @@ export function startPreview(play: Play): void {
     console[kind] = (...args: unknown[]) => {
       orig(...args);
       const t = text(args);
-      if (/\[Roar\.js\]/.test(t) || kind === 'error') send({ type: 'log', kind, text: t.replace('[Roar.js] ', '').slice(0, 500) });
+      if (/\[Roar\.js\]/.test(t) || kind === 'error') log(kind, t.replace('[Roar.js] ', ''));
     };
   }
-  addEventListener('error', (e) => send({ type: 'log', kind: 'error', text: String(e.message).slice(0, 500) }));
-  addEventListener('unhandledrejection', (e) => send({ type: 'log', kind: 'error', text: text([e.reason]).slice(0, 500) }));
+  addEventListener('error', (e) => log('error', String(e.message)));
+  addEventListener('unhandledrejection', (e) => log('error', text([e.reason])));
   // Esc (or Ctrl+Enter) inside the game stops playing.
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) { e.preventDefault(); send({ type: 'stop' }); }
@@ -35,7 +48,7 @@ export function startPreview(play: Play): void {
       (window as any).roarGame = play(d.project, { parent: box, scene: d.scene });
       send({ type: 'started' });
     } catch (err) {
-      send({ type: 'log', kind: 'error', text: (err as Error).message });
+      log('error', (err as Error).message);
     }
   });
   send({ type: 'ready' });

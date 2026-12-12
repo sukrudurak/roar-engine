@@ -5,15 +5,17 @@
 import { useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import type { GameEvent } from 'roar-engine';
-import { askAi, MODELS, type AiResult } from './ai';
+import { askAi, redactKeys, MODELS, type AiResult } from './ai';
 import type { Editor } from './store';
 
 const KEY = 'roar-ai-key', MODEL = 'roar-ai-model';
 const read = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
 const write = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } };
-// Without "Remember", the key lasts only until this tab is closed (safer on shared college computers).
-const readTab = () => { try { return sessionStorage.getItem(KEY) ?? ''; } catch { return ''; } };
-const writeTab = (v: string | null) => { try { v === null ? sessionStorage.removeItem(KEY) : sessionStorage.setItem(KEY, v); } catch { /* private mode */ } };
+// Without "Remember", the key is kept only in this page's memory: it is gone when the page closes or reloads,
+// and it is never written to the browser's storage (safest on shared college computers).
+let memoryKey = '';
+// Older versions kept an unremembered key in the tab's storage: clear it away.
+try { sessionStorage.removeItem(KEY); } catch { /* private mode */ }
 
 /** One event as a short sentence, so learners can read what they are adding. */
 function sentence(ev: GameEvent): string {
@@ -24,7 +26,8 @@ function sentence(ev: GameEvent): string {
 export function AiHelper({ ed }: { ed: Editor }) {
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState('');
-  const [key, setKey] = useState(read(KEY) || readTab());
+  const [key, setKeyState] = useState(read(KEY) || memoryKey);
+  const setKey = (v: string) => { memoryKey = v; setKeyState(v); };
   const [remember, setRemember] = useState(!!read(KEY));
   const [model, setModel] = useState(read(MODEL) || MODELS[0].id);
   const [busy, setBusy] = useState(false);
@@ -37,14 +40,14 @@ export function AiHelper({ ed }: { ed: Editor }) {
     if (!key.trim()) return setError('Paste your Claude API key first (from console.anthropic.com → API keys).');
     if (!request.trim()) return setError('Write what should happen, for example: "When the player touches a coin, destroy the coin and add 1 to score".');
     write(KEY, remember ? key.trim() : null);
-    writeTab(remember ? null : key.trim());
+    memoryKey = key.trim();
     write(MODEL, model);
     setBusy(true);
     abort.current = new AbortController();
     try {
       setResult(await askAi({ key: key.trim(), model, request, project: ed.project!, scene: ed.scene!, signal: abort.current.signal }));
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError((e as Error).message);
+      if ((e as Error).name !== 'AbortError') setError(redactKeys((e as Error).message));
     } finally {
       setBusy(false);
     }
@@ -71,11 +74,12 @@ export function AiHelper({ ed }: { ed: Editor }) {
         <label className="field"><span>Your Claude API key</span><input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" autoComplete="off" data-testid="ai-key" /></label>
         <label className="field"><span>Model</span><select value={model} onChange={(e) => setModel(e.target.value)}>{MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
       </div>
-      <label className="check"><input type="checkbox" checked={remember} onChange={(e) => { setRemember(e.target.checked); if (!e.target.checked) write(KEY, null); }} /> Remember the key on this computer</label>
-      {remember && <p className="hint warn" data-testid="ai-remember-warn">Only tick this on your own computer: the key stays in this browser until you press <b>Forget key</b>. Games you play never see it, because they run in a locked box.</p>}
+      <label className="check"><input type="checkbox" data-testid="ai-remember" checked={remember} onChange={(e) => { setRemember(e.target.checked); if (!e.target.checked) write(KEY, null); }} /> Remember the key on this computer</label>
+      {remember ? <p className="hint warn" data-testid="ai-remember-warn">The key will be saved in this browser for this website until you press <b>Forget key</b>. Anyone who uses this computer and browser can use it, and so could other pages on this same web address. Only tick this on your own computer. Games you play never see it: they run in a locked box.</p>
+        : <p className="hint" data-testid="ai-memory-note">Not ticked: the key stays only in this page's memory and is gone when you close or reload the page.</p>}
       {remember && <p className="hint warn">Only on your own computer: on a shared or college computer the next person could use your key.</p>}
       <p className="hint">Your key goes only from this browser to Anthropic, and each request uses a little of your API credit. Without "Remember" it is forgotten when you close this tab. Nothing is added until you press Add.
-        {key && <> <button className="link" onClick={() => { write(KEY, null); writeTab(null); setKey(''); setRemember(false); }} data-testid="ai-forget">Forget key</button></>}
+        {key && <> <button className="link" onClick={() => { write(KEY, null); setKey(''); setRemember(false); }} data-testid="ai-forget">Forget key</button></>}
         {' '}<a href="../privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       <button className="play-btn" onClick={go} disabled={busy} data-testid="ai-go">{busy ? 'Thinking…' : 'Make events'}</button>
       {error && <p className="error-text">{error}</p>}

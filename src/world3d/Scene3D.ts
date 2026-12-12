@@ -1494,7 +1494,16 @@ export class Scene3D {
   // =====================================================
 
   /** @internal */
+  /**
+   * The most objects one 3D scene may hold (default 100,000; use scene.many() or particles for big crowds).
+   * A game that keeps making objects without removing them stops with a clear message instead of using up memory.
+   */
+  static maxObjects = 100_000;
+
   add(actor: Actor3D): Actor3D {
+    if (this.actors.length >= Scene3D.maxObjects) {
+      throw new Error(`[Roar.js] This scene already has ${Scene3D.maxObjects.toLocaleString('en-GB')} objects. Remove objects you no longer need (actor.destroy()), or use scene.many() for crowds of the same shape.`);
+    }
     actor.scene = this;
     this.actors.push(actor);
     this.world.add(actor.obj);

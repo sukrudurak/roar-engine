@@ -31,6 +31,11 @@ Only the newest version on npm (`npm install roar-engine`) gets security fixes.
 - **Nothing reaches the public site untested:** every deploy runs the type checks, the unit tests and a browser smoke
   test first.
 
+## The Play sandbox
+
+[docs/SANDBOX.md](docs/SANDBOX.md) lists exactly what the editor's Play sandbox blocks (24 tested break-out attempts,
+in four browser engines), the limits, watchdogs and AI-key rules, and what remains outside its guarantees.
+
 ## Threat model
 
 What Roar protects, from whom, and how. "Project" means a `.roar.json` file or a game made from one.

@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { chromium, firefox, webkit, devices } from 'playwright';
 import { unzipSync, strFromU8 } from 'fflate';
+import { PROBES, OUT } from './probes.mjs';
 
 const QUICK = process.argv.includes('--quick');
 const root = new URL('../demo-dist/', import.meta.url).pathname;
@@ -31,11 +32,9 @@ function serve(files) {
   return new Promise((r) => server.listen(0, '127.0.0.1', () => r({ server, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
-const PROBE = {
-  format: 'roar-project', version: 1, name: 'Probe', game: { width: 640, height: 360, background: '#223' }, assets: [], startScene: 's', variables: {},
-  scenes: [{ id: 's', name: 'Main', objects: [{ id: 't', name: 'T', kind: 'text', x: 320, y: 180, text: 'probe', fontSize: 30, color: '#fff' }],
-    script: "function create(){ const r=[]; try{ localStorage.getItem('roar-ai-key'); r.push('storage OPEN'); }catch(e){ r.push('storage blocked'); } try{ parent.document.title; r.push('editor OPEN'); }catch(e){ r.push('editor blocked'); } fetch('https://example.com/x').then(()=>console.warn('[Roar.js] PROBE network OPEN'),()=>console.warn('[Roar.js] PROBE network blocked')); console.warn('[Roar.js] PROBE '+r.join(' ')); }" }],
-};
+// Hostile projects (see probes.mjs). PROBE and LOOP keep their old names for the tests below.
+const PROBE = PROBES.breakout;
+const LOOP = PROBES.loop;
 
 const failures = [];
 function check(ok, what) {
@@ -62,7 +61,7 @@ async function run(name, launcher, contextOpts, base) {
   console.log(`\n${name}`);
   // Test machines have no graphics card: Chromium uses its software graphics; Firefox needs a (virtual) screen for
   // WebGL, so CI runs the tests inside xvfb-run.
-  const browser = await launcher.launch(launcher === chromium ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
+  const browser = await launcher.launch(launcher === chromium ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(process.env.PRECISE_MEMORY ? ['--enable-precise-memory-info'] : [])] }
     : launcher === firefox ? { headless: !process.env.DISPLAY } : {});
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 820 }, acceptDownloads: true, ...contextOpts });
   const page = await ctx.newPage();
@@ -118,19 +117,76 @@ async function run(name, launcher, contextOpts, base) {
     await page.click('[data-testid="stop"]');
 
     if (!QUICK) {
-      // A project from someone else asks first, and its code cannot reach storage, the editor or the network.
-      await page.setInputFiles('input[type=file][accept*=json]', { name: 'probe.roar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(PROBE)) });
-      await page.waitForTimeout(800);
-      await page.click('[data-testid="play"]');
-      check(await page.locator('[data-testid="play-ask"]').count() === 1, 'an opened file with code asks before playing');
+      // A project from someone else asks first; then about 25 ways out are tried and every one must fail.
+      const open = async (project) => {
+        await page.setInputFiles('input[type=file][accept*=json]', { name: `${project.name}.roar.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)) });
+        await page.waitForTimeout(500);
+        await page.click('[data-testid="play"]');
+        const asked = await page.locator('[data-testid="play-ask"]').count() === 1;
+        await page.click('[data-testid="play-ok"]');
+        return asked;
+      };
+      const results = new Map();
+      const outside = [];
+      const onConsole = (m) => { const r = /\[Roar\.js\] P (\w+) (OPEN|blocked)/.exec(m.text()); if (r) results.set(r[1], r[2]); };
+      const onResponse = (r) => { if (r.url().startsWith(OUT)) outside.push(r.url()); };
+      page.on('console', onConsole);
+      ctx.on('response', onResponse);
+      const editorUrl = page.url();
       probing = true;
-      await page.click('[data-testid="play-ok"]');
-      let text = '';
-      for (let t = 0; t < 15000 && !/network/.test(text); t += 500) { await page.waitForTimeout(500); text = (await page.locator('.play-console').allInnerTexts()).join(' '); }
-      check(/storage blocked/.test(text) && /editor blocked/.test(text) && /network blocked/.test(text) && !/OPEN/.test(text), `game code is locked in (${text.replace(/\s+/g, ' ').slice(0, 80)})`);
+      check(await open(PROBE), 'an opened file with code asks before playing');
+      for (let t = 0; t < 20000 && !results.has('done'); t += 250) await page.waitForTimeout(250);
+      await page.waitForTimeout(1000);
+      results.delete('done');
+      const open_ = [...results].filter(([, v]) => v === 'OPEN').map(([k]) => k);
+      check(results.size >= 24 && open_.length === 0, `${results.size} break-out attempts all blocked${open_.length ? ` — OPEN: ${open_.join(', ')}` : ''}`);
+      check(outside.length === 0, `nothing reached the outside world${outside.length ? `: ${outside.join(', ')}` : ''}`);
+      check(page.url() === editorUrl, 'the game could not move the editor to another page');
+      check(await page.title() !== 'hacked' && await page.locator('.play-console img').count() === 0, 'fake messages are shown as text, never as HTML');
       await page.click('[data-testid="stop"]');
+      page.off('console', onConsole);
+      ctx.off('response', onResponse);
       await page.waitForTimeout(300);
       probing = false;
+
+      // Endless recursion: the error is shown and the game keeps running.
+      await open(PROBES.recursion);
+      let rec = '';
+      for (let t = 0; t < 10000 && !/call stack|too much recursion|recursion/i.test(rec); t += 250) { await page.waitForTimeout(250); rec = (await page.locator('.play-console').allInnerTexts()).join(' '); }
+      check(/call stack|too much recursion|recursion/i.test(rec) && !!(await playing(page, 3000)), 'endless recursion is reported and the game keeps running');
+      await page.click('[data-testid="stop"]');
+
+      // Objects made for ever: the scene's object limit stops them with a clear message.
+      await open(PROBES.objects);
+      let objs = '';
+      for (let t = 0; t < 30000 && !/already has/.test(objs); t += 500) { await page.waitForTimeout(500); objs = (await page.locator('.play-console').allInnerTexts()).join(' '); }
+      check(/already has 200,000 objects/.test(objs), 'making objects for ever stops at the object limit with a clear message');
+      await page.click('[data-testid="stop"]');
+
+      // A flood of messages to the editor: the editor stops the game.
+      probing = true;
+      await open(PROBES.flood);
+      await page.waitForSelector('[data-testid="play-stopped"]', { timeout: 15000 }).catch(() => undefined);
+      check(/too many messages/.test(await page.locator('[data-testid="play-stopped"]').innerText().catch(() => '')), 'a flood of messages is stopped');
+      await page.click('[data-testid="stop"]');
+
+      // The game navigates its own frame away: the editor stops it.
+      await open(PROBES.navigate);
+      await page.waitForSelector('[data-testid="play-stopped"]', { timeout: 15000 }).catch(() => undefined);
+      check(/open another page/.test(await page.locator('[data-testid="play-stopped"]').innerText().catch(() => '')), 'a game that leaves its page is stopped');
+      await page.click('[data-testid="stop"]');
+      probing = false;
+
+      // Too much memory: stopped by the editor. Only Chromium tells pages their memory use, and only accurately with
+      // --enable-precise-memory-info (PRECISE_MEMORY=1); normal Chrome reports it too coarsely to catch a fast leak.
+      if (launcher === chromium && process.env.PRECISE_MEMORY) {
+        await page.evaluate(() => { window.__roarHeapLimitMB = 300; });
+        await open(PROBES.memory);
+        await page.waitForSelector('[data-testid="play-stopped"]', { timeout: 40000 }).catch(() => undefined);
+        check(/more than 300 MB/.test(await page.locator('[data-testid="play-stopped"]').innerText().catch(() => '')), 'a game that fills the memory is stopped');
+        await page.click('[data-testid="stop"]');
+        await page.evaluate(() => { delete window.__roarHeapLimitMB; });
+      } else console.log('  – memory limit: skipped (needs Chromium with precise memory reporting: PRECISE_MEMORY=1)');
 
       // A script with a loop that never ends: the loop is stopped, the game keeps going and Stop still works.
       const LOOP = { ...PROBE, name: 'Loop', scenes: [{ ...PROBE.scenes[0], script: 'let n = 0; function update(dt) { n++; if (n === 30) { while (true) {} } }' }] };
@@ -196,6 +252,34 @@ async function run(name, launcher, contextOpts, base) {
       await lp.close();
       lgame.server.close();
       await page.click('[data-testid="export-dialog"] .modal-head button');
+
+      // The AI key: kept only in the page's memory unless "Remember" is ticked, never in exports, gone after Forget.
+      const FAKE = 'sk-ant-test-0000-not-a-real-key-0000';
+      await newGame(page, 'catcher');
+      await page.click('[data-testid="tab-events"]');
+      await page.click('[data-testid="ai-open"]');
+      await page.fill('[data-testid="ai-key"]', FAKE);
+      await page.fill('[data-testid="ai-request"]', 'x');
+      const stored = () => page.evaluate((k) => JSON.stringify({ ...localStorage }).includes(k) || JSON.stringify({ ...sessionStorage }).includes(k), FAKE);
+      check(!(await stored()), 'an AI key that is not remembered is not in the browser storage');
+      await page.click('[data-testid="tab-scene"]');
+      await page.click('text=Export');
+      await page.click('[data-testid="kind-zip"]');
+      const kd = await Promise.all([page.waitForEvent('download'), page.click('[data-testid="export-download"]')]).then(([d]) => d);
+      const kz = await readFile(await kd.path());
+      const kfiles = unzipSync(new Uint8Array(kz));
+      check(!Object.values(kfiles).some((v) => strFromU8(v).includes(FAKE)), 'the AI key is never in an exported game');
+      await page.click('[data-testid="export-dialog"] .modal-head button');
+      await page.click('[data-testid="tab-events"]');
+      if (!(await page.locator('[data-testid="ai-panel"]').count())) await page.click('[data-testid="ai-open"]');
+      await page.check('[data-testid="ai-remember"]');
+      await page.fill('[data-testid="ai-request"]', 'x');
+      await page.click('[data-testid="ai-go"]');           // remembering is saved when the helper is used
+      await page.waitForTimeout(500);
+      check(await page.evaluate((k) => localStorage.getItem('roar-ai-key') === k, FAKE), 'a remembered key is kept (with the warning shown)');
+      await page.click('[data-testid="ai-forget"]');
+      check(!(await stored()), 'Forget key removes it');
+      await page.click('[data-testid="tab-scene"]');
 
       // Unity starter for a 3D game.
       await newGame(page, 'coinrun3d');
