@@ -64,7 +64,7 @@
     "demo:build": "vite build demo && node editor/build-player.mjs && vite build editor",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs",
+    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs",
     "editor": "node editor/build-player.mjs && vite editor",
     "check": "tsc --noEmit && tsc -p editor/tsconfig.json"
   },

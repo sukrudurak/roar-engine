@@ -8,8 +8,7 @@ const loadedEl = document.getElementById('loaded')!;
 const note = (msg: string) => { loadedEl.textContent = msg; };
 
 /** Features still being rebuilt for Roar's own 3D renderer. */
-const SOON = new Set([
-  'Move cube', 'Download .glb', 'VR button',
+const SOON = new Set<string>([
 ]);
 
 /** A short "ding" sound made in code (so the demo needs no sound files). */
@@ -138,7 +137,14 @@ class Toolbox extends Scene3D {
     add('controls', 'Fly', (b) => { controlBtns.push(b); return useControl(b, () => this.fly({ speed: 8 })); });
     add('controls', 'First person', (b) => { controlBtns.push(b); return useControl(b, () => this.firstPerson()); });
     add('controls', 'Drag balls', async () => { await this.drag(this.balls); });
-    add('controls', 'Move cube', async () => { await this.gizmo(this.cube, 'move'); });
+    let giz: (Handle & { mode(m: 'move' | 'rotate' | 'scale'): void }) | undefined;
+    const gizmoBtn = (label: string, m: 'move' | 'rotate' | 'scale') => add('controls', label, async () => {
+      giz ??= await this.gizmo(this.cube, m);
+      giz.mode(m);
+    });
+    gizmoBtn('Move cube', 'move');
+    gizmoBtn('Turn cube', 'rotate');
+    gizmoBtn('Stretch cube', 'scale');
 
     // ---- World ----
     add('world', 'Dance (timeline)', async () => {
@@ -163,7 +169,7 @@ class Toolbox extends Scene3D {
       if (btn.classList.toggle('on')) this.debugTools = await this.debug();
       else this.debugTools?.stop();
     });
-    add('tools', 'Download .glb', () => this.exportModel('roar-toolbox.glb'));
+    add('tools', 'Download .glb', () => this.exportModel('roar-toolbox.glb').then(() => {}));
     add('tools', 'VR button', () => this.vr());
   }
 }

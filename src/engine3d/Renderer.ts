@@ -35,6 +35,8 @@ export class Renderer {
   post = new Map<string, PostOptions>();
   /** @internal set by the effects module the first time an effect is switched on */
   postChain?: PostChain;
+  /** @internal draw into this framebuffer area instead of the screen (each eye of a VR headset) */
+  target: { fbo: WebGLFramebuffer | null; x: number; y: number; w: number; h: number } | null = null;
   /** Seconds, for effects that move (film grain, glitch, waves). */
   time = 0;
   /** @internal world features (sky, mirrors, water, bulb shadows), set the first time a game uses one */
@@ -112,9 +114,11 @@ export class Renderer {
     const gl = this.gl;
     this.info.drawCalls = 0;
     scene.updateWorld();
-    if (!camera.parent) camera.updateWorld();
-    camera.updateView();
-    camera.updateProjection();
+    if (!camera.manual) {
+      if (!camera.parent) camera.updateWorld();
+      camera.updateView();
+      camera.updateProjection();
+    }
 
     // ---- Gather ----
     const meshes: Mesh[] = [], points: Points[] = [], sprites: Sprite[] = [], lines: Line[] = [];
@@ -150,6 +154,17 @@ export class Renderer {
     if (this.fx) for (const m of meshes) if (m.material.kind !== 'standard') this.renderReflection(m, scene, camera, lists, lights);
 
     // ---- Main pass ----
+    const t = this.target;
+    if (t) {
+      // A headset eye: straight into its picture (no glow or screen effects in VR).
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.viewport(t.x, t.y, t.w, t.h);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(t.x, t.y, t.w, t.h);
+      this.drawWorld(scene, camera, lists, lights, false, false);
+      gl.disable(gl.SCISSOR_TEST);
+      return;
+    }
     const usePost = this.post.size > 0 && !!this.postChain;
     const useGlow = (!!this.glow && this.hasFloatTargets) || usePost;
     const W = this.canvas.width, H = this.canvas.height;
@@ -612,7 +627,9 @@ export class Renderer {
     gl.depthMask(mat.transparent ? false : mat.depthWrite);
     if (mat.transparent) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+    if (!mat.depthTest) gl.disable(gl.DEPTH_TEST);
     this.drawGeometry(m.geometry, m instanceof InstancedMesh ? m : undefined, mat.wireframe);
+    if (!mat.depthTest) gl.enable(gl.DEPTH_TEST);
   }
 
   // ---------- Points, sprites, lines ----------

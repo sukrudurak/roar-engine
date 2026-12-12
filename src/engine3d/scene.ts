@@ -436,6 +436,8 @@ export class StandardMaterial {
   vertexColors = false;
   doubleSided = false;
   depthWrite = true;
+  /** false = always drawn on top (gizmos, outlines in an editor). */
+  depthTest = true;
   alphaCutoff = 0;
 
   setColor(c: number | string): this { this.color = colorToLinear(c); return this; }
@@ -572,6 +574,8 @@ export class Camera extends Node3D {
   far = 2000;
   readonly view: Mat4 = mat4.create();
   readonly projection: Mat4 = mat4.create();
+  /** @internal true when something else (a VR headset) sets the matrices directly */
+  manual = false;
 
   constructor(public aspect = 1) { super(); }
 

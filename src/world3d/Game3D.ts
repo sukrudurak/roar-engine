@@ -123,7 +123,16 @@ export class Game3D {
 
   // ---------- Loop ----------
 
+  /** @internal set while a VR headset drives the frames (see xr.ts) */
+  xrActive = false;
+
   private frame(timestamp: number): void {
+    if (this.xrActive) return;
+    this.step(timestamp, (scene) => this.renderer.render(scene.world, scene.camera.cam));
+  }
+
+  /** @internal One frame: game logic, then `draw` (the screen, or each eye of a headset). */
+  step(timestamp: number, draw: (scene: Scene3D) => void): void {
     const dt = this.last < 0 ? 0 : Math.min((timestamp - this.last) / 1000, 1 / 20);
     this.last = timestamp;
     const scene = this.scene;
@@ -140,7 +149,7 @@ export class Game3D {
       this.input.endFrame();
       return;
     }
-    this.renderer.render(scene.world, scene.camera.cam);
+    draw(scene);
     this.afterRender.forEach((fn) => fn());
     this.input.endFrame();
   }

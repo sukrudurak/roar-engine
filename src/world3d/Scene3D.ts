@@ -168,6 +168,7 @@ let gltfModule: Promise<typeof import('../engine3d/gltf')> | undefined;
 let engineModule: Promise<typeof import('../engine3d/index')> | undefined;
 let postModule: Promise<typeof import('../engine3d/post')> | undefined;
 let worldfxModule: Promise<typeof import('../engine3d/worldfx')> | undefined;
+let loadersModule: Promise<typeof import('../engine3d/loaders')> | undefined;
 
 /**
  * Scene3D — one screen of a 3D game.
@@ -394,8 +395,17 @@ export class Scene3D {
       const loaded = await (await gltfModule).loadGLTF(url);
       root = loaded.scene;
       clips = loaded.clips;
+    } else if (ext === 'obj' || ext === 'stl' || ext === 'ply') {
+      loadersModule ??= import('../engine3d/loaders');
+      const L = await loadersModule;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`[Roar.js] Could not load the model "${url.slice(0, 80)}" (${res.status}).`);
+      const geo = ext === 'obj' ? L.parseOBJ(await res.text()) : ext === 'stl' ? L.parseSTL(await res.arrayBuffer()) : L.parsePLY(await res.arrayBuffer());
+      const mat = this.material({ color: geo.color ? '#ffffff' : '#c8ccd4', rough: 0.6, ...(opts.look ?? {}) });
+      if (geo.color) mat.vertexColors = true;
+      root = new Mesh(geo, mat);
     } else {
-      comingSoon(`Loading .${ext} models`);
+      comingSoon(`Loading .${ext} models (use .glb, .gltf, .obj, .stl or .ply)`);
       root = new Node3D();
     }
     root.position.set(x, y, z);
@@ -710,10 +720,20 @@ export class Scene3D {
     return { stop };
   }
 
-  /** Arrows to move / rotate / scale an actor, like in a game editor. (Coming soon.) */
-  async gizmo(_actor: Actor3D, _mode: 'move' | 'rotate' | 'scale' = 'move'): Promise<Handle & { mode(m: 'move' | 'rotate' | 'scale'): void }> {
-    comingSoon('gizmo()');
-    return { stop() {}, mode() {} };
+  /**
+   * Arrows to move, rings to turn and cubes to stretch an actor with the mouse or a finger, like in a game editor.
+   * Hold Shift while turning for steps of 15°. Returns `{ stop(), mode('move' | 'rotate' | 'scale') }`.
+   * `onChange` is called while the actor changes (for example to show its position).
+   */
+  async gizmo(actor: Actor3D, mode: 'move' | 'rotate' | 'scale' = 'move', onChange?: (actor: Actor3D) => void): Promise<Handle & { mode(m: 'move' | 'rotate' | 'scale'): void }> {
+    const { Gizmo } = await import('./gizmo');
+    const g = new Gizmo(actor, this.camera.cam, this.game.canvas, () => this.camera.orbitControls, mode, onChange);
+    this.world.add(g.root);
+    const follow = () => g.update();
+    this.game.onFrame.add(follow);
+    const stop = () => { this.game.onFrame.delete(follow); g.dispose(); };
+    this.cleanups.push(stop);
+    return { stop, mode: (m) => g.mode(m) };
   }
 
   /** Shake the camera. */
@@ -804,12 +824,15 @@ export class Scene3D {
     };
   }
 
-  /** Real 3D letters. (Coming soon: returns an empty actor for now.) */
-  async text3d(_value: string, x: number, y: number, z: number, _opts: Look & { size?: number; depth?: number } = {}): Promise<Actor3D> {
-    comingSoon('text3d()');
-    const n = new Node3D();
-    n.position.set(x, y, z);
-    return this.add(new Actor3D(n));
+  /**
+   * Real 3D letters you can light, spin and colour like any shape.
+   * `size` = height of the capital letters, `depth` = thickness, `font` = any CSS font on the computer.
+   */
+  async text3d(value: string, x: number, y: number, z: number, opts: Look & { size?: number; depth?: number; font?: string; weight?: number } = {}): Promise<Actor3D> {
+    loadersModule ??= import('../engine3d/loaders');
+    const { textGeometry } = await loadersModule;
+    const geo = textGeometry(value, { size: opts.size ?? 1, depth: opts.depth ?? 0.3, font: opts.font, weight: opts.weight });
+    return this.shape(geo, x, y, z, opts);
   }
 
   // =====================================================
@@ -945,14 +968,31 @@ export class Scene3D {
     return { stop };
   }
 
-  /** Adds an "Enter VR" button for VR headsets. (Coming soon.) */
+  /**
+   * Adds an "Enter VR" button for VR headsets (WebXR, for example the browser of a Meta Quest).
+   * The player stands where the camera is and looks around by turning their head.
+   * On devices without VR the button says so. Glow and screen effects are off inside the headset.
+   */
   async vr(): Promise<void> {
-    comingSoon('vr()');
+    const { addVRButton } = await import('./xr');
+    const btn = await addVRButton(this.game, this.game.hud);
+    this.cleanups.push(() => btn.remove());
   }
 
-  /** Download the whole 3D world as a .glb file. (Coming soon.) */
-  async exportModel(_fileName = 'roar-scene.glb'): Promise<void> {
-    comingSoon('exportModel()');
+  /**
+   * Download the whole 3D world as a .glb file that Blender, Unity, Godot and most 3D tools open:
+   * shapes, models, terrain and many-copies with their colours, metal / rough, glow and pictures.
+   * (Lights, particles, pictures that face the camera and lines are left out.)
+   */
+  async exportModel(fileName = 'roar-scene.glb'): Promise<Blob> {
+    const { exportGLB } = await import('../engine3d/exportglb');
+    const blob = await exportGLB(this.world);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName.endsWith('.glb') ? fileName : `${fileName}.glb`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return blob;
   }
 
   /**
