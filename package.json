@@ -1,7 +1,7 @@
 {
   "name": "roar-engine",
-  "version": "0.3.1",
-  "description": "Roar.js \u2014 a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
+  "version": "0.3.2",
+  "description": "Roar.js — a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
   "keywords": [
     "2d",
     "3d",

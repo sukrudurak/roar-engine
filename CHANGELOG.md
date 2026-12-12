@@ -3,7 +3,7 @@
 Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
 [docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
 
-## Next (on GitHub, not yet on npm)
+## 0.3.2 — 12 December 2026 · Safe, tested and measured
 
 - **2D games work on websites with a strict security policy** (no `eval` needed), such as school portals
 - Every page of the site and editor has a content security policy; CodeQL scanning, Dependabot and a threat model
