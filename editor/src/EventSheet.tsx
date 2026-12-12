@@ -7,7 +7,7 @@ import type { Action, Condition, GameEvent, Value } from 'roar-engine';
 import { newId, type Editor } from './store';
 import { AiHelper } from './AiHelper';
 
-type Field = { key: string; kind: 'target' | 'object' | 'key' | 'prop' | 'op' | 'value' | 'text' | 'scene' | 'sound' | 'var' | 'color' | 'number' };
+type Field = { key: string; kind: 'target' | 'object' | 'key' | 'prop' | 'op' | 'value' | 'text' | 'scene' | 'sound' | 'var' | 'color' | 'number' | 'where' };
 type Spec = { label: string; group: string; parts: (string | Field)[]; make: () => any };
 
 const t = (key = 'target'): Field => ({ key, kind: 'target' });
@@ -45,10 +45,18 @@ export const ACTIONS: Record<Action['type'], Spec> = {
   goTo: { label: 'Go to a scene', group: 'Scenes', parts: ['Go to scene', { key: 'scene', kind: 'scene' }], make: () => ({ type: 'goTo', scene: '' }) },
   restart: { label: 'Restart the scene', group: 'Scenes', parts: ['Restart the scene'], make: () => ({ type: 'restart' }) },
   log: { label: 'Show a message (console)', group: 'Scenes', parts: ['Show message', { key: 'text', kind: 'text' }], make: () => ({ type: 'log', text: 'Score is {score}' }) },
+  showText: { label: 'Show text on the screen', group: 'Effects', parts: ['Show', { key: 'text', kind: 'text' }, 'at the', { key: 'where', kind: 'where' }], make: () => ({ type: 'showText', text: 'Coins: {coins}', where: 'top' }) },
 };
+
+/** What 3D games cannot use (they have no text objects or platformer behaviour), and what only they use. */
+const ONLY_2D = new Set(['setText']);
+const ONLY_3D = new Set(['showText']);
+const forMode = (specs: Record<string, Spec>, three: boolean) =>
+  Object.fromEntries(Object.entries(specs).filter(([k]) => (three ? !ONLY_2D.has(k) : !ONLY_3D.has(k))));
 
 const KEYS = ['left', 'right', 'up', 'down', 'jump', 'action', 'Space', 'Enter', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyE', 'KeyQ', 'KeyR', 'ShiftLeft'];
 const PROPS = ['x', 'y', 'vx', 'vy', 'rotation', 'scale', 'alpha', 'visible', 'flipX'];
+const PROPS_3D = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'scale', 'visible'];
 const OPS = ['=', '!=', '<', '<=', '>', '>='];
 
 function Picker({ ed, field, value, onChange }: { ed: Editor; field: Field; value: any; onChange: (v: any) => void }) {
@@ -67,7 +75,8 @@ function Picker({ ed, field, value, onChange }: { ed: Editor; field: Field; valu
     }
     case 'object': return sel([...new Set(p.scenes.flatMap((x) => x.objects.map((o) => o.name)))]);
     case 'key': return sel(KEYS);
-    case 'prop': return sel(PROPS);
+    case 'prop': return sel(p.game.mode === '3d' ? PROPS_3D : PROPS);
+    case 'where': return sel(['top', 'middle', 'bottom']);
     case 'op': return sel(OPS);
     case 'scene': return sel(p.scenes.map((x) => x.name));
     case 'sound': return sel(p.assets.filter((a) => a.type === 'sound').map((a) => a.name));
@@ -102,21 +111,8 @@ function AddMenu({ specs, label, onPick }: { specs: Record<string, Spec>; label:
 }
 
 export function EventSheet({ ed }: { ed: Editor }) {
-  if (ed.project!.game.mode === '3d') {
-    return (
-      <div className="events" data-testid="events-3d">
-        <p className="hint" style={{ padding: 16 }}>
-          Event sheets for 3D games are coming next. For now, give 3D objects a <b>script</b> in the inspector —
-          the 3D templates (New → 3D: Coin Run) show how.
-        </p>
-      </div>
-    );
-  }
-  return <EventSheet2D ed={ed} />;
-}
-
-function EventSheet2D({ ed }: { ed: Editor }) {
   const p = ed.project!;
+  const three = p.game.mode === '3d';
   const s = ed.scene!;
   const events = s.events ?? [];
   const change = (fn: (list: GameEvent[]) => void, key?: string) =>
@@ -179,7 +175,7 @@ function EventSheet2D({ ed }: { ed: Editor }) {
                     <button className="icon" title="Remove" onClick={() => change((l) => { l[i].actions.splice(ai, 1); })}><X size={12} /></button>
                   </div>
                 ))}
-                <AddMenu specs={ACTIONS} label="+ action" onPick={(type) => change((l) => { l[i].actions.push(ACTIONS[type as Action['type']].make()); })} />
+                <AddMenu specs={forMode(ACTIONS, three)} label="+ action" onPick={(type) => change((l) => { l[i].actions.push(ACTIONS[type as Action['type']].make()); })} />
               </div>
             </div>
           </div>

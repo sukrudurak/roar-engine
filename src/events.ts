@@ -45,7 +45,9 @@ export type Action =
   | { type: 'playSound'; sound: string }
   | { type: 'jump'; target: string }
   | { type: 'tween'; target: string; prop: string; value: Value; seconds: number }
-  | { type: 'log'; text: string };
+  | { type: 'log'; text: string }
+  /** Words on the screen (3D games, which have no text objects): 'top', 'middle' or 'bottom'. */
+  | { type: 'showText'; text: string; where?: 'top' | 'middle' | 'bottom' };
 
 export type Op = '=' | '!=' | '<' | '<=' | '>' | '>=';
 
@@ -68,20 +70,31 @@ export interface EventHost {
   /** Pointer position in the world. */
   pointer(): { x: number; y: number; pressed: boolean };
   screen: { width: number; height: number; toScreen(x: number, y: number): { x: number; y: number } };
-  spawn(object: string, x: number, y: number): Promise<Actor | null>;
+  /** z is given in 3D games. */
+  spawn(object: string, x: number, y: number, z?: number): Promise<Actor | null>;
   goTo(scene: string): void;
   restart(): void;
   shake(power: number): void;
-  burst(x: number, y: number, color: string): void;
+  burst(x: number, y: number, color: string, z?: number): void;
   playSound(name: string): void;
   tween(target: Actor, prop: string, value: number, seconds: number): void;
   log(text: string): void;
+  /** 3D games: the object clicked (or null). 2D games check the object's box instead. */
+  pick?(): Actor | null;
+  /** 3D games: is it out of the camera's view? */
+  offScreen?(a: Actor): boolean;
+  /** 3D games: make it jump (needs physics). */
+  jump?(a: Actor): void;
+  /** Words on the screen. */
+  showText?(text: string, where: 'top' | 'middle' | 'bottom'): void;
 }
 
 /** Friendly key names for the editor: what the player presses. */
 export const KEYS = ['left', 'right', 'up', 'down', 'jump', 'action', 'Space', 'Enter', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyE', 'KeyQ', 'KeyR', 'ShiftLeft'];
 /** Properties events can read and change. */
 export const PROPS = ['x', 'y', 'vx', 'vy', 'rotation', 'scale', 'alpha', 'visible', 'flipX'];
+/** Properties in 3D games (metres, y is up; turning in degrees). */
+export const PROPS_3D = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'scale', 'visible'];
 
 function compare(a: Value, op: Op, b: Value): boolean {
   switch (op) {
@@ -100,7 +113,7 @@ function getProp(a: Actor, prop: string): Value {
   return (a as any)[prop];
 }
 function setProp(a: Actor, prop: string, v: Value): void {
-  if (!PROPS.includes(prop)) return;
+  if (!PROPS.includes(prop) && !PROPS_3D.includes(prop)) return;
   if (prop === 'rotation') a.rotation = (Number(v) * Math.PI) / 180;
   else if (prop === 'visible' || prop === 'flipX') (a as any)[prop] = v === true || v === 'true' || v === 1;
   else (a as any)[prop] = Number(v);
@@ -184,7 +197,8 @@ export class EventRunner {
         case 'clicked': {
           const p = h.pointer();
           if (!p.pressed) return false;
-          const hits = this.pool(c.target, picked).filter((a) => Math.abs(a.x - p.x) * 2 <= a.width && Math.abs(a.y - p.y) * 2 <= a.height);
+          const under = h.pick ? h.pick() : undefined;
+          const hits = this.pool(c.target, picked).filter((a) => (h.pick ? a === under : Math.abs(a.x - p.x) * 2 <= a.width && Math.abs(a.y - p.y) * 2 <= a.height));
           if (!hits.length) return false;
           picked.set(c.target, hits);
           break;
@@ -212,6 +226,7 @@ export class EventRunner {
         }
         case 'offScreen': {
           const ok = this.pool(c.target, picked).filter((a) => {
+            if (h.offScreen) return h.offScreen(a);
             const s = h.screen.toScreen(a.x, a.y);
             return s.x < -a.width || s.y < -a.height || s.x > h.screen.width + a.width || s.y > h.screen.height + a.height;
           });
@@ -237,8 +252,8 @@ export class EventRunner {
           case 'destroy': for (const t of this.pool(a.target, picked)) t.destroy(); break;
           case 'spawn': {
             const at = a.at ? this.pool(a.at, picked) : [];
-            const places = at.length ? at.map((t) => ({ x: t.x, y: t.y, self: t })) : [{ x: Number(evaluate(a.x ?? 0, h.vars)), y: Number(evaluate(a.y ?? 0, h.vars)), self: undefined }];
-            for (const p of places) void h.spawn(a.object, p.x + (a.at && a.x !== undefined ? Number(evaluate(a.x, h.vars, p.self)) : 0), p.y + (a.at && a.y !== undefined ? Number(evaluate(a.y, h.vars, p.self)) : 0));
+            const places = at.length ? at.map((t) => ({ x: t.x, y: t.y, z: (t as unknown as { z?: number }).z, self: t })) : [{ x: Number(evaluate(a.x ?? 0, h.vars)), y: Number(evaluate(a.y ?? 0, h.vars)), z: undefined, self: undefined }];
+            for (const p of places) void h.spawn(a.object, p.x + (a.at && a.x !== undefined ? Number(evaluate(a.x, h.vars, p.self)) : 0), p.y + (a.at && a.y !== undefined ? Number(evaluate(a.y, h.vars, p.self)) : 0), p.z);
             break;
           }
           case 'setVar': h.vars[a.name] = evaluate(a.value, h.vars); break;
@@ -247,9 +262,10 @@ export class EventRunner {
           case 'goTo': h.goTo(a.scene); return;
           case 'restart': h.restart(); return;
           case 'shake': h.shake(a.power ?? 8); break;
-          case 'burst': for (const t of this.pool(a.target, picked)) h.burst(t.x, t.y, a.color ?? '#ffffff'); break;
+          case 'burst': for (const t of this.pool(a.target, picked)) h.burst(t.x, t.y, a.color ?? '#ffffff', (t as unknown as { z?: number }).z); break;
           case 'playSound': h.playSound(a.sound); break;
-          case 'jump': for (const t of this.pool(a.target, picked)) t.behaviours.find((b) => b.jump)?.jump?.(); break;
+          case 'jump': for (const t of this.pool(a.target, picked)) (h.jump ? h.jump(t) : t.behaviours.find((b) => b.jump)?.jump?.()); break;
+          case 'showText': h.showText?.(fillText(a.text, h.vars), a.where ?? 'top'); break;
           case 'tween': for (const t of this.pool(a.target, picked)) h.tween(t, a.prop, Number(evaluate(a.value, h.vars, t)), Number(a.seconds) || 0.3); break;
           case 'log': h.log(fillText(a.text, h.vars)); break;
         }

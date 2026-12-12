@@ -8,6 +8,10 @@ import { Scene3D } from './Scene3D';
 import type { Actor3D } from './Actor3D';
 import { checkProject, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from '../projectfile';
 import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, type ScriptHooks } from '../scripting';
+import type { EventHost, EventRunner } from '../events';
+import type { Actor } from '../Actor';
+
+let eventsModule: Promise<typeof import('../events')> | undefined;
 
 /** @internal Build one 3D object of a project into a scene (used by the player and by the editor's 3D view). */
 export async function buildObject3D(scene: Scene3D, o: ProjectObject, assets: ProjectAsset[]): Promise<Actor3D | null> {
@@ -81,6 +85,10 @@ function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, 
     private named = new Map<string, Actor3D>();
     private common: Record<string, unknown> = {};
     private live = false;
+    private objs: Actor3D[] = [];
+    private events?: EventRunner;
+    private soundCache = new Map<string, Promise<{ play(): void }>>();
+    private texts = new Map<string, { set(v: string): void }>();
 
     /** The name of this scene (used by SCORM reporting). */
     readonly sceneName = ps.name;
@@ -111,16 +119,17 @@ function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, 
 
       for (const o of ps.objects) {
         const a = await buildObject3D(this, o, project.assets);
-        if (a) this.named.set(o.name, a);
+        if (a) { this.named.set(o.name, a); this.objs.push(a); }
       }
       // Physics and scripts once everything exists (so find() works everywhere).
       for (const o of ps.objects) {
         const a = this.named.get(o.name);
-        if (!a) continue;
-        if (o.body) await a.physics({ ...o.body, type: o.kind === 'ground' ? 'static' : o.body.type });
-        const h = compile(o.script, o.name, { self: a, ...this.common });
-        if (h.onHit) (a as Actor3D & { onHit?: (other: unknown) => void }).onHit = (other) => safe(o.name, () => h.onHit!(other), this.told);
-        this.hooks.push({ where: o.name, h, actor: a });
+        if (a) await this.setupObject(o, a);
+      }
+      if (ps.events?.some((e) => e.enabled !== false)) {
+        eventsModule ??= import('../events');
+        const { EventRunner } = await eventsModule;
+        this.events = new EventRunner(ps.events, this.eventHost(goTo));
       }
       this.hooks.push({ where: `scene ${ps.name}`, h: compile(ps.script, `scene ${ps.name}`, { self: this, ...this.common }) });
 
@@ -138,11 +147,81 @@ function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, 
       this.live = true;
     }
 
+    /** Physics and the script of one object (also for copies made during play). */
+    private async setupObject(o: ProjectObject, a: Actor3D): Promise<void> {
+      if (o.body) await a.physics({ ...o.body, type: o.kind === 'ground' ? 'static' : o.body.type });
+      const h = compile(o.script, o.name, { self: a, ...this.common });
+      if (h.onHit) a.onHit = (other) => safe(o.name, () => h.onHit!(other), this.told);
+      this.hooks.push({ where: o.name, h, actor: a });
+      if (h.create && this.live) safe(o.name, () => h.create!(), this.told);
+    }
+
+    /** Everything the event sheet needs from a 3D scene. */
+    private eventHost(goTo: (name: string) => void): EventHost {
+      const scene = this;
+      const as2 = (list: Actor3D[]) => list as unknown as Actor[];
+      const as3 = (a: Actor) => a as unknown as Actor3D;
+      return {
+        find: (target) => as2(target.startsWith('#') ? scene.withTag(target.slice(1)) : scene.objs.filter((a) => a.alive && a.data.objectName === target)),
+        vars: gameVars(scene.game, project),
+        input: scene.input,
+        pointer: () => scene.input.pointer,
+        screen: { width: scene.game.width, height: scene.game.height, toScreen: (x, y) => ({ x, y }) },
+        spawn: async (name, x, y, z) => {
+          const template = ps.objects.find((o) => o.name === name) ?? project.scenes.flatMap((s2) => s2.objects).find((o) => o.name === name);
+          if (!template) { console.warn(`[Roar.js] Cannot make a copy: no object called "${name}".`); return null; }
+          const o = { ...template, x, y, z: z ?? template.z };
+          const a = await buildObject3D(scene, o, project.assets);
+          if (!a) return null;
+          scene.objs.push(a);
+          await scene.setupObject(template, a);
+          return a as unknown as Actor;
+        },
+        goTo,
+        restart: () => { void scene.game.go(sceneFor3D(project, ps, byName)); },
+        shake: (p) => scene.shake(Math.min(1, p / 25)),
+        burst: (x, y, c, z) => scene.burst(x, y, z ?? 0, c),
+        playSound: (name) => {
+          const asset = project.assets.find((x) => x.name === name && x.type === 'sound');
+          if (!asset) return console.warn(`[Roar.js] No sound called "${name}".`);
+          let snd = scene.soundCache.get(name);
+          if (!snd) { snd = scene.sound(asset.url, { autoplay: false }); scene.soundCache.set(name, snd); }
+          void snd.then((x) => x.play());
+        },
+        tween: (t, prop, v, sec) => { scene.tween(t, { [prop]: v }, sec); },
+        log: (text) => console.info(`[Roar.js] ${text}`),
+        pick: () => scene.pick() as unknown as Actor | null,
+        offScreen: (a) => {
+          const c = scene.camera.cam;
+          const v = c.view, pr = c.projection, p = as3(a);
+          const w = [p.x, p.y, p.z, 1];
+          const vv = [0, 1, 2, 3].map((r) => v[r] * w[0] + v[4 + r] * w[1] + v[8 + r] * w[2] + v[12 + r] * w[3]);
+          const q = [0, 1, 2, 3].map((r) => pr[r] * vv[0] + pr[4 + r] * vv[1] + pr[8 + r] * vv[2] + pr[12 + r] * vv[3]);
+          return q[3] <= 0 || Math.abs(q[0] / q[3]) > 1.15 || Math.abs(q[1] / q[3]) > 1.15;
+        },
+        jump: (a) => {
+          const p = as3(a);
+          if (p.body) { if (p.body.onGround) p.body.push(0, 6, 0); }
+          else if (p.onGround || !p.gravity) { p.vy = 6; p.gravity = true; }
+        },
+        showText: (text, where) => {
+          let t = scene.texts.get(where);
+          if (!t) { t = scene.text(50, where === 'top' ? 8 : where === 'middle' ? 50 : 92, text, { fontSize: where === 'middle' ? 40 : 26, fontWeight: 700 }); scene.texts.set(where, t); }
+          t.set(text);
+        },
+      };
+    }
+
     update(dt: number) {
       for (const { where, h, actor } of [...this.hooks]) {
         if (!h.update || (actor && !actor.alive)) continue;
         safe(where, () => h.update!(dt), this.told);
       }
+      // Physics bodies know when they stand on something; events read it as onGround.
+      // (Destroyed objects are left out: their bodies are gone.)
+      if (this.objs.some((a) => !a.alive)) this.objs = this.objs.filter((a) => a.alive);
+      for (const a of this.objs) if (a.body) a.onGround = a.body.onGround;
+      this.events?.run(dt);
     }
   };
 }

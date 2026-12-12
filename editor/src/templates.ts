@@ -180,8 +180,30 @@ function update(dt) {
   }, { coins: 0 });
 }
 
+/** A 3D game made only with events (no code): catch the falling balls. */
+function ballCatch3d(): RoarProject {
+  return base3d('Ball Catch 3D', {
+    id: 'scene-main', name: 'Main', sky: { time: 'morning', clouds: 0.4 },
+    camera3d: { x: 0, y: 6, z: 10, look: { x: 0, y: 1.5, z: 0 }, mode: 'fixed' },
+    objects: [
+      { id: 'ground', name: 'Ground', kind: 'ground', x: 0, y: 0, z: 0, width: 30, color: '#6aa05a', rough: 0.9, body: { type: 'static' } },
+      { id: 'basket', name: 'Basket', kind: 'box', x: 0, y: 0.4, z: 0, width: 1.6, height: 0.6, depth: 1.2, color: '#9a6b3e', tags: ['player'] },
+      { id: 'ball', name: 'Ball', kind: 'sphere', x: 0, y: 9, z: 0, radius: 0.3, color: '#e8392f', metal: 0.2, rough: 0.3, tags: ['ball'], body: { type: 'dynamic', bounce: 0.4 } },
+    ],
+    events: [
+      { id: 'ev-start', conditions: [{ type: 'start' }], actions: [{ type: 'setVar', name: 'score', value: 0 }, { type: 'showText', text: 'Catch the balls! ← →', where: 'top' }] },
+      { id: 'ev-left', comment: 'Move the basket', conditions: [{ type: 'keyDown', key: 'left' }], actions: [{ type: 'add', target: 'Basket', prop: 'x', value: -0.12 }] },
+      { id: 'ev-right', conditions: [{ type: 'keyDown', key: 'right' }], actions: [{ type: 'add', target: 'Basket', prop: 'x', value: 0.12 }] },
+      { id: 'ev-drop', comment: 'A new ball every second', conditions: [{ type: 'every', seconds: 1 }], actions: [{ type: 'spawn', object: 'Ball', x: 'random(-4, 4)', y: 9 }] },
+      { id: 'ev-catch', comment: 'Caught one!', conditions: [{ type: 'overlaps', target: 'Basket', other: '#ball' }], actions: [{ type: 'burst', target: '#ball', color: '#ffc428' }, { type: 'destroy', target: '#ball' }, { type: 'addVar', name: 'score', value: 1 }, { type: 'showText', text: 'Score: {score}', where: 'top' }] },
+      { id: 'ev-miss', comment: 'Missed balls disappear', conditions: [{ type: 'compare', target: '#ball', prop: 'y', op: '<', value: 0.35 }], actions: [{ type: 'destroy', target: '#ball' }] },
+    ],
+  }, { score: 0 });
+}
+
 export const TEMPLATES: Template[] = [
   { id: 'empty3d', name: '3D: Empty world', about: 'Ground, sky and one box, ready for your 3D game.', learn: 'Moving and turning in 3D', colour: '#8ec5ff', make: empty3d },
+  { id: 'ballcatch3d', name: '3D: Ball Catch', about: 'Catch the falling balls with a basket — made with events, no code.', learn: 'Event sheets in 3D, copies, physics', colour: '#e8392f', make: ballCatch3d },
   { id: 'coinrun3d', name: '3D: Coin Run', about: 'Walk round a little world and collect six coins.', learn: 'x, y and z, scripts, a following camera', colour: '#ffc428', make: coinRun3d },
   { id: 'empty', name: 'Empty', about: 'A blank scene.', learn: 'Start from nothing', colour: '#5b5f66', make: () => newProject() },
   { id: 'platformer', name: 'Platformer', about: 'Run, double-jump and collect coins.', learn: 'Behaviours, solids, scripts', colour: '#f65602', make: starterProject },

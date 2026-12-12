@@ -6,7 +6,7 @@
  */
 import type { GameEvent, ProjectScene, RoarProject } from 'roar-engine';
 
-type F = 'target' | 'other' | 'at' | 'object' | 'key' | 'prop' | 'op' | 'value' | 'number' | 'text' | 'var' | 'scene' | 'sound' | 'color';
+type F = 'target' | 'other' | 'at' | 'object' | 'key' | 'prop' | 'op' | 'value' | 'number' | 'text' | 'var' | 'scene' | 'sound' | 'color' | 'where';
 /** Every condition and action the sheet understands, with its fields (? = may be left out). */
 export const SCHEMA: { conditions: Record<string, Record<string, F | `${F}?`>>; actions: Record<string, Record<string, F | `${F}?`>> } = {
   conditions: {
@@ -21,8 +21,17 @@ export const SCHEMA: { conditions: Record<string, Record<string, F | `${F}?`>>; 
     setText: { target: 'target', text: 'text' }, goTo: { scene: 'scene' }, restart: {}, shake: { power: 'number?' },
     burst: { target: 'target', color: 'color?' }, playSound: { sound: 'sound' }, jump: { target: 'target' },
     tween: { target: 'target', prop: 'prop', value: 'value', seconds: 'number' }, log: { text: 'text' },
+    showText: { text: 'text', where: 'where?' },
   },
 };
+
+/** The conditions and actions for this kind of game (3D games have no text objects; 2D games have no showText). */
+export function schemaFor(three: boolean): typeof SCHEMA {
+  const actions = { ...SCHEMA.actions };
+  delete actions[three ? 'setText' : 'showText'];
+  return { conditions: SCHEMA.conditions, actions };
+}
+const PROPS_3D = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'scale', 'visible'];
 const KEYS = ['left', 'right', 'up', 'down', 'jump', 'action', 'Space', 'Enter', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyE', 'KeyQ', 'KeyR', 'ShiftLeft'];
 const PROPS = ['x', 'y', 'vx', 'vy', 'rotation', 'scale', 'alpha', 'visible', 'flipX'];
 const OPS = ['=', '!=', '<', '<=', '>', '>='];
@@ -52,13 +61,15 @@ Reply with JSON only (no other words, no code fences), in this shape:
 {"events":[{"comment":"short plain English","conditions":[...],"actions":[...]}],"variables":{"name":startValue},"note":"one short sentence for the learner"}
 
 Conditions and actions, with their fields:
-${JSON.stringify(SCHEMA)}
+${JSON.stringify(schemaFor(project.game.mode === '3d'))}
 
 Field rules:
 - target/other/at: an object NAME from the scene, or "#tag" for every object with that tag. Picking works like Construct: after "overlaps Player #coin", actions on "#coin" act only on the coins that touched.
 - object (spawn): the NAME of an object to copy. spawn without "at" uses x and y as a place; with "at" they are an offset.
 - key: one of ${JSON.stringify(KEYS)} (or any KeyboardEvent.code such as "KeyF").
-- prop: one of ${JSON.stringify(PROPS)}. rotation is in degrees. y grows downwards; the screen is ${project.game.width} × ${project.game.height}.
+${project.game.mode === '3d'
+    ? `- This is a 3D game. prop: one of ${JSON.stringify(PROPS_3D)}. x, y and z are in metres; y is up; z is towards the camera (negative z is away). rx, ry and rz turn the object in degrees (ry turns it left and right). There are no text objects: show words with showText (where: top, middle or bottom). jump needs the object to have physics.`
+    : `- prop: one of ${JSON.stringify(PROPS)}. rotation is in degrees. y grows downwards; the screen is ${project.game.width} × ${project.game.height}.`}
 - op: one of ${JSON.stringify(OPS)}.
 - value: a number, true/false, or a small sum as text using variables, self.x and random(a, b), e.g. "score + 1", "random(40, 920)".
 - text: may show variables in braces, e.g. "Score: {score}".
@@ -101,7 +112,8 @@ export function cleanEvents(raw: any, project: RoarProject, scene: ProjectScene)
         return null;
       case 'object': return typeof v === 'string' && names.has(v) ? null : `there is no object "${v}" to copy`;
       case 'key': return typeof v === 'string' && /^(left|right|up|down|jump|action|[A-Z][A-Za-z0-9]+)$/.test(v) ? null : `"${v}" is not a key`;
-      case 'prop': return PROPS.includes(v) ? null : `"${v}" is not a property`;
+      case 'prop': return (project.game.mode === '3d' ? PROPS_3D : PROPS).includes(v) ? null : `"${v}" is not a property`;
+      case 'where': return ['top', 'middle', 'bottom'].includes(v) ? null : `"${v}" is not top, middle or bottom`;
       case 'op': return OPS.includes(v) ? null : `"${v}" is not a comparison`;
       case 'value': return ['number', 'string', 'boolean'].includes(typeof v) ? null : 'needs a value';
       case 'number': return typeof v === 'number' && Number.isFinite(v) ? null : 'needs a number';
@@ -133,7 +145,7 @@ export function cleanEvents(raw: any, project: RoarProject, scene: ProjectScene)
   const events: GameEvent[] = [];
   for (const e of Array.isArray(raw?.events) ? raw.events : []) {
     const conditions = (Array.isArray(e?.conditions) ? e.conditions : []).map((c: any) => cleanPart(c, SCHEMA.conditions, 'Condition'));
-    const actions = (Array.isArray(e?.actions) ? e.actions : []).map((a: any) => cleanPart(a, SCHEMA.actions, 'Action'));
+    const actions = (Array.isArray(e?.actions) ? e.actions : []).map((a: any) => cleanPart(a, schemaFor(project.game.mode === '3d').actions, 'Action'));
     // A condition that was dropped would change what the event means, so the whole event goes.
     if (conditions.some((c: any) => c === null) || !conditions.length) { dropped.push(`Left out "${e?.comment ?? 'an event'}" because one of its conditions could not be used`); continue; }
     const kept = actions.filter(Boolean);

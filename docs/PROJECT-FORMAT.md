@@ -165,4 +165,8 @@ playProject3D(project, { parent: '#game' });
 - Scene `camera3d`: where the game camera starts and what it looks at; `mode` fixed, follow (an object's id) or
   orbit (the player turns it with the mouse).
 - Scripts work as in 2D (`self`, `scene`, `input`, `find`, `findAll`, `vars`, `goTo` …), with 3D actors.
-  Event sheets and exports for 3D games come next.
+- **Event sheets** work in 3D too. Properties are `x`, `y`, `z`, `vx`, `vy`, `vz`, `rx`, `ry`, `rz`, `scale` and
+  `visible`. 3D games have no text objects, so they use the action `showText` (`text`, `where`: top, middle or
+  bottom) instead of `setText`. *Is clicked* picks the object under the mouse, *is off the screen* means out of the
+  camera's view, and *jumps* pushes an object with physics up when it stands on something.
+- 3D games export in every way except the Unity starter (see [Exporting](EXPORT.md)).

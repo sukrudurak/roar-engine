@@ -1,7 +1,7 @@
 // The AI helper keeps only events the sheet understands, for objects that exist, and reads replies with or without fences.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanEvents, parseReply, systemPrompt, SCHEMA } from '../editor/src/ai';
+import { cleanEvents, parseReply, systemPrompt, SCHEMA, schemaFor } from '../editor/src/ai';
 
 const project: any = {
   format: 'roar-project', version: 1, name: 'T', game: { width: 960, height: 540 }, assets: [{ id: 'a', name: 'ding', type: 'sound', url: '' }],
@@ -39,6 +39,22 @@ test('good events are kept; unknown objects, kinds and fields are dropped with a
 
 test('the prompt lists every condition and action and the scene objects', () => {
   const p = systemPrompt(project, scene);
-  for (const k of [...Object.keys(SCHEMA.conditions), ...Object.keys(SCHEMA.actions)]) assert.ok(p.includes(`"${k}"`), k);
+  const s2 = schemaFor(false);
+  for (const k of [...Object.keys(s2.conditions), ...Object.keys(s2.actions)]) assert.ok(p.includes(`"${k}"`), k);
+  assert.ok(!p.includes('"showText"'), '2D games have text objects instead');
   assert.ok(p.includes('"Player"') && p.includes('"coin"') && p.includes('"ding"') && p.includes('"Win"'));
+});
+
+test('3D games: the prompt explains metres and y up, offers showText not setText, and 3D properties pass', () => {
+  const p3 = { ...project, version: 2, game: { ...project.game, mode: '3d' as const } };
+  const prompt = systemPrompt(p3, scene);
+  assert.ok(prompt.includes('"showText"') && !prompt.includes('"setText"') && /metres; y is up/.test(prompt));
+  const r = cleanEvents({ events: [{ comment: 'spin', conditions: [{ type: 'everyFrame' }], actions: [
+    { type: 'add', target: 'Player', prop: 'ry', value: 2 },
+    { type: 'setText', target: 'Player', text: 'no' },
+    { type: 'showText', text: 'Score: {score}', where: 'top' },
+  ] }] }, p3, scene);
+  assert.equal(r.events.length, 1);
+  assert.deepEqual(r.events[0].actions.map((a) => a.type), ['add', 'showText']);
+  assert.ok(r.dropped.some((d) => /setText/.test(d)));
 });

@@ -260,7 +260,7 @@ npm run dev
 
 - **Phase 0** ✅ Game loop, scenes, shapes, input, tweens, demo game
 - **Phase 1** ✅ Sprite-sheet animations, tile maps, sound, camera, behaviours, real 2D physics
-- **Phase 2** ✅ Roar Engine editor in the browser (early): scene view, objects, inspector, assets, behaviours, physics, scripts, Play; **3D games** ✅ (New → 3D: a real 3D view with move / turn / size handles, shapes, `.glb` models, sky, game camera, 3D physics and scripts, played by `playProject3D`) — next: 3D event sheets and exports, tile maps
+- **Phase 2** ✅ Roar Engine editor in the browser (early): scene view, objects, inspector, assets, behaviours, physics, scripts, Play; **3D games** ✅ (New → 3D: a real 3D view with move / turn / size handles, shapes, `.glb` models, sky, game camera, 3D physics and scripts, played by `playProject3D`), with 3D event sheets and every export except the Unity starter — next: tile maps
 - **Phase 3** ✅ Event sheets (no-code logic) in the editor
 - **Phase 4** ✅ 3D mode on Roar's own renderer: every effect, sky, water, mirror, 3D text, gizmo, VR, .glb export and real 3D physics with joints and cars ([demo](https://sukrudurak.github.io/roar-engine/physics3d.html)), compressed .glb and .fbx ✅
 - **Phase 4b** 🎬 Roar Cinematic — part 1 ✅ film look (`cinematic()`, grading, sun rays, motion blur, lens fringes, bars), lenses, rack focus, hand-held camera, time-of-day skies, frame-by-frame film rendering ([demo](https://sukrudurak.github.io/roar-engine/cinematic.html)); part 2 ✅ shot lists, live clouds and storms with lightning, fire, flocks, dust, worn and rusty surfaces, snow lines; part 3 ✅ real 3D clouds, cloud shadows, grass, falling leaves and cloth — see [the plan](docs/CINEMATIC-PLAN.md)

@@ -10,6 +10,8 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - [Privacy page](docs/PRIVACY.md), security policy, contributing guide and code of conduct
 - **3D games export** as a web game (.zip, installable app), one HTML file, games websites, phone and desktop apps
   and Moodle (SCORM); `game.muted` for 3D games
+- **Event sheets for 3D games**, with 3D properties (z, rx, ry, rz) and a new **Show text on the screen** action;
+  new template **3D: Ball Catch** made only with events; the AI helper writes 3D events too
 
 ## 0.3.1 — 12 December 2026 · 3D games in the editor
 
