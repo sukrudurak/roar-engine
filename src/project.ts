@@ -9,7 +9,7 @@ import type { Actor, BehaviourName } from './Actor';
 import type { PhysicsBodyOptions } from './types2d';
 import type { Input } from './Input';
 import type { GameEvent, Value, EventRunner } from './events';
-import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, showStartError, type ScriptHooks } from './scripting';
+import { compile, gameVars, hex, lmsHelper, portal, portalHelper, prepareScripts, safe, showStartError, type ScriptHooks } from './scripting';
 
 export { PROJECT_FORMAT, PROJECT_VERSION, newProject, checkProject, projectNotes, LIMITS } from './projectfile';
 export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, ProjectTiles, Kind2D, Kind3D } from './projectfile';
@@ -38,6 +38,7 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
 
     async create() {
       if (ps.background) this.game.app.renderer.background.color = ps.background;
+      if (ps.script?.trim() || ps.objects.some((o) => o.script?.trim())) await prepareScripts();
       const needsPhysics = ps.objects.some((o) => o.physics);
       if (needsPhysics) await this.physics({ gravity: project.game.gravity ?? 980 });
 

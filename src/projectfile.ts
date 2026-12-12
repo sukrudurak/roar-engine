@@ -269,9 +269,12 @@ export function checkProject(p: any): string[] {
       ids.add(o.id);
       if (!str(o.name, 200)) bad(`${ow}: the name is not text.`);
       if (!(three ? KINDS_3D : KINDS_2D).includes(o.kind)) bad(`${ow}: "${String(o.kind).slice(0, 20)}" is not a ${three ? '3D' : '2D'} kind of object.`);
+      // Every object needs a place: x and y are required. Other numbers may be left out (they have defaults),
+      // but if they are there they must be real numbers.
+      for (const k of ['x', 'y'] as const) if (typeof o[k] !== 'number') bad(`${ow}: ${k} is missing (every object needs x and y).`);
       for (const [k, max] of Object.entries(NUMBERS)) {
         const v = o[k];
-        if (v === undefined || v === null) continue;
+        if (v === undefined) continue;
         if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > max) bad(`${ow}: ${k} must be a number between -${max} and ${max}.`);
       }
       if (o.text !== undefined && !str(o.text)) bad(`${ow}: the text is not text or is too long.`);

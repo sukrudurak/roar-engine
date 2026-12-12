@@ -12,23 +12,58 @@ export interface ScriptHooks {
   onHit?: (other: any) => void;
 }
 
+let guard: typeof import('./loopguard') | undefined;
+let guardLoading: Promise<void> | undefined;
+
+/**
+ * Load the loop guard (a JavaScript reader) before scripts are compiled. Players call this when a project has
+ * scripts, so games without scripts do not download it.
+ */
+export function prepareScripts(): Promise<void> {
+  return (guardLoading ??= import('./loopguard').then((m) => { guard = m; }));
+}
+
+/** Wrap a hook so a loop that never ends switches that hook off instead of freezing every frame. */
+function guarded<T extends (...a: any[]) => any>(f: T | undefined, name: string): T | undefined {
+  if (typeof f !== 'function') return undefined;
+  let off = false;
+  const stop = (e: unknown) => {
+    if ((e as Error)?.name !== 'LoopTooLong') return e;
+    off = true;
+    return new Error(`${(e as Error).message} Its ${name}() is switched off until the game starts again.`);
+  };
+  return ((...a: unknown[]) => {
+    if (off) return undefined;
+    try {
+      const r = f(...a);
+      return r && typeof (r as Promise<unknown>).then === 'function' ? (r as Promise<unknown>).catch((e) => { throw stop(e); }) : r;
+    } catch (e) {
+      throw stop(e);
+    }
+  }) as T;
+}
+
 /**
  * Turn script text into hooks. The code can use: self, scene, input, game, find(name), findAll(tag),
  * goTo(sceneName), asset(name), vars, lms (SCORM) and portal (games websites).
  */
 export function compile(code: string | undefined, where: string, vars: Record<string, unknown>): ScriptHooks {
   if (!code || !code.trim()) return {};
+  // Every loop gets a time check, so a loop that never ends cannot freeze the page (see loopguard.ts).
+  const loops = guard?.loopHelpers();
+  const body = (loops && guard!.guardLoops(code)) || code;
   const names = Object.keys(vars);
   try {
     const fn = new Function(
-      ...names,
-      `"use strict";\n${code}\n;return {
+      ...names, '__roarLoopStart', '__roarLoopTick',
+      `"use strict";\n${body}\n;return {
         create: typeof create === 'function' ? create : undefined,
         update: typeof update === 'function' ? update : undefined,
         onHit: typeof onHit === 'function' ? onHit : undefined,
       };`,
     );
-    return fn(...names.map((n) => vars[n]));
+    const hooks = fn(...names.map((n) => vars[n]), loops?.start ?? (() => [0, 0]), loops?.tick ?? (() => undefined)) as ScriptHooks;
+    return { create: guarded(hooks.create, 'create'), update: guarded(hooks.update, 'update'), onHit: guarded(hooks.onHit, 'onHit') };
   } catch (e) {
     console.error(`[Roar.js] The script of "${where}" has a mistake: ${(e as Error).message}`);
     return {};

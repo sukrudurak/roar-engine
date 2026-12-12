@@ -8,7 +8,7 @@ import { Scene3D } from './Scene3D';
 import type { Actor3D } from './Actor3D';
 import { PARTICLES, spotTarget } from './kinds3d';
 import { checkProject, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from '../projectfile';
-import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, showStartError, type ScriptHooks } from '../scripting';
+import { compile, gameVars, hex, lmsHelper, portal, portalHelper, prepareScripts, safe, showStartError, type ScriptHooks } from '../scripting';
 import type { EventHost, EventRunner } from '../events';
 import type { Actor } from '../Actor';
 
@@ -136,6 +136,7 @@ function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, 
     readonly sceneName = ps.name;
 
     async create() {
+      if (ps.script?.trim() || ps.objects.some((o) => o.script?.trim())) await prepareScripts();
       await setupWorld3D(this, project, ps);
       if (ps.objects.some((o) => o.body)) await this.physics({ gravity: project.game.gravity ?? 9.81 });
 

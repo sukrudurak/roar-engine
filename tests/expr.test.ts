@@ -63,3 +63,14 @@ test('text with {sums} is filled in one pass, and odd braces stay as they are', 
   fillText(`${'{a'.repeat(20000)}}`, vars);
   assert.ok(performance.now() - t0 < 200, 'long odd text is still quick');
 });
+
+test('=== and !== are strict; == stays friendly; a single = is not a sum', () => {
+  const v = { n: 5, s: '5' };
+  assert.equal(evaluateExpr('n === 5', v), true);
+  assert.equal(evaluateExpr('s === 5', v), false);
+  assert.equal(evaluateExpr('s == 5', v), true);
+  assert.equal(evaluateExpr('s = 5', v), 's = 5');   // = would be assignment in JavaScript: left as text
+  assert.equal(evaluateExpr('s !== 5', v), true);
+  assert.equal(evaluateExpr('s != 5', v), false);
+  assert.equal(evaluateExpr('n !== 5', v), false);
+});

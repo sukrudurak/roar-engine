@@ -53,7 +53,7 @@ function tokenize(src: string): string[] {
 
 const BIN: Record<string, number> = {
   '||': 1, or: 1, '&&': 2, and: 2,
-  '==': 3, '!=': 3, '===': 3, '!==': 3, '=': 3,
+  '==': 3, '!=': 3, '===': 3, '!==': 3,
   '<': 4, '<=': 4, '>': 4, '>=': 4,
   '+': 5, '-': 5, '*': 6, '/': 6, '%': 6,
 };
@@ -156,8 +156,11 @@ export function run(n: Node, vars: Record<string, unknown>, self?: object): Expr
         case '*': return Number(a) * Number(b);
         case '/': return Number(a) / Number(b);
         case '%': return Number(a) % Number(b);
-        case '==': case '===': case '=': return a == b; // eslint-disable-line eqeqeq
-        case '!=': case '!==': return a != b; // eslint-disable-line eqeqeq
+        // == and != are friendly for beginners ("5" == 5 is true); === and !== are strict, as in JavaScript.
+        case '==': return a == b; // eslint-disable-line eqeqeq
+        case '!=': return a != b; // eslint-disable-line eqeqeq
+        case '===': return a === b;
+        case '!==': return a !== b;
         case '<': return Number(a) < Number(b);
         case '<=': return Number(a) <= Number(b);
         case '>': return Number(a) > Number(b);

@@ -23,6 +23,22 @@ const noPhysics = {
   },
 };
 
+// Exported players read the loop guard from roar-loopguard.js (added only to games with scripts).
+const loopGuardFromFile = {
+  name: 'loop-guard-from-file',
+  setup(b) {
+    b.onResolve({ filter: /\/loopguard$/ }, () => ({ path: 'loopguard-from-file', namespace: 'roar-guard' }));
+    b.onLoad({ filter: /.*/, namespace: 'roar-guard' }, () => ({
+      contents: `const g = () => globalThis.__roarLoopGuard;
+export const LOOP_LIMIT_MS = 1500;
+export class LoopTooLong extends Error {}
+export const guardLoops = (...a) => (g() ? g().guardLoops(...a) : null);
+export const loopHelpers = () => (g() ? g().loopHelpers() : { start: () => [0, 0], tick: () => {} });`,
+      loader: 'js',
+    }));
+  },
+};
+
 // The 3D player without 3D physics (about 1.6 MB compressed less).
 const noPhysics3D = {
   name: 'no-physics-3d',
@@ -36,10 +52,11 @@ const noPhysics3D = {
 };
 
 for (const [file, plugins, entry] of [
-  ['roar-player.js', [noPhysics], 'player.ts'],
-  ['roar-player-physics.js', [], 'player.ts'],
-  ['roar-player-3d.js', [noPhysics3D, wasmBytesEsbuild], 'player3d.ts'],
-  ['roar-player-3d-physics.js', [wasmBytesEsbuild], 'player3d.ts'],
+  ['roar-player.js', [noPhysics, loopGuardFromFile], 'player.ts'],
+  ['roar-player-physics.js', [loopGuardFromFile], 'player.ts'],
+  ['roar-player-3d.js', [noPhysics3D, wasmBytesEsbuild, loopGuardFromFile], 'player3d.ts'],
+  ['roar-player-3d-physics.js', [wasmBytesEsbuild, loopGuardFromFile], 'player3d.ts'],
+  ['roar-loopguard.js', [], 'loopguard-entry.ts'],
   // The editor's Play preview (runs in a locked frame, see player/preview-core.ts).
   ['roar-preview.js', [noPhysics], 'preview.ts'],
   ['roar-preview-physics.js', [], 'preview.ts'],

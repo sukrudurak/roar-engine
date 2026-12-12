@@ -94,3 +94,11 @@ test('missing pictures and a lost camera target are notes, not errors', async ()
   assert.deepEqual(checkProject(p), []);
   assert.equal(projectNotes(p).length, 2);
 });
+
+test('every object needs x and y, and numbers cannot be null', () => {
+  const reasons = (p: any) => checkProject(p).join(' ');
+  let p: any = project3d(); delete p.scenes[0].objects[0].x; assert.match(reasons(p), /x is missing/);
+  p = project3d(); p.scenes[0].objects[0].y = null; assert.match(reasons(p), /y is missing/);
+  p = project3d(); p.scenes[0].objects[0].width = null; assert.match(reasons(p), /width must be a number/);
+  p = project3d(); delete p.scenes[0].objects[0].z; assert.deepEqual(checkProject(p), []);   // z has a default (0)
+});

@@ -15,7 +15,7 @@ import { MobileExport } from './MobileGuide';
 import { ScormExport } from './ScormExport';
 import { DesktopExport } from './DesktopExport';
 import { UnityExport } from './UnityExport';
-import { usesPhysics } from './Play';
+import { hasCode, usesPhysics } from './Play';
 import { SitesExport } from './SitesExport';
 
 type Kind = 'zip' | 'html' | 'sites' | 'mobile' | 'desktop' | 'scorm' | 'unity' | 'embed';
@@ -124,10 +124,12 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
 
   useEffect(() => {
     const file = playerFile(project);
-    Promise.all([fetch(`./player/${file}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText)))), fetch('./player/LICENSES.txt').then((r) => r.text())])
-      .then(([p, l]) => { setPlayer(p); setLicences(l); })
+    const text = (f: string) => fetch(`./player/${f}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText))));
+    // Games with Roar.js scripts also get the loop guard, so a loop that never ends cannot freeze the page.
+    Promise.all([text(file), text('LICENSES.txt'), hasCode(project) ? text('roar-loopguard.js') : Promise.resolve('')])
+      .then(([p, l, g]) => { setPlayer(g ? `${g}\n${p}` : p); setLicences(l); })
       .catch(() => setError('The Roar player could not be loaded. Check your internet connection and try again.'));
-  }, [physics, project.game.mode]);
+  }, [physics, project.game.mode, hasCode(project)]);
 
   const htmlSize = player ? player.length + projectJs.length + 2000 : 0;
   const zipList: [string, number][] = player

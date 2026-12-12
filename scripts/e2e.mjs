@@ -132,6 +132,31 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForTimeout(300);
       probing = false;
 
+      // A script with a loop that never ends: the loop is stopped, the game keeps going and Stop still works.
+      const LOOP = { ...PROBE, name: 'Loop', scenes: [{ ...PROBE.scenes[0], script: 'let n = 0; function update(dt) { n++; if (n === 30) { while (true) {} } }' }] };
+      await page.setInputFiles('input[type=file][accept*=json]', { name: 'loop.roar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(LOOP)) });
+      await page.waitForTimeout(800);
+      await page.click('[data-testid="play"]');
+      await page.click('[data-testid="play-ok"]');
+      let said = '';
+      for (let t = 0; t < 15000 && !/loop ran/.test(said); t += 500) { await page.waitForTimeout(500); said = (await page.locator('.play-console').allInnerTexts()).join(' '); }
+      check(/loop ran for more than/.test(said) && /switched off/.test(said), 'a loop that never ends is stopped and explained');
+      const lf = await playing(page, 5000);
+      const ticking = lf ? await lf.evaluate(() => new Promise((r) => { let k = 0; const f = () => (++k < 10 ? requestAnimationFrame(f) : r(true)); requestAnimationFrame(f); })) : false;
+      check(ticking === true, 'the game keeps running after the loop was stopped');
+      await page.click('[data-testid="stop"]');
+      check(await page.locator('[data-testid="play-area"]').count() === 0, 'Stop works after a stuck loop');
+
+      // Closed while playing (a frozen tab): next time the editor says so and asks before playing.
+      await page.evaluate(() => localStorage.setItem('roar-editor-playing', '1'));
+      await page.reload();
+      await page.waitForSelector('[data-testid="froze-note"]', { timeout: 20000 }).catch(() => undefined);
+      check(await page.locator('[data-testid="froze-note"]').count() === 1, 'after a frozen game the editor explains and keeps the project');
+      await page.click('[data-testid="froze-note"] button');
+      await page.click('[data-testid="play"]');
+      check(await page.locator('[data-testid="play-ask"]').count() === 1, 'and asks before playing it again');
+      await page.click('[data-testid="stop"]');
+
       // Export a web game, unzip it, serve it and play it.
       await newGame(page, 'catcher');
       await page.click('text=Export');
@@ -150,6 +175,26 @@ async function run(name, launcher, contextOpts, base) {
       await gp.close();
       game.server.close();
       await page.bringToFront();
+      await page.click('[data-testid="export-dialog"] .modal-head button');
+
+      // An exported game with a stuck loop is protected too (the loop guard ships with games that have scripts).
+      await page.setInputFiles('input[type=file][accept*=json]', { name: 'loop.roar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(LOOP)) });
+      await page.waitForTimeout(800);
+      await page.click('text=Export');
+      await page.click('[data-testid="kind-zip"]');
+      await page.waitForTimeout(500);
+      const ld = await Promise.all([page.waitForEvent('download'), page.click('[data-testid="export-download"]')]).then(([d]) => d);
+      const lz = unzipSync(new Uint8Array(await readFile(await ld.path())));
+      const lgame = await serve(Object.fromEntries(Object.entries(lz).map(([k, v]) => [k.replace(/^[^/]+\//, ''), Buffer.from(v)])));
+      const lp = await ctx.newPage();
+      const lsaid = [];
+      lp.on('console', (m) => lsaid.push(m.text()));
+      await lp.goto(`${lgame.base}/`);
+      for (let t = 0; t < 15000 && !lsaid.some((x) => /loop ran/.test(x)); t += 500) await lp.waitForTimeout(500);
+      const alive = await Promise.race([lp.evaluate(() => 1), new Promise((r) => setTimeout(() => r(0), 3000))]);
+      check(lsaid.some((x) => /loop ran for more than/.test(x)) && alive === 1, 'an exported game stops a loop that never ends and keeps running');
+      await lp.close();
+      lgame.server.close();
       await page.click('[data-testid="export-dialog"] .modal-head button');
 
       // Unity starter for a 3D game.

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen, Share2, CircleHelp } from 'lucide-react';
 import { checkProject, projectNotes } from 'roar-engine';
 import { useEditor, newId, uniqueName } from './store';
+import { saveNow } from './idb';
 import { SceneView } from './SceneView';
 import { SceneView3D } from './SceneView3D';
 import { Hierarchy } from './Hierarchy';
@@ -14,6 +15,9 @@ import { AssetsPanel } from './assets';
 import { PlayOverlay } from './Play';
 
 const UNTRUSTED = 'roar-editor-untrusted';
+/** Set while a game plays; still there at the next start means the game froze the tab and it was closed. */
+const PLAYING = 'roar-editor-playing';
+const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } } };
 import { EventSheet } from './EventSheet';
 import { ExportDialog } from './Export';
 import { NewProjectDialog } from './NewProject';
@@ -21,10 +25,20 @@ import { HelpDialog, firstVisit } from './Help';
 
 export function App() {
   const ed = useEditor();
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlayingState] = useState(false);
+  /** Save first, then play: if a game ever freezes the tab, nothing is lost. */
+  const setPlaying = (v: boolean | ((p: boolean) => boolean)) => setPlayingState((p) => {
+    const next = typeof v === 'function' ? v(p) : v;
+    if (next && !p && ed.project) void saveNow(ed.project);
+    store.set(PLAYING, next ? '1' : null);
+    return next;
+  });
   const [tab, setTab] = useState<'scene' | 'events'>('scene');
   const [exporting, setExporting] = useState(false);
   const [creating, setCreating] = useState(false);
+  // The last game stopped responding and the tab was closed: say so, and ask before playing that project again.
+  const [froze] = useState(() => { const f = store.get(PLAYING) === '1'; store.set(PLAYING, null); if (f) store.set('roar-editor-untrusted', '1'); return f; });
+  const [frozeNote, setFrozeNote] = useState(froze);
   // A project opened from a file may carry someone else's code: ask once before playing it.
   const [untrusted, setUntrustedState] = useState(() => { try { return localStorage.getItem(UNTRUSTED) === '1'; } catch { return false; } });
   const setUntrusted = (v: boolean) => { setUntrustedState(v); try { if (v) localStorage.setItem(UNTRUSTED, '1'); else localStorage.removeItem(UNTRUSTED); } catch { /* private mode */ } };
@@ -131,6 +145,13 @@ export function App() {
         </section>
         <Inspector ed={ed} />
       </main>
+      {frozeNote && (
+        <div className="freeze-note" role="alert" data-testid="froze-note">
+          Last time, the page closed while a game was playing (perhaps it stopped responding). Your project is safe: it was
+          saved before it played. Roar will ask before playing it again.
+          <button className="small" onClick={() => setFrozeNote(false)}>OK</button>
+        </div>
+      )}
       {help && <HelpDialog welcome={help === 'welcome'} onClose={() => setHelp(null)} onNew={() => setCreating(true)} />}
       {exporting && <ExportDialog project={project} onClose={() => setExporting(false)} />}
       {creating && <NewProjectDialog onClose={() => setCreating(false)} onPick={(p) => { ed.replace(p); setUntrusted(false); ed.select(null); setTab('scene'); setCreating(false); }} />}

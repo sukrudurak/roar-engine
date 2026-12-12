@@ -40,6 +40,7 @@ What Roar protects, from whom, and how. "Project" means a `.roar.json` file or a
 | A project someone shares runs code that steals your AI key, saved work or cookies | Anyone who shares a game | Play runs in a sandboxed frame with its own origin: no access to the editor's storage, page or cookies. Opened files with code ask first |
 | That code sends data away or loads more code | Same | The Play frame's security policy blocks every network request (tested: `fetch`, images and pages all refused) |
 | A "no-code" event sheet hides code | Same | Event values are worked out by a small calculator that only does maths (`src/expr.ts`), never run as code |
+| A script with a loop that never ends freezes the page | A mistake, or on purpose | Loops in scripts are stopped after 1.5 s (loop guard); work is saved before Play; a frozen tab is noticed next time |
 | A broken or huge file freezes or crashes the editor | Same, or by accident | Every file is checked (shape, kinds, numbers, limits, ids) before it opens or plays; models have a size limit |
 | An outside script is injected into the editor or site | A bug, or a compromised outside service | Every page has a content security policy: only this site's own code runs; the editor may contact only Anthropic's API (AI helper) and Roar Create only Hugging Face |
 | A dependency has a known security hole | Upstream libraries | `npm audit` runs on every push; Dependabot proposes updates; CodeQL scans the code weekly and on every change |
@@ -51,7 +52,7 @@ games from people you trust, as with any program.
 
 ## Security review (December 2026)
 
-An outside review of the code found 17 points. All were fixed in the release after 0.3.1:
+An outside review of the code found 17 points, and a second look found three more (ROAR-018, 021, 022). All were fixed:
 
 | Id | What was found | What changed |
 |---|---|---|
@@ -71,5 +72,8 @@ An outside review of the code found 17 points. All were fixed in the release aft
 | ROAR-014 | A scene that failed to load was not cleaned up | Failed scenes are cleared away and the game says why on screen |
 | ROAR-015 | No source maps | The package has source maps for Roar.js's own code |
 | ROAR-016 | A Python cache file was in the repository | Removed and ignored |
+| ROAR-018 | A script loop that never ends could freeze the page | Every loop in a script gets a time check (`src/loopguard.ts`, using the acorn parser): after 1.5 s it is stopped with a clear message and that hook is switched off; tested in four browsers and in exported games. Work is saved before Play, and after a frozen tab the editor says so and asks before playing again. A deliberately hidden loop (for example through `eval`) can still freeze the tab, because browsers run the Play frame on the editor's thread; it cannot read or change anything, and nothing is lost |
+| ROAR-021 | `===` and `!==` behaved like `==` and `!=` in event values | Now strict, as in JavaScript (`==` and `!=` stay friendly); a single `=` is left as text |
+| ROAR-022 | Objects without `x`/`y`, or numbers set to `null`, passed the file check | `x` and `y` are required; numbers that are present must be real numbers |
 | ROAR-017 | Graphics not checked on real devices | A [device check page](https://sukrudurak.github.io/roar-engine/check.html) and a [device list](docs/DEVICES.md) |
 

@@ -3,6 +3,14 @@
 Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
 [docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
 
+## Next (on GitHub, not yet on npm)
+
+- **Loop guard:** a loop in a script that never ends is stopped after 1.5 seconds with a clear message, instead of
+  freezing the page (in the editor and in exported games; games with scripts download 35 KB more)
+- The editor saves before Play, and if the page closed while a game was playing it says so and asks before playing again
+- Event values: `===` and `!==` are strict, as in JavaScript
+- Project files: every object needs `x` and `y`; numbers cannot be `null`
+
 ## 0.3.2 — 12 December 2026 · Safe, tested and measured
 
 - **2D games work on websites with a strict security policy** (no `eval` needed), such as school portals

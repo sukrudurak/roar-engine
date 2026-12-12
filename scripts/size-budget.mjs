@@ -16,6 +16,8 @@ const BUDGET = {
   'editor/public/player/roar-player-3d.js': 270,
   'editor/public/player/roar-player-physics.js': 1550,
   'editor/public/player/roar-player-3d-physics.js': 1950,
+  // Added to games that have Roar.js scripts.
+  'editor/public/player/roar-loopguard.js': 40,
 };
 let bad = 0;
 console.log('File                                         size (gzip)   limit');
