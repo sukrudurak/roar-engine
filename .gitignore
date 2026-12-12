@@ -7,3 +7,5 @@ demo-dist/
 editor/public/player/
 editor/mobile/.make-test-app.out.mjs
 test-app/
+__pycache__/
+*.pyc

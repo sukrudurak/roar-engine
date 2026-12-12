@@ -24,8 +24,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Nothing reaches the public site unless every check passes.
+      - name: Type check (engine and editor)
+        run: npm run check
+      - name: Unit tests
+        run: npm test
       - run: npm run build
       - run: npm run demo:build
+      - name: Browser smoke test (pages open, 2D and 3D games play in the locked frame)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run smoke
       - uses: actions/upload-pages-artifact@v3
         with:
           path: demo-dist

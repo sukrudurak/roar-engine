@@ -5,7 +5,8 @@ export default defineConfig({
   entry: ['src/index.ts', 'src/3d.ts', 'src/motion.ts'],
   format: ['esm', 'cjs'],
   dts: { compilerOptions: { stripInternal: true } },
-  sourcemap: false,
+  // Source maps let people see Roar.js's own code in the browser's developer tools (third-party code is left out to keep the package light).
+  sourcemap: true,
   clean: true,
   target: 'es2020',
   // The 2D renderer and the physics engine are built INTO Roar.js, so users install only one package.
