@@ -34,7 +34,7 @@ struct Frame {
   fogColor: vec4f,      // w: fog on
   fogRange: vec4f,      // x near, y far, z shadow bias, w shadow normal bias
   shadowInfo: vec4f,    // xy texel size, z number of sunlights, w number of bulbs
-  counts: vec4f,        // x number of spotlights
+  counts: vec4f,        // x number of spotlights, y sky picture's smallest level
   dirDir: array<vec4f, ${MAX_DIR}>,
   dirColor: array<vec4f, ${MAX_DIR}>,
   pointPos: array<vec4f, ${MAX_POINT}>,     // w: range
@@ -54,6 +54,8 @@ struct Draw {
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
+@group(0) @binding(3) var envMap: texture_2d<f32>;
+@group(0) @binding(4) var envSampler: sampler;
 @group(1) @binding(0) var<uniform> D: Draw;
 @group(1) @binding(1) var map: texture_2d<f32>;
 @group(1) @binding(2) var mapSampler: sampler;
@@ -164,6 +166,9 @@ fn toneMap(c0: vec3f, exposure: f32) -> vec3f {
   let b = c * (0.983729 * c + 0.4329510) + 0.238081;
   return clamp(outM * (a / b), vec3f(0.0), vec3f(1.0));
 }
+fn equirectUv(d: vec3f) -> vec2f {
+  return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI);
+}
 fn distanceFade(d: f32, range: f32) -> f32 {
   if (range <= 0.0) { return 1.0; }
   let r = clamp(1.0 - pow(d / range, 4.0), 0.0, 1.0);
@@ -269,8 +274,12 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   if (envStrength > 0.0) {
     let NoV = max(dot(N, V), 1e-4);
     let R = reflect(-V, N);
-    let env = vec3f(0.9 + 0.8 * clamp(R.y * 0.5 + 0.5, 0.0, 1.0)) * envStrength;
-    let envDiffuse = vec3f(1.35 + 0.4 * (N.y * 0.5 + 0.5)) * envStrength;
+    var env = vec3f(0.9 + 0.8 * clamp(R.y * 0.5 + 0.5, 0.0, 1.0)) * envStrength;
+    var envDiffuse = vec3f(1.35 + 0.4 * (N.y * 0.5 + 0.5)) * envStrength;
+#if ENV_MAP
+    env = textureSampleLevel(envMap, envSampler, equirectUv(R), rough * F.counts.y).rgb * envStrength;
+    envDiffuse = textureSampleLevel(envMap, envSampler, equirectUv(N), F.counts.y - 1.0).rgb * envStrength;
+#endif
     let c0 = vec4f(-1.0, -0.0275, -0.572, 0.022);
     let c1 = vec4f(1.0, 0.0425, 1.04, -0.04);
     let r = rough * c0 + c1;
@@ -321,4 +330,148 @@ struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f };
   return O(vec4f(xy * 2.0 - 1.0, 0.0, 1.0), vec2f(xy.x, 1.0 - xy.y));
 }
 @fragment fn fs(o: O) -> @location(0) vec4f { return textureSample(src, smp, o.uv); }
+`;
+
+const COLOR_OUT = /* wgsl */ `
+fn linearToSRGB(c0: vec3f) -> vec3f {
+  let c = max(c0, vec3f(0.0));
+  return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+}
+fn toneMap(c0: vec3f, exposure: f32) -> vec3f {
+  let inM = mat3x3f(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+  let outM = mat3x3f(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+  let c = inM * (c0 * exposure / 0.6);
+  let a = c * (c + 0.0245786) - 0.000090537;
+  let b = c * (0.983729 * c + 0.4329510) + 0.238081;
+  return clamp(outM * (a / b), vec3f(0.0), vec3f(1.0));
+}
+`;
+
+/** Round soft dots that keep their size on screen (particles, dust, rain). One small square per point. */
+export const POINTS = /* wgsl */ `
+${FRAME}
+${COLOR_OUT}
+struct PO { @builtin(position) clip: vec4f, @location(0) c: vec2f };
+@vertex fn vs(@builtin(vertex_index) vi: u32, @location(0) pos: vec3f) -> PO {
+  var corners = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(1, 1), vec2f(-1, -1), vec2f(1, 1), vec2f(-1, 1));
+  let c = corners[vi];
+  let mv = F.view * D.model * vec4f(pos, 1.0);
+  let clip = F.proj * mv;
+  let px = D.pbr.x * (D.pbr.y / max(-mv.z, 0.001));
+  return PO(vec4f(clip.xy + c * px / D.pbr.zw * clip.w, clip.zw), c * 0.5);
+}
+@fragment fn fs(o: PO) -> @location(0) vec4f {
+  let d = length(o.c);
+  if (d > 0.5) { discard; }
+  return vec4f(linearToSRGB(toneMap(D.color.rgb, F.cameraPos.w)), D.color.a * smoothstep(0.5, 0.35, d));
+}
+`;
+
+/** Pictures that always face the camera. */
+export const SPRITE = /* wgsl */ `
+${FRAME}
+${COLOR_OUT}
+struct SO { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) vi: u32) -> SO {
+  var corners = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(1, 1), vec2f(-1, -1), vec2f(1, 1), vec2f(-1, 1));
+  let c = corners[vi] * 0.5;
+  var centre = F.view * D.model * vec4f(0.0, 0.0, 0.0, 1.0);
+  centre = vec4f(centre.xy + c * D.pbr.xy, centre.zw);
+  return SO(F.proj * centre, c + 0.5);
+}
+@fragment fn fs(o: SO) -> @location(0) vec4f {
+  var c = D.color * textureSample(map, mapSampler, o.uv);
+  if (c.a < 0.01) { discard; }
+  return vec4f(linearToSRGB(toneMap(c.rgb, F.cameraPos.w)), c.a);
+}
+`;
+
+const SKY_COMMON = /* wgsl */ `
+const PI = 3.141592653589793;
+fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1, 0)), u.x), mix(hash(i + vec2f(0, 1)), hash(i + vec2f(1, 1)), u.x), u.y);
+}
+struct Q { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> Q {
+  let xy = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return Q(vec4f(xy * 2.0 - 1.0, 0.0, 1.0), vec2f(xy.x, 1.0 - xy.y));
+}
+`;
+
+/** The painted sky, baked into a 360° picture whenever it changes (same maths as SKY_BAKE_FS). */
+export const SKY_BAKE = /* wgsl */ `
+${SKY_COMMON}
+struct Sky { sun: vec4f, p: vec4f };   // p: x haze, y brightness
+@group(0) @binding(0) var<uniform> S: Sky;
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let lon = (q.uv.x - 0.5) * 2.0 * PI;
+  let lat = (0.5 - q.uv.y) * PI;
+  let d = vec3f(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+  let sun = normalize(S.sun.xyz);
+  let sunUp = clamp(sun.y, -0.3, 1.0);
+  let day = smoothstep(-0.15, 0.25, sunUp);
+  let low = (1.0 - smoothstep(0.0, 0.45, sunUp)) * smoothstep(-0.2, 0.0, sunUp);
+  let h = max(d.y, 0.0);
+  let zenith = mix(vec3f(0.01, 0.015, 0.04), vec3f(0.10, 0.28, 0.75), day);
+  var horizon = mix(vec3f(0.03, 0.04, 0.08), vec3f(0.62, 0.76, 0.95), day);
+  horizon = mix(horizon, vec3f(1.0, 0.52, 0.25), low * (0.75 * day + 0.25));
+  var col = mix(horizon, zenith, pow(h, 0.5));
+  col = mix(col, horizon * 1.1, S.p.x * exp(-h * 6.0));
+  let cosA = dot(d, sun);
+  let sunCol = mix(vec3f(1.0, 0.45, 0.2), vec3f(1.0, 0.95, 0.85), smoothstep(0.0, 0.5, sunUp));
+  col += sunCol * pow(max(cosA, 0.0), 12.0) * (0.25 + 0.5 * low) * day;
+  col += sunCol * pow(max(cosA, 0.0), 300.0) * 2.0 * day;
+  col += sunCol * smoothstep(0.9993, 0.9996, cosA) * 25.0 * smoothstep(-0.05, 0.02, sunUp);
+  let stars = step(0.997, hash(floor(vec2f(q.uv.x, 1.0 - q.uv.y) * vec2f(1024.0, 512.0)))) * (1.0 - smoothstep(-0.12, 0.0, sun.y)) * smoothstep(0.0, 0.2, d.y);
+  col += vec3f(stars) * 3.0;
+  if (d.y < 0.0) { col = mix(horizon * 0.35, vec3f(0.06, 0.06, 0.07) * (0.3 + day), smoothstep(0.0, 0.25, -d.y)); }
+  return vec4f(col * S.p.y, 1.0);
+}
+`;
+
+/** The sky behind everything, with live drifting clouds, storms and lightning (same maths as SKY_BG_FS). */
+export const SKY_BG = /* wgsl */ `
+${SKY_COMMON}
+${COLOR_OUT}
+struct Bg { invVP: mat4x4f, sun: vec4f, a: vec4f, b: vec4f };   // a: clouds, storm, flash, time · b: wind, brightness, plain, exposure
+@group(0) @binding(0) var<uniform> B: Bg;
+@group(0) @binding(1) var env: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+fn fbm(p0: vec2f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.02 + 3.1; a *= 0.5; } return v; }
+fn density(p: vec2f) -> f32 {
+  let cover = mix(B.a.x, 1.0, B.a.y * 0.85);
+  return smoothstep(1.0 - cover * 0.8, 1.25 - cover * 0.8, fbm(p));
+}
+fn equirectUv(d: vec3f) -> vec2f { return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI); }
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let ndc = vec2f(q.uv.x * 2.0 - 1.0, (1.0 - q.uv.y) * 2.0 - 1.0);
+  let p = B.invVP * vec4f(ndc, 1.0, 1.0);
+  let n = B.invVP * vec4f(ndc, 0.0, 1.0);
+  let d = normalize(p.xyz / p.w - n.xyz / n.w);
+  var c = textureSampleLevel(env, smp, equirectUv(d), 0.0).rgb;
+  let clouds = B.a.x; let storm = B.a.y; let flash = B.a.z; let time = B.a.w; let wind = B.b.x; let bright = B.b.y;
+  if (B.b.z < 0.5) {
+    c = mix(c, vec3f(0.16, 0.17, 0.2) * bright, storm * 0.7);
+    if (d.y > 0.0 && (clouds > 0.0 || storm > 0.0)) {
+      let at = d.xz / (d.y + 0.08) * 1.3 + vec2f(time * 0.012, time * 0.004) * wind;
+      let dens = density(at);
+      let sun = normalize(B.sun.xyz);
+      let toSun = normalize(sun.xz + 1e-4) * 0.12;
+      let shade = density(at + toSun) * 0.6 + density(at + toSun * 2.0) * 0.4;
+      let day = smoothstep(-0.15, 0.25, sun.y);
+      let low = (1.0 - smoothstep(0.0, 0.45, sun.y)) * smoothstep(-0.2, 0.0, sun.y);
+      let lit = mix(vec3f(1.0), vec3f(1.0, 0.62, 0.42), low) * (0.75 + 0.5 * max(dot(d, sun), 0.0));
+      let dark = mix(vec3f(0.32, 0.34, 0.4), vec3f(0.42, 0.3, 0.32), low);
+      var cloud = mix(lit, dark, clamp(shade * 0.9 + storm * 0.6, 0.0, 1.0));
+      cloud *= mix(0.04, 1.0, day) * (1.0 - storm * 0.55) * bright;
+      cloud += vec3f(0.75, 0.8, 1.0) * flash * dens * 3.0;
+      c = mix(c, cloud, dens * smoothstep(0.0, mix(0.12, 0.03, storm), d.y) * 0.97);
+    }
+    c += vec3f(0.6, 0.65, 0.8) * flash * 0.25;
+    return vec4f(linearToSRGB(toneMap(c, B.b.w)), 1.0);
+  }
+  return vec4f(linearToSRGB(c), 1.0);
+}
 `;
