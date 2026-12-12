@@ -8,7 +8,7 @@ import { Scene3D } from './Scene3D';
 import type { Actor3D } from './Actor3D';
 import { PARTICLES, spotTarget } from './kinds3d';
 import { checkProject, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from '../projectfile';
-import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, type ScriptHooks } from '../scripting';
+import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, showStartError, type ScriptHooks } from '../scripting';
 import type { EventHost, EventRunner } from '../events';
 import type { Actor } from '../Actor';
 
@@ -144,7 +144,7 @@ function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, 
         if (!target) return console.warn(`[Roar.js] No scene called "${name}".`);
         const next = sceneFor3D(project, target, byName);
         const p = portal();
-        void (p?.between ? p.between(() => this.game.go(next)) : this.game.go(next));
+        void Promise.resolve(p?.between ? p.between(() => this.game.go(next)) : this.game.go(next)).catch(() => undefined);
       };
       this.common = {
         scene: this,
@@ -220,7 +220,7 @@ function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, 
           return a as unknown as Actor;
         },
         goTo,
-        restart: () => { void scene.game.go(sceneFor3D(project, ps, byName)); },
+        restart: () => { void scene.game.go(sceneFor3D(project, ps, byName)).catch(() => undefined); },
         shake: (p) => scene.shake(Math.min(1, p / 25)),
         burst: (x, y, c, z) => scene.burst(x, y, z ?? 0, c),
         playSound: (name) => {
@@ -289,6 +289,6 @@ export function playProject3D(project: RoarProject, opts: { parent?: HTMLElement
   void game.start(sceneFor3D(project, first, byName)).then(() => {
     opts.onReady?.(game);
     portal()?.ready?.(game);
-  });
+  }, (e) => showStartError(game.canvas, e));
   return game;
 }

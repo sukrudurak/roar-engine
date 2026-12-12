@@ -102,6 +102,9 @@ export class GpuRenderer {
   private drawGroups = new Map<string, GPUBindGroup>();
   private mipPipelines = new Map<string, GPURenderPipeline>();
 
+  /** @internal Resolves if the graphics card stops (driver reset, card unplugged, too much memory). */
+  get lost(): Promise<{ reason?: string; message?: string }> { return this.device.lost as Promise<{ reason?: string; message?: string }>; }
+
   constructor(private device: GPUDevice, canvas?: HTMLCanvasElement) {
     this.canvas = canvas ?? document.createElement('canvas');
     this.ctx = this.canvas.getContext('webgpu') as GPUCanvasContext;
@@ -1223,7 +1226,8 @@ export class GpuRenderer {
 
 /** Make a WebGPU renderer, or null when WebGPU cannot be used here. */
 export async function makeGpuRenderer(canvas?: HTMLCanvasElement, opts: { allowSoftware?: boolean } = {}): Promise<GpuRenderer | null> {
-  const adapter = await webgpuAdapter();
+  let adapter: GPUAdapter | null;
+  try { adapter = await webgpuAdapter(); } catch (e) { console.warn('[Roar.js] WebGPU could not start, using WebGL 2:', e); return null; }
   if (!adapter) return null;
   // A WebGPU drawn by the processor alone is slower than WebGL, so 'auto' only takes a real graphics card.
   const a = adapter as GPUAdapter & { isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean } };

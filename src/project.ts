@@ -9,7 +9,7 @@ import type { Actor, BehaviourName } from './Actor';
 import type { PhysicsBodyOptions } from './types2d';
 import type { Input } from './Input';
 import type { GameEvent, Value, EventRunner } from './events';
-import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, type ScriptHooks } from './scripting';
+import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, showStartError, type ScriptHooks } from './scripting';
 
 export { PROJECT_FORMAT, PROJECT_VERSION, newProject, checkProject, projectNotes, LIMITS } from './projectfile';
 export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, ProjectTiles, Kind2D, Kind3D } from './projectfile';
@@ -21,7 +21,8 @@ let eventsModule: Promise<typeof import('./events')> | undefined;
 /** Change scene; on a games website this is a natural break for an advert. */
 function changeScene(game: Game, next: new () => Scene): void {
   const p = portal();
-  void (p?.between ? p.between(() => game.go(next)) : game.go(next));
+  // A scene that cannot start is reported by go() and cleared away; the game keeps running.
+  void Promise.resolve(p?.between ? p.between(() => game.go(next)) : game.go(next)).catch(() => undefined);
 }
 
 /** Build a Scene class from one project scene. */
@@ -224,6 +225,6 @@ export function playProject(project: RoarProject, opts: { parent?: HTMLElement |
   void game.start(sceneFor(project, first, byName)).then(() => {
     opts.onReady?.(game);
     portal()?.ready?.(game);
-  });
+  }, (e) => showStartError(game.canvas, e));
   return game;
 }

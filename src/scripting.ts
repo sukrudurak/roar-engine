@@ -101,3 +101,15 @@ export function portalHelper() {
   };
 }
 
+
+/** @internal Show why a game could not start, on the page where the game would be (the reason is already in the console). */
+export function showStartError(canvas: HTMLElement | undefined, e: unknown): void {
+  const box = canvas?.parentElement;
+  if (!box) return;
+  const note = document.createElement('div');
+  note.setAttribute('role', 'alert');
+  note.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:16px system-ui,sans-serif;color:#fff;background:#05060ccc;z-index:5';
+  note.textContent = `This game could not start: ${String((e as Error)?.message ?? e).replace('[Roar.js] ', '')}`;
+  if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+  box.appendChild(note);
+}

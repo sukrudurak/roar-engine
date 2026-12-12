@@ -118,9 +118,9 @@ export class Game3D {
     if (this.destroyed) return;
     this.destroyed = true;
     await this.gpuReady?.catch(() => undefined);
-    this.pending = undefined;
-    try { this.scene?.teardown(); } catch { /* already gone */ }
-    this.scene = undefined;
+    if (this.pending) this.drop(this.pending);
+    if (this.scene) this.drop(this.scene);
+    this.pending = this.scene = undefined;
     window.removeEventListener('resize', this.onWindowResize);
     this.input.destroy();
     const r = this.renderer as unknown as { destroy?: () => void };
@@ -136,9 +136,16 @@ export class Game3D {
 
   /** Swap in the WebGPU renderer when the browser can run it (its code downloads only then). */
   private async useWebGpu(allowSoftware: boolean): Promise<void> {
-    const { makeGpuRenderer } = await import('../engine3d/gpu/GpuRenderer');
-    const gpu = await makeGpuRenderer(undefined, { allowSoftware });
+    let gpu: Awaited<ReturnType<typeof import('../engine3d/gpu/GpuRenderer')['makeGpuRenderer']>>;
+    try {
+      const { makeGpuRenderer } = await import('../engine3d/gpu/GpuRenderer');
+      gpu = await makeGpuRenderer(undefined, { allowSoftware });
+    } catch (e) {
+      console.warn('[Roar.js] WebGPU could not start, using WebGL 2:', e);
+      return; // the WebGL 2 renderer made at the start keeps drawing
+    }
     if (!gpu) return;
+    if (this.destroyed) { gpu.destroy(); return; }
     const old = this.renderer;
     gpu.setPixelRatio(old.getPixelRatio());
     gpu.shadows = old.shadows;
@@ -151,6 +158,12 @@ export class Game3D {
     this.input = new Input(gpu.canvas, this.width, this.height);
     this.resize();
     old.domElement.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    // If the graphics card stops (a driver reset, for example), carry on with WebGL 2.
+    void gpu.lost.then((info) => {
+      if (this.destroyed || info?.reason === 'destroyed' || (this.renderer as unknown) !== gpu) return;
+      console.warn(`[Roar.js] The graphics card stopped (${info?.message || 'device lost'}); switching to WebGL 2.`);
+      void this.useWebGl().catch((e) => console.error('[Roar.js] Could not switch to WebGL 2:', e));
+    });
   }
 
   /**
@@ -179,7 +192,7 @@ export class Game3D {
     this.input.destroy();
     this.input = new Input(gl.domElement, this.width, this.height);
     this.resize();
-    gpu.destroy();
+    try { gpu.destroy(); } catch { /* a lost card may already be gone */ }
   }
 
   /** The game's <canvas> element. */
@@ -189,13 +202,17 @@ export class Game3D {
 
   /** Start the game with its first scene. */
   async start(first: Scene3DClass | Scene3D): Promise<void> {
-    await this.gpuReady;
+    await this.gpuReady?.catch(() => undefined); // WebGPU trouble never stops a game: WebGL 2 is already there
     await this.go(first);
   }
 
   /** Change to another scene. */
   async go(next: Scene3DClass | Scene3D): Promise<void> {
-    if (this.scene) this.scene.teardown();
+    // Clear away the scene on screen and any scene still getting ready (the newest change wins).
+    if (this.scene) this.drop(this.scene);
+    if (this.pending) this.drop(this.pending);
+    this.pending = undefined;
+    if (this.destroyed) return;
     this.onFrame.clear();
     this.afterRender.clear();
     this.onResize.clear();
@@ -208,13 +225,30 @@ export class Game3D {
     scene.setup(this);
     this.pending = scene;
     this.resize();
-    await scene.create();
-    if (this.pending !== scene) return; // another go() started while this one loaded
+    try {
+      await scene.create();
+    } catch (e) {
+      if (this.pending !== scene || this.destroyed) return; // a newer change already cleared it away
+      this.pending = undefined;
+      this.drop(scene);
+      console.error(`[Roar.js] The scene could not start: ${(e as Error)?.message ?? e}`);
+      throw e;
+    }
+    if (this.pending !== scene || this.destroyed) { this.drop(scene); return; } // another go() started while this one loaded
+    this.pending = undefined;
     this.scene = scene;
     this.resize();
   }
 
   private pending?: Scene3D;
+  private dropped = new WeakSet<Scene3D>();
+
+  /** Stop a scene and free what it made (once). */
+  private drop(scene: Scene3D): void {
+    if (this.dropped.has(scene)) return;
+    this.dropped.add(scene);
+    try { scene.teardown(); } catch (e) { console.warn('[Roar.js] Cleaning up a scene:', e); }
+  }
 
   // ---------- Loop ----------
 

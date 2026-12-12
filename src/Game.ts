@@ -117,8 +117,9 @@ export class Game {
     await this.ready;
     if (this.destroyed) return;
     this.destroyed = true;
-    this.scene?.teardown();
-    this.scene = undefined;
+    if (this.scene) this.drop(this.scene);
+    if (this.loading) this.drop(this.loading);
+    this.scene = this.loading = undefined;
     window.removeEventListener('resize', this.onResize);
     this.input.destroy();
     this.app.destroy(true, { children: true });
@@ -147,20 +148,45 @@ export class Game {
     await this.go(first);
   }
 
-  /** Change to another scene. */
+  /** Change to another scene. If another change starts before this one finishes, the newest one wins. */
   async go(next: SceneClass | Scene): Promise<void> {
     await this.ready;
-    if (this.scene) {
-      this.scene.teardown();
-      this.app.stage.removeChild(this.scene.stage);
-      this.scene.stage.destroy({ children: true });
-    }
+    const id = ++this.changes;
+    // Clear away the scene on screen and any scene still getting ready.
+    if (this.scene) this.drop(this.scene);
+    if (this.loading) this.drop(this.loading);
+    this.scene = this.loading = undefined; // no updates while the new scene is loading
     if (this.destroyed) return;
     const scene = typeof next === 'function' ? new next() : next;
     scene.game = this;
-    this.scene = undefined; // no updates while the new scene is loading
+    this.loading = scene;
     this.app.stage.addChild(scene.stage);
-    await scene.create();
+    try {
+      await scene.create();
+    } catch (e) {
+      if (id !== this.changes || this.destroyed) return; // a newer change already cleared it away
+      this.loading = undefined;
+      this.drop(scene);
+      console.error(`[Roar.js] The scene could not start: ${(e as Error)?.message ?? e}`);
+      throw e;
+    }
+    if (id !== this.changes || this.destroyed) { this.drop(scene); return; } // a newer scene was asked for
+    this.loading = undefined;
     this.scene = scene;
+  }
+
+  private changes = 0;
+  private loading?: Scene;
+  private dropped = new WeakSet<Scene>();
+
+  /** Stop a scene and free what it made (once). */
+  private drop(scene: Scene): void {
+    if (this.dropped.has(scene)) return;
+    this.dropped.add(scene);
+    try { scene.teardown(); } catch (e) { console.warn('[Roar.js] Cleaning up a scene:', e); }
+    if (!scene.stage.destroyed) {
+      this.app.stage.removeChild(scene.stage);
+      scene.stage.destroy({ children: true });
+    }
   }
 }
