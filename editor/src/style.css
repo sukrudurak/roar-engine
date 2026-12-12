@@ -235,3 +235,15 @@ input.bad { border-color: var(--coral); }
 .tpl-card span { font-size: 12px; opacity: 0.85; }
 .tpl-card small { font-size: 11px; opacity: 0.6; }
 .tpl-thumb { width: 100%; height: auto; border-radius: 8px; display: block; margin-bottom: 4px; }
+
+/* AI helper on the event sheet */
+.ai-open { margin-left: auto; }
+.ai-panel { margin: 8px 0 12px; padding: 12px; border: 1px solid #b388ff66; border-radius: 12px; background: #b388ff12; display: flex; flex-direction: column; gap: 8px; }
+.ai-head { display: flex; justify-content: space-between; align-items: center; }
+.ai-head b { display: flex; gap: 6px; align-items: center; }
+.ai-panel textarea { width: 100%; resize: vertical; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: #0006; color: inherit; }
+.ai-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.ai-row .field { flex: 1; min-width: 200px; }
+.ai-result { display: flex; flex-direction: column; gap: 6px; }
+.ai-ev { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: #0004; font-size: 12px; }
+.ai-ev span { opacity: 0.8; font-family: ui-monospace, monospace; }

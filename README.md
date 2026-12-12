@@ -50,6 +50,8 @@ Build games in the browser, nothing to install: [open the editor](https://sukrud
 - **Objects:** boxes, balls, text and pictures (sprite sheets with animations). Drag pictures from your computer straight in.
 - **Inspector:** position, look, tags, ready-made behaviours, real physics and a **Roar.js script** for each object — like C# scripts on Unity objects.
 - **Events tab (no code):** rows like *When Player touches #coin → Destroy #coin, Add 1 to score*. Game-wide variables, picking like Construct, sums such as `score + 1`, `{score}` in text.
+- **New → templates:** start from a ready game (Platformer, Fruit Catcher, Gem Hunt, Star Shooter) or an empty scene.
+- **Describe it (AI):** write *"when the player touches a coin, add 1 to score"* and Claude writes the events with your own API key; you see them first, and anything that does not fit the scene is left out with a reason.
 - **Scenes:** several scenes, a start scene, camera follow and zoom, scene scripts.
 - **Play / Stop** runs the real engine inside the editor; script mistakes appear in a console strip.
 - **Export:** a web game `.zip` (itch.io, any website, offline), an **installable phone app (PWA)**, one HTML file, embed code, **ready packs for itch.io, Poki and CrazyGames** (with advert breaks between scenes), a **phone app project** (Android app and iPhone test build), a **desktop app project** (Windows, Mac, Linux) — both built free on GitHub — a **Moodle SCORM package** that sends scores to the gradebook, or a **Unity 6 starter** where event sheets become C#. A step-by-step Export Guide helps — see [exporting](docs/EXPORT.md).
@@ -263,7 +265,7 @@ npm run dev
 - **Phase 4** ✅ 3D mode on Roar's own renderer: every effect, sky, water, mirror, 3D text, gizmo, VR, .glb export and real 3D physics with joints and cars ([demo](https://sukrudurak.github.io/roar-engine/physics3d.html)), compressed .glb and .fbx ✅
 - **Phase 4b** 🎬 Roar Cinematic — part 1 ✅ film look (`cinematic()`, grading, sun rays, motion blur, lens fringes, bars), lenses, rack focus, hand-held camera, time-of-day skies, frame-by-frame film rendering ([demo](https://sukrudurak.github.io/roar-engine/cinematic.html)); part 2 ✅ shot lists, live clouds and storms with lightning, fire, flocks, dust, worn and rusty surfaces, snow lines; part 3 ✅ real 3D clouds, cloud shadows, grass, falling leaves and cloth — see [the plan](docs/CINEMATIC-PLAN.md)
 - **Phase 6** ✅ Web, PWA, single file, games websites (itch.io, Poki, CrazyGames with advert breaks), phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
-- **Phase 5** Templates and an AI helper
+- **Phase 5** ✅ templates and the AI helper (*Describe it*) in the editor — later: cloud save
 - **Phase 7** 🦴 Roar Rig: automatic rigging, skin weights, retargeting and validation — see [the plan](docs/ROAR-RIG-PLAN.md)
 - **Phase 8** ⚡ WebGPU for 2D and 3D, with automatic WebGL 2 fallback — see [the plan](docs/WEBGPU-PLAN.md)
 - **Phase 9 (idea, last)** 🪄 Roar Create: upload a T-pose image and get a rigged 3D character — see [the idea](docs/ROAR-CREATE-PLAN.md)

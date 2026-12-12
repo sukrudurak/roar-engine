@@ -5,6 +5,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import type { Action, Condition, GameEvent, Value } from 'roar-engine';
 import { newId, type Editor } from './store';
+import { AiHelper } from './AiHelper';
 
 type Field = { key: string; kind: 'target' | 'object' | 'key' | 'prop' | 'op' | 'value' | 'text' | 'scene' | 'sound' | 'var' | 'color' | 'number' };
 type Spec = { label: string; group: string; parts: (string | Field)[]; make: () => any };
@@ -127,6 +128,7 @@ export function EventSheet({ ed }: { ed: Editor }) {
           else if (name) window.alert('Use letters, numbers and _ only, starting with a letter.');
         }}><Plus size={13} /> Variable</button>
       </div>
+      <AiHelper ed={ed} />
 
       {!events.length && (
         <div className="ev-empty">
