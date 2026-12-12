@@ -8,8 +8,8 @@ import { starterProject } from './starter';
 
 export type Kind = ProjectObject['kind'];
 
-let counter = Date.now() % 100000;
-export const newId = (prefix: string) => `${prefix}-${(counter++).toString(36)}`;
+export { newId } from './ids';
+import { newId } from './ids';
 
 /** Defaults for a new object of each kind. */
 export function makeObject(kind: Kind, x: number, y: number, name: string, extra: Partial<ProjectObject> = {}): ProjectObject {
@@ -56,6 +56,8 @@ export function useEditor() {
   const [sceneId, setSceneId] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  // true when the last autosave failed (storage full or blocked): the editor says so instead of showing an old "Saved".
+  const [saveFailed, setSaveFailed] = useState(false);
   const hist = useRef<History>({ past: [], future: [], lastTime: 0 });
   const [, bump] = useState(0);
 
@@ -75,7 +77,7 @@ export function useEditor() {
   // Save automatically a moment after every change.
   useEffect(() => {
     if (!project) return;
-    const t = setTimeout(() => void saveNow(project).then((ok) => ok && setSavedAt(Date.now())), 500);
+    const t = setTimeout(() => void saveNow(project).then((ok) => { setSaveFailed(!ok); if (ok) setSavedAt(Date.now()); }), 500);
     return () => clearTimeout(t);
   }, [project]);
 
@@ -156,6 +158,7 @@ export function useEditor() {
     sceneId: scene?.id ?? '',
     selected,
     savedAt,
+    saveFailed,
     canUndo: hist.current.past.length > 0,
     canRedo: hist.current.future.length > 0,
     setSceneId,

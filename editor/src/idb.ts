@@ -24,6 +24,8 @@ export async function saveNow(p: RoarProject): Promise<boolean> {
       tx.objectStore(STORE).put(p, KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      // A full disk or quota aborts the transaction without an error event (ROAR-039).
+      tx.onabort = () => reject(tx.error ?? new Error('Saving was stopped.'));
     });
     db.close();
     return true;

@@ -102,7 +102,13 @@ two.start(Play).then(async () => {
   class World extends Scene3D { create() { this.sun(5, 10, 5); this.box(0, 1, 0, 1); this.camera.moveTo(0, 2, 5).lookAt(0, 1, 0); } }
   const three = new Game3D({ width: 320, height: 240, parent: '#three', renderer: 'webgl' });
   await three.start(World);
-  (window as any).ready = { two: two.rendererName, three: three.rendererName, canvases: document.querySelectorAll('canvas').length };
+  const canvases = document.querySelectorAll('canvas').length;
+  // ROAR-036: both games say when they have been destroyed.
+  const before = [two.isDestroyed, three.isDestroyed];
+  (window as any).ready = { two: two.rendererName, three: three.rendererName, canvases };
+  await three.destroy();
+  await two.destroy();
+  (window as any).destroyed = { before, after: [two.isDestroyed, three.isDestroyed] };
 });
 `);
 const build = tryRun('npx', ['vite', 'build', '--logLevel', 'error'], app);
@@ -137,6 +143,8 @@ if (build.ok) {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     const ready = await page.waitForFunction(() => window.ready, null, { timeout: 45000 }).then((h) => h.jsonValue()).catch(() => null);
     check(!!ready && ready.two === 'webgl' && ready.three === 'webgl' && ready.canvases === 2, `${name}: the built 2D game runs and loads its 3D part on demand (${JSON.stringify(ready)})`);
+    const destroyed = await page.waitForFunction(() => window.destroyed, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
+    check(JSON.stringify(destroyed) === JSON.stringify({ before: [false, false], after: [true, true] }), `${name}: Game and Game3D both report isDestroyed (${JSON.stringify(destroyed)})`);
     check(errors.length === 0, `${name}: no errors in the built game${errors.length ? `: ${errors[0]}` : ''}`);
     await browser.close();
   }

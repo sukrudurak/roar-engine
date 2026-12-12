@@ -6,9 +6,8 @@ import type { BehaviourName } from './Actor';
 import type { PhysicsBodyOptions } from './types2d';
 import type { GameEvent, Value } from './events';
 
-export const PROJECT_FORMAT = 'roar-project';
-/** The newest file version this engine reads. 2D projects are saved as 1; 3D projects (game.mode '3d') as 2. */
-export const PROJECT_VERSION = 2;
+import { PROJECT_FORMAT, PROJECT_VERSION } from './projectformat';
+export { PROJECT_FORMAT, PROJECT_VERSION };
 
 /** A picture or a sound the game uses. url can be a web address or a data: URL. */
 export interface ProjectAsset {

@@ -5,7 +5,7 @@
 import type { ProjectObject } from 'roar-engine';
 import type { Editor } from './store';
 import { CodeBox } from './CodeBox';
-import { Colour, Num } from './Inspector';
+import { Colour, Num } from './fields';
 
 const OBJECT_SCRIPT_3D = `// self = this object (3D). Also: scene, input, game, find(name), findAll(tag), goTo(sceneName), vars
 

@@ -11,7 +11,7 @@
  */
 import { ACTION_SCHEMA, CONDITION_SCHEMA, OPS, PROPS, PROPS_3D, WHERE, isColour, isKey, isVarName, type PartSpec } from './eventschema';
 import { parse } from './expr';
-import { PROJECT_FORMAT, PROJECT_VERSION } from './projectfile';
+import { PROJECT_FORMAT, PROJECT_VERSION } from './projectformat';
 
 export type IssueLevel = 'error' | 'warning' | 'missing' | 'deprecated';
 export interface Issue {

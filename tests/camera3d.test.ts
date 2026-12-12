@@ -117,3 +117,4 @@ test('rack focus glides to the distance, and to an actor', () => {
   for (let i = 0; i < 240; i++) c.update(1 / 60);
   near(c.focusNow, 10, 0.01);
 });
+
