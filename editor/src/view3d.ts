@@ -5,7 +5,7 @@
  */
 import { Game3D, Scene3D, type Actor3D } from 'roar-engine/3d';
 import type { ProjectObject, ProjectScene, RoarProject } from 'roar-engine';
-import { buildObject3D, setupWorld3D } from '../../src/world3d/project3d';
+import { buildObject3D, placeLight3D, setupWorld3D } from '../../src/world3d/project3d';
 
 export type GizmoMode = 'move' | 'rotate' | 'scale';
 
@@ -17,11 +17,13 @@ export interface ViewCallbacks {
 }
 
 /** What makes an object need building again (anything else is just moved). */
-const buildKey = (o: ProjectObject) => JSON.stringify([o.kind, o.asset, o.width, o.height, o.depth, o.radius, o.color, o.metal, o.rough, o.alpha, o.animation]);
+const buildKey = (o: ProjectObject) => JSON.stringify([o.kind, o.asset, o.width, o.height, o.depth, o.radius, o.color, o.metal, o.rough, o.alpha, o.animation, o.text, o.light, o.particles]);
+/** Lights and particles cannot be clicked, so the edit view shows a marker for them (not in the game). */
+const MARKED = new Set(['light', 'particles']);
 const worldKey = (p: RoarProject, s: ProjectScene) => JSON.stringify([s.id, s.sky ?? null, s.background ?? '', p.game.background]);
 
 class EditView extends Scene3D {
-  byId = new Map<string, { a: Actor3D; key: string }>();
+  byId = new Map<string, { a: Actor3D; key: string; real?: Actor3D }>();
   selectedId: string | null = null;
   mode: GizmoMode = 'move';
   private gizmoStop?: () => void;
@@ -78,21 +80,32 @@ class EditView extends Scene3D {
       let entry = this.byId.get(o.id);
       if (!entry || entry.key !== key) {
         entry?.a.destroy();
+        entry?.real?.destroy();
         this.byId.delete(o.id);
-        const a = await buildObject3D(this, o, project.assets);
-        if (!a) continue;
+        const built = await buildObject3D(this, o, project.assets);
+        if (!built) continue;
+        let a = built, real: Actor3D | undefined;
+        if (MARKED.has(o.kind)) {
+          real = built;
+          a = o.kind === 'light'
+            ? this.sphere(o.x, o.y, o.z ?? 0, 0.2, { color: o.color ?? '#fff4d6', glow: o.color ?? '#fff4d6', glowStrength: 2, unlit: true, shadows: false })
+            : this.box(o.x, o.y, o.z ?? 0, { x: o.width ?? 10, y: o.height ?? 6, z: o.depth ?? 10 }, { color: o.color ?? '#9fd8ff', wireframe: true, unlit: true, shadows: false });
+          if (o.kind === 'light') { a.rx = o.rx ?? 0; a.ry = o.ry ?? 0; }
+        }
         a.data.editorId = o.id;
-        entry = { a, key };
+        entry = { a, key, real };
         this.byId.set(o.id, entry);
       } else if (this.pendingScale?.id !== o.id) {
         const a = entry.a;
         a.x = o.x; a.y = o.y; a.z = o.z ?? 0;
         if (o.kind !== 'ground') { a.rx = o.rx ?? 0; a.ry = o.ry ?? 0; a.rz = o.rz ?? 0; }
-        a.scale = o.scale ?? 1;
+        if (!MARKED.has(o.kind)) a.scale = o.scale ?? 1;
         a.visible = o.visible !== false;
+        if (entry.real && o.kind === 'light') placeLight3D(entry.real, o);
+        else if (entry.real) { const r = entry.real; r.x = o.x; r.y = o.y; r.z = o.z ?? 0; r.visible = o.visible !== false; }
       }
     }
-    for (const [id, e] of this.byId) if (!seen.has(id)) { e.a.destroy(); this.byId.delete(id); }
+    for (const [id, e] of this.byId) if (!seen.has(id)) { e.a.destroy(); e.real?.destroy(); this.byId.delete(id); }
     await this.attachGizmo();
   }
 
@@ -118,7 +131,10 @@ class EditView extends Scene3D {
     if (!a) return;
     const id = this.selectedId!;
     const o = this.ps.objects.find((x) => x.id === id);
-    const mode: GizmoMode = o?.kind === 'ground' && this.mode === 'rotate' ? 'move' : this.mode;
+    // Ground does not turn; a bulb does not turn or grow; particles do not turn (their box grows).
+    const still = o?.kind === 'ground' || o?.kind === 'particles' || (o?.kind === 'light' && o.light?.type !== 'spot');
+    let mode: GizmoMode = still && this.mode === 'rotate' ? 'move' : this.mode;
+    if (o?.kind === 'light' && mode === 'scale') mode = 'move';
     const g = await this.gizmo(a, mode, (act) => {
       if (mode === 'move') this.cb.onChange(id, { x: r2(act.x), y: r2(act.y), z: r2(act.z) });
       else if (mode === 'rotate') this.cb.onChange(id, { rx: r1(act.rx), ry: r1(act.ry), rz: r1(act.rz) });
@@ -140,6 +156,8 @@ class EditView extends Scene3D {
     const c: Partial<ProjectObject> = {};
     if (o.kind === 'box') Object.assign(c, { width: r2((o.width ?? 1) * kx), height: r2((o.height ?? 1) * ky), depth: r2((o.depth ?? 1) * kz) });
     else if (o.kind === 'ground') c.width = r2((o.width ?? 40) * Math.max(kx, ky));
+    else if (o.kind === 'particles') Object.assign(c, { width: r2((o.width ?? 10) * kx), height: r2((o.height ?? 6) * ky), depth: r2((o.depth ?? 10) * kz) });
+    else if (o.kind === 'text3d') Object.assign(c, { height: r2((o.height ?? 1) * ky), depth: r2((o.depth ?? 0.3) * kz) });
     else if (o.kind === 'sphere') c.radius = r2((o.radius ?? 0.5) * (kx + ky + kz) / 3);
     else if (o.kind === 'cylinder' || o.kind === 'cone' || o.kind === 'capsule') Object.assign(c, { radius: r2((o.radius ?? 0.5) * (kx + kz) / 2), height: r2((o.height ?? 1) * ky) });
     else c.scale = r2(base * (kx + ky + kz) / 3);

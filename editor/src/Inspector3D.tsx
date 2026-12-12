@@ -34,13 +34,19 @@ function update(dt) {
 }
 `;
 
-const LABEL: Record<string, string> = { box: 'Box', sphere: 'Ball', cylinder: 'Cylinder', cone: 'Cone', capsule: 'Capsule', ground: 'Ground', model: 'Model' };
+const LABEL: Record<string, string> = { box: 'Box', sphere: 'Ball', cylinder: 'Cylinder', cone: 'Cone', capsule: 'Capsule', ground: 'Ground', model: 'Model', light: 'Light', text3d: '3D Text', particles: 'Particles' };
+/** Each effect's own number of dots (the same as the engine's). */
+const COUNTS = { snow: 1500, rain: 2500, sparks: 400, dust: 500, bubbles: 300, fire: 800 } as const;
+const EFFECTS = [['snow', 'Snow'], ['rain', 'Rain'], ['sparks', 'Sparks'], ['dust', 'Dust in the light'], ['bubbles', 'Bubbles'], ['fire', 'Fire embers']] as const;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
   const set = (fn: (x: ProjectObject) => void, key: string) => ed.updateObject(o.id, fn, `${key}-${o.id}`);
   const models = ed.project!.assets.filter((a) => a.type === 'model');
   const round = o.kind === 'sphere' || o.kind === 'cylinder' || o.kind === 'cone' || o.kind === 'capsule';
+  const light = o.kind === 'light', parts = o.kind === 'particles', spot = light && o.light?.type === 'spot';
+  const turns = o.kind !== 'ground' && !parts && (!light || spot);
+  const setLight = (fn: (l: NonNullable<ProjectObject['light']>) => void, key: string) => set((x) => { x.light = { ...(x.light ?? {}) }; fn(x.light); }, key);
   return (
     <div data-testid="inspector">
       <div className="panel-title"><span>{LABEL[o.kind] ?? o.kind}</span></div>
@@ -52,9 +58,9 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
         <Num label="y" keyName="y" step={0.1} value={o.y} onChange={(v) => set((x) => { x.y = r2(v); }, 'y')} />
         <Num label="z" keyName="z" step={0.1} value={o.z ?? 0} onChange={(v) => set((x) => { x.z = r2(v); }, 'z')} />
       </div>
-      {o.kind !== 'ground' && (
+      {turns && (
         <>
-          <h4>Turn <span className="muted">degrees</span></h4>
+          <h4>{spot ? 'Points' : 'Turn'} <span className="muted">{spot ? 'down, then tilt and turn it' : 'degrees'}</span></h4>
           <div className="grid3">
             <Num label="Tilt (x)" keyName="rx" step={5} value={o.rx ?? 0} onChange={(v) => set((x) => { x.rx = v; }, 'rx')} />
             <Num label="Turn (y)" keyName="ry" step={5} value={o.ry ?? 0} onChange={(v) => set((x) => { x.ry = v; }, 'ry')} />
@@ -63,8 +69,50 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
         </>
       )}
 
-      <h4>Size</h4>
-      <div className="grid3">
+      {light && (
+        <>
+          <h4>Light</h4>
+          <label className="field wide"><span>Type</span>
+            <select value={o.light?.type ?? 'bulb'} onChange={(e) => setLight((l) => { l.type = e.target.value as 'bulb' | 'spot'; l.strength = l.type === 'spot' ? 50 : 20; }, 'ltype')} data-testid="light-type">
+              <option value="bulb">Bulb (shines all round)</option>
+              <option value="spot">Spot (a beam, like a torch or stage light)</option>
+            </select>
+          </label>
+          <Colour label="Colour" value={o.color} onChange={(v) => set((x) => { x.color = v; }, 'color')} />
+          <div className="grid2">
+            <Num label="Strength" keyName="lstrength" step={5} min={0} value={o.light?.strength ?? (spot ? 50 : 20)} onChange={(v) => setLight((l) => { l.strength = Math.max(0, v); }, 'lstr')} />
+            {spot
+              ? <Num label="Beam width °" keyName="langle" step={5} min={1} value={o.light?.angle ?? 30} onChange={(v) => setLight((l) => { l.angle = Math.min(89, Math.max(1, v)); }, 'lang')} />
+              : <Num label="Reach (m)" keyName="lrange" step={1} min={0.5} value={o.light?.range ?? 20} onChange={(v) => setLight((l) => { l.range = Math.max(0.5, v); }, 'lrange')} />}
+          </div>
+          {!spot && <label className="check"><input type="checkbox" checked={!!o.light?.shadows} onChange={(e) => setLight((l) => { l.shadows = e.target.checked; }, 'lsh')} /> Casts shadows (one bulb at a time)</label>}
+          <p className="hint">Lights only show in the game. The glowing dot is just for finding it here.</p>
+        </>
+      )}
+      {parts && (
+        <>
+          <h4>Effect</h4>
+          <label className="field wide"><span>Effect</span>
+            <select value={o.particles?.effect ?? 'snow'} onChange={(e) => set((x) => { const effect = e.target.value as keyof typeof COUNTS; x.particles = { effect, count: COUNTS[effect] }; }, 'peffect')} data-testid="particle-effect">
+              {EFFECTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <div className="grid2">
+            <Num label="How many" keyName="pcount" step={100} min={1} value={o.particles?.count ?? 1500} onChange={(v) => set((x) => { x.particles = { ...(x.particles ?? {}), count: Math.min(20000, Math.max(1, Math.round(v))) }; }, 'pcount')} />
+          </div>
+          <Colour label="Colour" value={o.color} onChange={(v) => set((x) => { x.color = v; }, 'color')} />
+          <p className="hint">The dots fill the box you see here. Leave the colour empty for the effect's own colour.</p>
+        </>
+      )}
+      {o.kind === 'text3d' && (
+        <>
+          <h4>Text</h4>
+          <label className="field wide"><span>Words</span><input value={o.text ?? ''} onChange={(e) => set((x) => { x.text = e.target.value; }, 'text')} data-testid="text3d-input" /></label>
+        </>
+      )}
+
+      {!light && <h4>{parts ? 'Box the dots fill' : 'Size'}</h4>}
+      {!light && <div className="grid3">
         {o.kind === 'box' && <>
           <Num label="Width" keyName="width" step={0.1} min={0.01} value={o.width ?? 1} onChange={(v) => set((x) => { x.width = Math.max(0.01, r2(v)); }, 'w')} />
           <Num label="Height" keyName="height" step={0.1} min={0.01} value={o.height ?? 1} onChange={(v) => set((x) => { x.height = Math.max(0.01, r2(v)); }, 'h')} />
@@ -73,8 +121,17 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
         {round && <Num label="Radius" keyName="radius" step={0.05} min={0.01} value={o.radius ?? 0.5} onChange={(v) => set((x) => { x.radius = Math.max(0.01, r2(v)); }, 'r')} />}
         {(o.kind === 'cylinder' || o.kind === 'cone' || o.kind === 'capsule') && <Num label="Height" keyName="height" step={0.1} min={0.01} value={o.height ?? 1} onChange={(v) => set((x) => { x.height = Math.max(0.01, r2(v)); }, 'h')} />}
         {o.kind === 'ground' && <Num label="Size" keyName="width" step={1} min={1} value={o.width ?? 40} onChange={(v) => set((x) => { x.width = Math.max(1, v); }, 'w')} />}
-        {o.kind !== 'ground' && <Num label="Scale" keyName="scale" step={0.1} min={0.01} value={o.scale ?? 1} onChange={(v) => set((x) => { x.scale = Math.max(0.01, r2(v)); }, 'scale')} />}
-      </div>
+        {parts && <>
+          <Num label="Width" keyName="width" step={1} min={0.1} value={o.width ?? 10} onChange={(v) => set((x) => { x.width = Math.max(0.1, r2(v)); }, 'w')} />
+          <Num label="Height" keyName="height" step={1} min={0.1} value={o.height ?? 6} onChange={(v) => set((x) => { x.height = Math.max(0.1, r2(v)); }, 'h')} />
+          <Num label="Depth" keyName="depth" step={1} min={0.1} value={o.depth ?? 10} onChange={(v) => set((x) => { x.depth = Math.max(0.1, r2(v)); }, 'd')} />
+        </>}
+        {o.kind === 'text3d' && <>
+          <Num label="Letter size" keyName="height" step={0.1} min={0.05} value={o.height ?? 1} onChange={(v) => set((x) => { x.height = Math.max(0.05, r2(v)); }, 'h')} />
+          <Num label="Thickness" keyName="depth" step={0.05} min={0.01} value={o.depth ?? 0.3} onChange={(v) => set((x) => { x.depth = Math.max(0.01, r2(v)); }, 'd')} />
+        </>}
+        {o.kind !== 'ground' && !parts && <Num label="Scale" keyName="scale" step={0.1} min={0.01} value={o.scale ?? 1} onChange={(v) => set((x) => { x.scale = Math.max(0.01, r2(v)); }, 'scale')} />}
+      </div>}
 
       {o.kind === 'model' ? (
         <>
@@ -91,7 +148,7 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
             <input placeholder="e.g. Walk" value={o.animation ?? ''} onChange={(e) => set((x) => { x.animation = e.target.value || undefined; }, 'anim')} />
           </label>
         </>
-      ) : (
+      ) : light || parts ? null : (
         <>
           <h4>Look</h4>
           <Colour label="Colour" value={o.color} onChange={(v) => set((x) => { x.color = v; }, 'color')} />
@@ -109,6 +166,7 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
         <input placeholder="e.g. coin  enemy  player" value={(o.tags ?? []).join(' ')} onChange={(e) => set((x) => { x.tags = e.target.value.split(/\s+/).filter(Boolean); }, 'tags')} />
       </label>
 
+      {!light && !parts && <>
       <h4>Physics</h4>
       <label className="check"><input type="checkbox" checked={!!o.body} onChange={(e) => set((x) => { x.body = e.target.checked ? { type: o.kind === 'ground' ? 'static' : 'dynamic', bounce: 0.2, friction: 0.5 } : null; }, 'body')} /> Real 3D physics (falls, rolls, stacks)</label>
       {o.body && (
@@ -131,6 +189,8 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
           <label className="check"><input type="checkbox" checked={!!o.body.sensor} onChange={(e) => set((x) => { x.body!.sensor = e.target.checked; }, 'bsn')} /> Sensor (feels hits only: coins, goals)</label>
         </div>
       )}
+
+      </>}
 
       <h4>Script <span className="muted">Roar.js</span></h4>
       <CodeBox value={o.script ?? ''} placeholder={OBJECT_SCRIPT_3D} onChange={(v) => set((x) => { x.script = v; }, 'script')} onInsertExample={() => set((x) => { x.script = OBJECT_SCRIPT_3D; }, 'script-ex')} />

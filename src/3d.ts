@@ -34,5 +34,5 @@ export type { Playable, Timeline, AnimVars, TimelineVars, StaggerVars, Position,
 export type { EaseName } from './motion/eases';
 
 export { playProject3D } from './world3d/project3d';
-export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, Kind3D } from './projectfile';
+export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, Kind3D } from './projectfile';
 export { VERSION } from './version';

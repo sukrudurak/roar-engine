@@ -1,14 +1,14 @@
 /**
  * The left panel: scenes and the objects in the current scene (top of the list = drawn first).
  */
-import { ArrowDown, ArrowUp, Box, Circle, Cone, Copy, Cylinder, Globe, Image, Pill, Plus, Shapes, Square, Trash2, Type, Grid3x3 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box, Circle, Cone, Copy, Cylinder, Globe, Image, Pill, Plus, Shapes, Square, Trash2, Type, Grid3x3, Lightbulb, CaseUpper, Sparkles } from 'lucide-react';
 import type { ProjectScene } from 'roar-engine';
 import { makeObject, newId, uniqueName, type Editor, type Kind } from './store';
 
-const ICON: Record<Kind, typeof Square> = { rect: Square, circle: Circle, text: Type, sprite: Image, box: Box, sphere: Globe, cylinder: Cylinder, cone: Cone, capsule: Pill, ground: Grid3x3, model: Shapes };
-const NAME: Record<Kind, string> = { rect: 'Box', circle: 'Ball', text: 'Text', sprite: 'Sprite', box: 'Box', sphere: 'Ball', cylinder: 'Cylinder', cone: 'Cone', capsule: 'Capsule', ground: 'Ground', model: 'Model' };
+const ICON: Record<Kind, typeof Square> = { rect: Square, circle: Circle, text: Type, sprite: Image, box: Box, sphere: Globe, cylinder: Cylinder, cone: Cone, capsule: Pill, ground: Grid3x3, model: Shapes, light: Lightbulb, text3d: CaseUpper, particles: Sparkles };
+const NAME: Record<Kind, string> = { rect: 'Box', circle: 'Ball', text: 'Text', sprite: 'Sprite', box: 'Box', sphere: 'Ball', cylinder: 'Cylinder', cone: 'Cone', capsule: 'Capsule', ground: 'Ground', model: 'Model', light: 'Light', text3d: '3D Text', particles: 'Particles' };
 const KINDS_2D: Kind[] = ['rect', 'circle', 'text', 'sprite'];
-const KINDS_3D: Kind[] = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'ground', 'model'];
+const KINDS_3D: Kind[] = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'ground', 'model', 'light', 'text3d', 'particles'];
 
 export function Hierarchy({ ed }: { ed: Editor }) {
   const project = ed.project!;

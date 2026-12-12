@@ -155,9 +155,13 @@ playProject3D(project, { parent: '#game' });
 | `cylinder`, `cone`, `capsule` | `radius`, `height` |
 | `ground` | `width` (it is square) |
 | `model` | `asset` (a `"type": "model"` asset, a `.glb`), `animation` |
+| `light` | `light`: `type` (`bulb` shines all round, `spot` is a beam pointing down, aimed with `rx` and `ry`), `strength`, `range` (bulb), `angle` (spot, degrees), `shadows`; `color` |
+| `text3d` | `text`, `height` (size of the letters), `depth` (thickness) |
+| `particles` | `particles`: `effect` (snow, rain, sparks, dust, bubbles or fire) and `count`; `width`, `height`, `depth` = the box the dots fill round `x`, `y`, `z`; `color` (optional) |
 
 - Every 3D object: `x`, `y`, `z`, `rx` (tilt), `ry` (turn), `rz` (roll), `scale`, `color`, `metal` and `rough` (0–1),
-  `alpha`, `visible`, `tags`, `script`.
+  `alpha`, `visible`, `tags`, `script`. Lights and particles have no physics; the editor shows them as a glowing dot
+  and a wire box so you can click them, but those markers are not in the game.
 - `body`: real 3D physics with the same options as `actor.physics()` in 3D (`type`: dynamic, static or kinematic;
   `bounce`, `friction`, `density`, `fixedRotation`, `sensor`). In a script, `self.body.push(0, 6, 0)` jumps.
 - Scene `sky`: a real sky (`time`: dawn, morning, midday, golden, sunset, blue or night; `clouds` 0–1). Without one,

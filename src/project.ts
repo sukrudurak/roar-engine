@@ -12,7 +12,7 @@ import type { GameEvent, Value, EventRunner } from './events';
 import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, type ScriptHooks } from './scripting';
 
 export { PROJECT_FORMAT, PROJECT_VERSION, newProject, checkProject } from './projectfile';
-export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, Kind2D, Kind3D } from './projectfile';
+export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, Kind2D, Kind3D } from './projectfile';
 import { checkProject, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from './projectfile';
 
 let eventsModule: Promise<typeof import('./events')> | undefined;

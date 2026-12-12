@@ -25,12 +25,15 @@ export function makeObject(kind: Kind, x: number, y: number, name: string, extra
   if (kind === 'capsule') Object.assign(base, { y: 0.9, z: 0, radius: 0.35, height: 1.1, color: '#4d8bff', metal: 0, rough: 0.5 });
   if (kind === 'ground') Object.assign(base, { y: 0, z: 0, width: 40, color: '#4a7d44', rough: 0.9 });
   if (kind === 'model') Object.assign(base, { y: 0, z: 0 });
+  if (kind === 'light') Object.assign(base, { y: 3, z: 0, color: '#fff4d6', light: { type: 'bulb', strength: 20, range: 20 } });
+  if (kind === 'text3d') Object.assign(base, { y: 0, z: 0, text: 'Hello', height: 1, depth: 0.3, color: '#ffd23f', metal: 0, rough: 0.5 });
+  if (kind === 'particles') Object.assign(base, { y: 3, z: 0, width: 10, height: 6, depth: 10, particles: { effect: 'snow', count: 1500 } });
   if (is3D(kind)) { base.x = Math.round(x * 100) / 100; delete base.rotation; Object.assign(base, { rx: 0, ry: 0, rz: 0, body: null }); delete base.physics; }
   return { ...base, ...extra };
 }
 
 /** 3D kinds of object. */
-export const KINDS_3D = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'ground', 'model'] as const;
+export const KINDS_3D = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'ground', 'model', 'light', 'text3d', 'particles'] as const;
 export const is3D = (kind: Kind) => (KINDS_3D as readonly string[]).includes(kind);
 
 /** A unique name like "Box 2". */

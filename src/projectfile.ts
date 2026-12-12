@@ -27,7 +27,22 @@ export interface ProjectAsset {
 /** The kinds of object in a 2D scene. */
 export type Kind2D = 'rect' | 'circle' | 'text' | 'sprite';
 /** The kinds of object in a 3D scene (sizes in metres). */
-export type Kind3D = 'box' | 'sphere' | 'cylinder' | 'cone' | 'capsule' | 'ground' | 'model';
+export type Kind3D = 'box' | 'sphere' | 'cylinder' | 'cone' | 'capsule' | 'ground' | 'model' | 'light' | 'text3d' | 'particles';
+
+/** 3D light: a bulb shines all round; a spot shines one way (down, turned by tilt and turn). */
+export interface ProjectLight3D {
+  type?: 'bulb' | 'spot';
+  /** Brightness (bulb default 20, spot default 50). */
+  strength?: number;
+  /** Bulb: how far the light reaches in metres (default 20). */
+  range?: number;
+  /** Spot: how wide the beam is in degrees (default 30). */
+  angle?: number;
+  shadows?: boolean;
+}
+
+/** The ready particle effects for 3D (they fill a box of width × height × depth). */
+export type ParticleEffect3D = 'snow' | 'rain' | 'sparks' | 'dust' | 'bubbles' | 'fire';
 
 /** Real 3D physics for one object (the same options as actor.physics() in 3D). */
 export interface ProjectBody3D {
@@ -61,6 +76,10 @@ export interface ProjectObject {
   rough?: number;
   /** 3D: real physics. */
   body?: ProjectBody3D | null;
+  /** 3D light. */
+  light?: ProjectLight3D;
+  /** 3D particles: which effect and how many dots. */
+  particles?: { effect?: ParticleEffect3D; count?: number };
   rotation?: number;
   scale?: number;
   alpha?: number;
@@ -73,7 +92,7 @@ export interface ProjectObject {
   radius?: number;
   /** rect, circle and text colour */
   color?: string;
-  /** text */
+  /** text and 3D text (3D text: height = size of the letters, depth = thickness) */
   text?: string;
   fontSize?: number;
   /** sprite and model: the asset id; animation: which animation to start with */

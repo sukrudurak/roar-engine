@@ -6,6 +6,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 ## Next (on GitHub, not yet on npm)
 
 - **API reference** for coders at [/api/](https://sukrudurak.github.io/roar-engine/api/): every class, method and option
+- 3D editor: **lights** (bulb and spot), **3D text** and **particles** (snow, rain, sparks, dust, bubbles, fire)
 - Editor **welcome card** the first time you open it, and a **Help** button (or press **?**) with the guides and keyboard shortcuts
 - The AI helper forgets your key when you close the tab, unless you tick "Remember the key on this computer";
   new **Forget key** button

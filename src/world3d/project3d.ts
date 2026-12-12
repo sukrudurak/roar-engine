@@ -6,6 +6,7 @@
 import { Game3D } from './Game3D';
 import { Scene3D } from './Scene3D';
 import type { Actor3D } from './Actor3D';
+import { PARTICLES, spotTarget } from './kinds3d';
 import { checkProject, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from '../projectfile';
 import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, type ScriptHooks } from '../scripting';
 import type { EventHost, EventRunner } from '../events';
@@ -50,6 +51,40 @@ export async function buildObject3D(scene: Scene3D, o: ProjectObject, assets: Pr
       if (o.animation && a.animations.includes(o.animation)) a.play(o.animation);
       break;
     }
+    case 'light': {
+      const l = o.light ?? {};
+      const color = hex(o.color, '#fff4d6');
+      if (l.type === 'spot') {
+        const t = spotTarget(o);
+        a = scene.spotlight(o.x, o.y, z, t, { color, strength: l.strength ?? 50, angle: l.angle ?? 30, shadows: l.shadows });
+      } else {
+        a = scene.bulb(o.x, o.y, z, { color, strength: l.strength ?? 20, range: l.range ?? 20, shadows: l.shadows });
+      }
+      a.data.light = true;
+      if (o.visible === false) a.visible = false;
+      if (o.tags?.length) a.tag(...o.tags);
+      a.data.objectName = o.name;
+      return a;
+    }
+    case 'text3d':
+      a = await scene.text3d(o.text ?? 'Hello', o.x, o.y, z, { ...look, size: o.height ?? 1, depth: o.depth ?? 0.3 });
+      break;
+    case 'particles': {
+      const fx = PARTICLES[o.particles?.effect ?? 'snow'];
+      a = scene.particles({
+        ...fx,
+        count: Math.min(20000, Math.max(1, o.particles?.count ?? fx.count)),
+        color: o.color ? hex(o.color, '#ffffff') : fx.color,
+        area: { x: o.width ?? 10, y: o.height ?? 6, z: o.depth ?? 10 },
+        centre: { x: 0, y: 0, z: 0 },
+      });
+      // The dots live round the actor, so moving the actor moves the whole effect.
+      a.x = o.x; a.y = o.y; a.z = z;
+      if (o.visible === false) a.visible = false;
+      if (o.tags?.length) a.tag(...o.tags);
+      a.data.objectName = o.name;
+      return a;
+    }
     default:
       return null;
   }
@@ -64,6 +99,13 @@ export async function buildObject3D(scene: Scene3D, o: ProjectObject, assets: Pr
   if (o.tags?.length) a.tag(...o.tags);
   a.data.objectName = o.name;
   return a;
+}
+
+/** @internal Move a light built by buildObject3D to where the object is now (a spot also points again). */
+export function placeLight3D(a: Actor3D, o: ProjectObject): void {
+  a.x = o.x; a.y = o.y; a.z = o.z ?? 0;
+  const target = (a.obj as unknown as { target?: { position: { set(x: number, y: number, z: number): void } } }).target;
+  if (target && o.light?.type === 'spot') { const t = spotTarget(o); target.position.set(t.x, t.y, t.z); }
 }
 
 /** @internal Light and sky for a 3D project scene (also used by the editor's 3D view). */
@@ -149,7 +191,7 @@ function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, 
 
     /** Physics and the script of one object (also for copies made during play). */
     private async setupObject(o: ProjectObject, a: Actor3D): Promise<void> {
-      if (o.body) await a.physics({ ...o.body, type: o.kind === 'ground' ? 'static' : o.body.type });
+      if (o.body && o.kind !== 'light' && o.kind !== 'particles') await a.physics({ ...o.body, type: o.kind === 'ground' ? 'static' : o.body.type });
       const h = compile(o.script, o.name, { self: a, ...this.common });
       if (h.onHit) a.onHit = (other) => safe(o.name, () => h.onHit!(other), this.told);
       this.hooks.push({ where: o.name, h, actor: a });
