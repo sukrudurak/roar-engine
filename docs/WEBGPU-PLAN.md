@@ -1,6 +1,6 @@
 # ⚡ WebGPU with automatic WebGL 2 fallback (plan)
 
-**Status:** planned (agreed 7 December 2026). Not built yet.
+**Status:** 2D done (12 December 2026); 3D still planned.
 
 Today every Roar game runs on **WebGL 2**: 2D through PixiJS v8 (WebGL mode) and 3D through Roar's own WebGL 2 renderer.
 
@@ -20,9 +20,11 @@ console.log(game.rendererName);    // 'webgpu' or 'webgl'
 ## To do
 
 ### 1. 2D (small job — first)
-- [ ] `renderer` option on `Game`, passed to PixiJS as `preference: 'webgpu' | 'webgl'` (PixiJS falls back by itself)
-- [ ] `game.rendererName`
-- [ ] Test every 2D feature and demo on both paths
+- [x] `renderer` option on `Game`, passed to PixiJS as `preference: 'webgpu' | 'webgl'` (PixiJS falls back by itself)
+- [x] `game.rendererName`
+- [x] Test the 2D demos on both paths. Headless Chromium with SwiftShader WebGPU cannot show WebGPU pictures in screenshots
+      (even a plain red clear stays white), so the check reads the picture back from the GPU with `renderer.extract` and
+      compares it with the WebGL picture. The WebGPU drawing code is its own chunk, fetched only when WebGPU is used.
 
 ### 2. 3D core
 - [ ] `renderer` option on `Game3D` using a WebGPU back end for Roar's own renderer (falls back to WebGL 2 automatically)

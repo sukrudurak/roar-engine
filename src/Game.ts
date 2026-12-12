@@ -15,6 +15,11 @@ export interface GameOptions {
   fit?: boolean;
   /** Sharp pixels for pixel-art games (default false). */
   pixelArt?: boolean;
+  /**
+   * Which graphics system to draw with: 'auto' (default) uses WebGPU when the browser has it and WebGL 2 otherwise;
+   * 'webgpu' prefers WebGPU (still falls back); 'webgl' always uses WebGL. See game.rendererName for the one in use.
+   */
+  renderer?: 'auto' | 'webgpu' | 'webgl';
 }
 
 /**
@@ -66,6 +71,8 @@ export class Game {
       antialias: !this.opts.pixelArt,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
+      // WebGPU first when allowed; the drawing code for the other one is downloaded only if needed.
+      preference: this.opts.renderer === 'webgl' ? 'webgl' : 'webgpu',
     });
     const canvas = this.app.canvas;
     canvas.style.display = 'block';
@@ -90,6 +97,11 @@ export class Game {
       this.scene.tick(dt);
       this.input.endFrame();
     });
+  }
+
+  /** The graphics system in use: 'webgpu' or 'webgl' (known once the game has started). */
+  get rendererName(): 'webgpu' | 'webgl' | 'canvas' {
+    return ((this.app.renderer as { name?: string } | undefined)?.name ?? 'webgl') as 'webgpu' | 'webgl' | 'canvas';
   }
 
   /** @internal Sharp pixels for pixel-art games. */
