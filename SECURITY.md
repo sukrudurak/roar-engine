@@ -31,6 +31,24 @@ Only the newest version on npm (`npm install roar-engine`) gets security fixes.
 - **Nothing reaches the public site untested:** every deploy runs the type checks, the unit tests and a browser smoke
   test first.
 
+## Threat model
+
+What Roar protects, from whom, and how. "Project" means a `.roar.json` file or a game made from one.
+
+| Risk | Who | How Roar stops it |
+|---|---|---|
+| A project someone shares runs code that steals your AI key, saved work or cookies | Anyone who shares a game | Play runs in a sandboxed frame with its own origin: no access to the editor's storage, page or cookies. Opened files with code ask first |
+| That code sends data away or loads more code | Same | The Play frame's security policy blocks every network request (tested: `fetch`, images and pages all refused) |
+| A "no-code" event sheet hides code | Same | Event values are worked out by a small calculator that only does maths (`src/expr.ts`), never run as code |
+| A broken or huge file freezes or crashes the editor | Same, or by accident | Every file is checked (shape, kinds, numbers, limits, ids) before it opens or plays; models have a size limit |
+| An outside script is injected into the editor or site | A bug, or a compromised outside service | Every page has a content security policy: only this site's own code runs; the editor may contact only Anthropic's API (AI helper) and Roar Create only Hugging Face |
+| A dependency has a known security hole | Upstream libraries | `npm audit` runs on every push; Dependabot proposes updates; CodeQL scans the code weekly and on every change |
+| A changed or fake npm package | Someone with stolen credentials | Only this repository's workflow can publish (npm trusted publishing with signed provenance) and the owner approves every version |
+| Untested code reaches the public site | Mistakes | Type checks, unit tests and a browser smoke test must pass before every deploy; full tests in four browsers run on every push |
+
+Out of scope: games you export run their own code on purpose (that is what a game is). Only open and play exported
+games from people you trust, as with any program.
+
 ## Security review (December 2026)
 
 An outside review of the code found 17 points. All were fixed in the release after 0.3.1:

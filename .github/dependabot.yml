@@ -1,0 +1,16 @@
+# Dependabot opens pull requests when the libraries Roar uses (or the GitHub actions) have updates.
+# Each pull request runs the full tests before anything is merged.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

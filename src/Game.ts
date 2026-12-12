@@ -1,4 +1,6 @@
 import { Application } from 'pixi.js';
+// Lets 2D games run on websites with a strict security policy (no eval), such as school portals.
+import 'pixi.js/unsafe-eval';
 import { Input } from './Input';
 import type { Scene, SceneClass } from './Scene';
 

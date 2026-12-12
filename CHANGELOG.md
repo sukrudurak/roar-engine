@@ -5,6 +5,10 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next (on GitHub, not yet on npm)
 
+- **2D games work on websites with a strict security policy** (no `eval` needed), such as school portals
+- Every page of the site and editor has a content security policy; CodeQL scanning, Dependabot and a threat model
+- Tests on every push: end-to-end in Chromium, Firefox, WebKit and an iPhone profile; coverage; size budget; audit
+- [Performance page](https://sukrudurak.github.io/roar-engine/bench.html) and measured results in [PERFORMANCE.md](docs/PERFORMANCE.md)
 - **Security review fixes** (all 17 points, see [SECURITY.md](SECURITY.md)): Play runs in a locked box, event values use a
   safe calculator, full project file checks, safe scene changes, WebGPU fallbacks, model size limits, deploy gates,
   source maps and a [device check page](https://sukrudurak.github.io/roar-engine/check.html)

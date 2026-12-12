@@ -2,12 +2,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { wasmBytesVite } from '../scripts/wasm-bytes.mjs';
+import { cspPlugin } from '../scripts/csp.mjs';
 
 // The Roar Engine editor. "roar-engine" points to the engine source, so the editor
 // always plays games with the newest engine code.
 export default defineConfig({
   base: './',
-  plugins: [react(), wasmBytesVite()],
+  // The AI helper talks to Anthropic; nothing else outside this site.
+  plugins: [react(), wasmBytesVite(), cspPlugin(() => ({ 'connect-src': ['https://api.anthropic.com'] }))],
   resolve: {
     alias: [
       { find: /^roar-engine$/, replacement: fileURLToPath(new URL('../src/index.ts', import.meta.url)) },

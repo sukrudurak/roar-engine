@@ -1,12 +1,16 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { wasmBytesVite } from '../scripts/wasm-bytes.mjs';
+import { cspPlugin } from '../scripts/csp.mjs';
 
 // In the demo, "roar-engine" points to the engine source code,
 // so you can change the engine and see it in the game straight away.
 export default defineConfig({
   base: './',
-  plugins: [wasmBytesVite()],
+  // Roar Create (create.html) talks to Hugging Face; every other page only to this site.
+  plugins: [wasmBytesVite(), cspPlugin((file: string) => (file.endsWith('create.html')
+    ? { 'connect-src': ['https://huggingface.co', 'https://*.hf.space', 'wss://*.hf.space'], 'img-src': ['https://huggingface.co', 'https://*.hf.space'] }
+    : {}))],
   resolve: {
     alias: [
       { find: /^roar-engine\/motion$/, replacement: fileURLToPath(new URL('../src/motion.ts', import.meta.url)) },
