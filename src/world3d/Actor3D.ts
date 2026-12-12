@@ -258,8 +258,12 @@ export class Actor3D {
    */
   async physics(opts: import('./physics3d').Body3DOptions = {}): Promise<import('./physics3d').Body3D> {
     const world = await this.scene.physicsWorld();
-    return world.add(this, opts);
+    this.body = world.add(this, opts);
+    return this.body;
   }
+
+  /** The physics body, once physics() has been called (push, setVelocity, …). */
+  body?: import('./physics3d').Body3D;
 
   step(dt: number, gravity: number, groundY: number | null): void {
     if (this.physicsDriven) {

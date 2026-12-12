@@ -18,4 +18,4 @@ export type { Playable, Timeline, AnimVars, TimelineVars, StaggerVars, Position,
 export type { EaseName } from './motion/eases';
 
 
-export const VERSION = '0.3.0';
+export { VERSION } from './version';

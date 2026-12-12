@@ -102,6 +102,20 @@ function AddMenu({ specs, label, onPick }: { specs: Record<string, Spec>; label:
 }
 
 export function EventSheet({ ed }: { ed: Editor }) {
+  if (ed.project!.game.mode === '3d') {
+    return (
+      <div className="events" data-testid="events-3d">
+        <p className="hint" style={{ padding: 16 }}>
+          Event sheets for 3D games are coming next. For now, give 3D objects a <b>script</b> in the inspector —
+          the 3D templates (New → 3D: Coin Run) show how.
+        </p>
+      </div>
+    );
+  }
+  return <EventSheet2D ed={ed} />;
+}
+
+function EventSheet2D({ ed }: { ed: Editor }) {
   const p = ed.project!;
   const s = ed.scene!;
   const events = s.events ?? [];

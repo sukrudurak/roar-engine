@@ -1,21 +1,29 @@
 /**
  * The left panel: scenes and the objects in the current scene (top of the list = drawn first).
  */
-import { ArrowDown, ArrowUp, Circle, Copy, Image, Plus, Square, Trash2, Type } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box, Circle, Cone, Copy, Cylinder, Globe, Image, Pill, Plus, Shapes, Square, Trash2, Type, Grid3x3 } from 'lucide-react';
 import type { ProjectScene } from 'roar-engine';
 import { makeObject, newId, uniqueName, type Editor, type Kind } from './store';
 
-const ICON = { rect: Square, circle: Circle, text: Type, sprite: Image };
+const ICON: Record<Kind, typeof Square> = { rect: Square, circle: Circle, text: Type, sprite: Image, box: Box, sphere: Globe, cylinder: Cylinder, cone: Cone, capsule: Pill, ground: Grid3x3, model: Shapes };
+const NAME: Record<Kind, string> = { rect: 'Box', circle: 'Ball', text: 'Text', sprite: 'Sprite', box: 'Box', sphere: 'Ball', cylinder: 'Cylinder', cone: 'Cone', capsule: 'Capsule', ground: 'Ground', model: 'Model' };
+const KINDS_2D: Kind[] = ['rect', 'circle', 'text', 'sprite'];
+const KINDS_3D: Kind[] = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'ground', 'model'];
 
 export function Hierarchy({ ed }: { ed: Editor }) {
   const project = ed.project!;
   const scene = ed.scene!;
 
+  const three = project.game.mode === '3d';
   const add = (kind: Kind) => {
-    const names = { rect: 'Box', circle: 'Ball', text: 'Text', sprite: 'Sprite' };
     const g = project.game;
     const firstImage = project.assets.find((a) => a.type === 'image');
-    const o = makeObject(kind, g.width / 2, g.height / 2, uniqueName(scene, names[kind]), kind === 'sprite' && firstImage ? { asset: firstImage.id, animation: Object.keys(firstImage.animations ?? {})[0] } : {});
+    const firstModel = project.assets.find((a) => a.type === 'model');
+    const extra = kind === 'sprite' && firstImage ? { asset: firstImage.id, animation: Object.keys(firstImage.animations ?? {})[0] }
+      : kind === 'model' && firstModel ? { asset: firstModel.id, name: firstModel.name } : {};
+    // 2D: the middle of the screen. 3D: in front of the middle, a little apart from the last object.
+    const at = three ? { x: (scene.objects.length % 5) - 2, y: 0 } : { x: g.width / 2, y: g.height / 2 };
+    const o = makeObject(kind, at.x, at.y, uniqueName(scene, NAME[kind]), extra);
     ed.update((p) => { p.scenes.find((s) => s.id === scene.id)!.objects.push(o); });
     ed.select(o.id);
   };
@@ -31,7 +39,8 @@ export function Hierarchy({ ed }: { ed: Editor }) {
   const duplicate = (id: string) => {
     const src = scene.objects.find((o) => o.id === id);
     if (!src) return;
-    const copy = { ...structuredClone(src), id: newId('obj'), name: uniqueName(scene, src.name), x: src.x + 24, y: src.y + 24 };
+    const step = three ? 1 : 24;
+    const copy = { ...structuredClone(src), id: newId('obj'), name: uniqueName(scene, src.name), x: src.x + step, y: three ? src.y : src.y + step, ...(three ? { z: (src.z ?? 0) + step } : {}) };
     ed.update((p) => {
       const list = p.scenes.find((s) => s.id === scene.id)!.objects;
       list.splice(list.findIndex((o) => o.id === id) + 1, 0, copy);
@@ -68,9 +77,9 @@ export function Hierarchy({ ed }: { ed: Editor }) {
 
       <div className="panel-title"><span>Objects</span></div>
       <div className="adders">
-        {(['rect', 'circle', 'text', 'sprite'] as Kind[]).map((k) => {
+        {(three ? KINDS_3D : KINDS_2D).map((k) => {
           const I = ICON[k];
-          return <button key={k} className="small" onClick={() => add(k)} title={`Add ${k === 'rect' ? 'a box' : k === 'circle' ? 'a ball' : k === 'text' ? 'text' : 'a picture'}`}><I size={14} /> {k === 'rect' ? 'Box' : k === 'circle' ? 'Ball' : k === 'text' ? 'Text' : 'Sprite'}</button>;
+          return <button key={k} className="small" onClick={() => add(k)} data-add={k} title={`Add ${NAME[k].toLowerCase()}`}><I size={14} /> {NAME[k]}</button>;
         })}
       </div>
       <ul className="list objects" data-testid="object-list">
@@ -93,7 +102,7 @@ export function Hierarchy({ ed }: { ed: Editor }) {
           );
         })}
       </ul>
-      {!scene.objects.length && <p className="hint">Empty scene. Add a box above, or drop a picture into the view.</p>}
+      {!scene.objects.length && <p className="hint">{three ? 'Empty world. Add ground and a box above, or drop a .glb model into the view.' : 'Empty scene. Add a box above, or drop a picture into the view.'}</p>}
     </aside>
   );
 }

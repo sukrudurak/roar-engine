@@ -24,12 +24,23 @@ export function PlayOverlay({ project, sceneId, onStop }: { project: RoarProject
     const onErr = (e: ErrorEvent) => setMessages((m) => [...m.slice(-6), { kind: 'error', text: e.message }]);
     window.addEventListener('error', onErr);
 
-    let game: Game | undefined;
-    try {
-      game = playProject(structuredClone(project), { parent: el, scene: sceneId });
-      (window as any).roarGame = game;
-    } catch (e) {
-      setMessages([{ kind: 'error', text: (e as Error).message }]);
+    let game: { destroy(): Promise<void> } | undefined;
+    let stopped = false;
+    const fail = (e: unknown) => setMessages([{ kind: 'error', text: (e as Error).message }]);
+    if (project.game.mode === '3d') {
+      // The 3D engine downloads only when a 3D game is played.
+      void import('roar-engine/3d').then(({ playProject3D }) => {
+        if (stopped) return;
+        try {
+          game = playProject3D(structuredClone(project), { parent: el, scene: sceneId });
+          (window as any).roarGame = game;
+        } catch (e) { fail(e); }
+      }, fail);
+    } else {
+      try {
+        game = playProject(structuredClone(project), { parent: el, scene: sceneId }) as Game;
+        (window as any).roarGame = game;
+      } catch (e) { fail(e); }
     }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onStop(); };
     window.addEventListener('keydown', key);
@@ -37,6 +48,7 @@ export function PlayOverlay({ project, sceneId, onStop }: { project: RoarProject
       window.removeEventListener('keydown', key);
       window.removeEventListener('error', onErr);
       Object.assign(console, orig);
+      stopped = true;
       void game?.destroy();
     };
   }, []);

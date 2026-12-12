@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { BehaviourName, ProjectObject } from 'roar-engine';
 import type { Editor } from './store';
 import { CodeBox } from './CodeBox';
+import { ObjectInspector3D, SceneInspector3D } from './Inspector3D';
 
 /** Each behaviour's settings with their starting values (from the engine's defaults). */
 const BEHAVIOURS: Record<BehaviourName, { label: string; options: Record<string, number | boolean> }> = {
@@ -38,7 +39,7 @@ function update(dt) {
 }
 `;
 
-function Num({ label, value, onChange, step = 1, min, keyName }: { label: string; value: number | undefined; onChange: (v: number) => void; step?: number; min?: number; keyName: string }) {
+export function Num({ label, value, onChange, step = 1, min, keyName }: { label: string; value: number | undefined; onChange: (v: number) => void; step?: number; min?: number; keyName: string }) {
   return (
     <label className="field">
       <span>{label}</span>
@@ -47,7 +48,7 @@ function Num({ label, value, onChange, step = 1, min, keyName }: { label: string
   );
 }
 
-function Colour({ label, value, onChange }: { label: string; value: string | undefined; onChange: (v: string) => void }) {
+export function Colour({ label, value, onChange }: { label: string; value: string | undefined; onChange: (v: string) => void }) {
   const v = value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#ffffff';
   return (
     <label className="field colour">
@@ -60,6 +61,7 @@ function Colour({ label, value, onChange }: { label: string; value: string | und
 
 export function Inspector({ ed }: { ed: Editor }) {
   const o = ed.object;
+  if (ed.project!.game.mode === '3d') return <aside className="inspector">{o ? <ObjectInspector3D ed={ed} o={o} /> : <SceneInspector3D ed={ed} />}</aside>;
   return <aside className="inspector">{o ? <ObjectInspector ed={ed} o={o} /> : <SceneInspector ed={ed} />}</aside>;
 }
 

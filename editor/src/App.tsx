@@ -7,6 +7,7 @@ import { FilePlus, FolderOpen, Play, Redo2, Save, Undo2, BookOpen, Share2 } from
 import { checkProject } from 'roar-engine';
 import { useEditor, newId, uniqueName } from './store';
 import { SceneView } from './SceneView';
+import { SceneView3D } from './SceneView3D';
 import { Hierarchy } from './Hierarchy';
 import { Inspector } from './Inspector';
 import { AssetsPanel } from './assets';
@@ -41,15 +42,19 @@ export function App() {
         ed.select(null);
       } else if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        const copy = { ...structuredClone(o), id: newId('obj'), name: uniqueName(ed.scene!, o.name), x: o.x + 24, y: o.y + 24 };
+        const three = ed.project!.game.mode === '3d';
+        const copy = { ...structuredClone(o), id: newId('obj'), name: uniqueName(ed.scene!, o.name), x: o.x + (three ? 1 : 24), y: three ? o.y : o.y + 24, ...(three ? { z: (o.z ?? 0) + 1 } : {}) };
         ed.update((p) => { p.scenes.find((x) => x.id === ed.sceneId)!.objects.push(copy); });
         ed.select(copy.id);
       } else if (e.key.startsWith('Arrow')) {
         e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
+        const three = ed.project!.game.mode === '3d';
+        // 2D: pixels (Shift: 10). 3D: 10 cm (Shift: 1 m); up and down arrows move away and nearer.
+        const step = three ? (e.shiftKey ? 1 : 0.1) : e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-        ed.updateObject(o.id, (x) => { x.x += dx; x.y += dy; }, `nudge-${o.id}`);
+        const r = (v: number) => Math.round(v * 100) / 100;
+        ed.updateObject(o.id, (x) => { x.x = r(x.x + dx); if (three) x.z = r((x.z ?? 0) + dy); else x.y += dy; }, `nudge-${o.id}`);
       } else if (e.key === 'Escape') ed.select(null);
     };
     window.addEventListener('keydown', onKey);
@@ -107,7 +112,7 @@ export function App() {
             <button className={tab === 'scene' ? 'on' : ''} onClick={() => setTab('scene')} data-testid="tab-scene">Scene</button>
             <button className={tab === 'events' ? 'on' : ''} onClick={() => setTab('events')} data-testid="tab-events">Events{ed.scene.events?.length ? ` (${ed.scene.events.length})` : ''}</button>
           </div>
-          {tab === 'scene' ? <SceneView ed={ed} /> : <EventSheet ed={ed} />}
+          {tab === 'scene' ? (project.game.mode === '3d' ? <SceneView3D ed={ed} /> : <SceneView ed={ed} />) : <EventSheet ed={ed} />}
           <AssetsPanel ed={ed} />
           {playing && <PlayOverlay project={project} sceneId={ed.sceneId} onStop={() => setPlaying(false)} />}
         </section>

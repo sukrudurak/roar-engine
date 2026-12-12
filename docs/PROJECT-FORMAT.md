@@ -116,3 +116,53 @@ In text, `{score}` shows a variable.
 | `variable` (name, op, value), `chance` (percent) | `goTo` (scene name), `restart`, `log` |
 
 Events run every frame after the scripts. The event code downloads only when a project uses events.
+
+## 3D projects (version 2)
+
+A 3D game is the same file with `"version": 2` and `"game": { "mode": "3d" }`. Sizes and positions are in **metres**,
+**y is up**, and turning is in degrees. 2D projects stay version 1, so older engines still open them.
+
+```js
+import { playProject3D } from 'roar-engine/3d';
+const project = await (await fetch('my-3d-game.roar.json')).json();
+playProject3D(project, { parent: '#game' });
+```
+
+```jsonc
+{
+  "format": "roar-project", "version": 2, "name": "Coin Run 3D",
+  "game": { "width": 960, "height": 540, "background": "#8ec5ff", "gravity": 9.81, "mode": "3d" },
+  "assets": [{ "id": "a1", "name": "hero", "type": "model", "url": "data:model/gltf-binary;base64,…" }],
+  "startScene": "main",
+  "scenes": [{
+    "id": "main", "name": "Main",
+    "sky": { "time": "golden", "clouds": 0.3 },
+    "camera3d": { "x": 0, "y": 5, "z": 9, "look": { "x": 0, "y": 0.8, "z": 0 }, "mode": "follow", "follow": "hero" },
+    "objects": [
+      { "id": "ground", "name": "Ground", "kind": "ground", "x": 0, "y": 0, "z": 0, "width": 40, "color": "#5a8f4e" },
+      { "id": "crate", "name": "Crate", "kind": "box", "x": 0, "y": 3, "z": 0, "width": 1, "height": 1, "depth": 1,
+        "ry": 30, "color": "#c8783c", "metal": 0, "rough": 0.6, "body": { "type": "dynamic", "bounce": 0.3 } },
+      { "id": "hero", "name": "Hero", "kind": "model", "x": 2, "y": 0, "z": 0, "asset": "a1", "animation": "Walk" }
+    ]
+  }]
+}
+```
+
+| 3D `kind` | Extra fields |
+|---|---|
+| `box` | `width`, `height`, `depth` |
+| `sphere` | `radius` |
+| `cylinder`, `cone`, `capsule` | `radius`, `height` |
+| `ground` | `width` (it is square) |
+| `model` | `asset` (a `"type": "model"` asset, a `.glb`), `animation` |
+
+- Every 3D object: `x`, `y`, `z`, `rx` (tilt), `ry` (turn), `rz` (roll), `scale`, `color`, `metal` and `rough` (0–1),
+  `alpha`, `visible`, `tags`, `script`.
+- `body`: real 3D physics with the same options as `actor.physics()` in 3D (`type`: dynamic, static or kinematic;
+  `bounce`, `friction`, `density`, `fixedRotation`, `sensor`). In a script, `self.body.push(0, 6, 0)` jumps.
+- Scene `sky`: a real sky (`time`: dawn, morning, midday, golden, sunset, blue or night; `clouds` 0–1). Without one,
+  the scene colour with soft light and a sun.
+- Scene `camera3d`: where the game camera starts and what it looks at; `mode` fixed, follow (an object's id) or
+  orbit (the player turns it with the mouse).
+- Scripts work as in 2D (`self`, `scene`, `input`, `find`, `findAll`, `vars`, `goTo` …), with 3D actors.
+  Event sheets and exports for 3D games come next.

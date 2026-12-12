@@ -107,6 +107,21 @@ FILES
 }
 
 export function ExportDialog({ project, onClose }: { project: RoarProject; onClose: () => void }) {
+  if (project.game.mode === '3d') {
+    return (
+      <div className="modal-back" onClick={onClose}>
+        <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="export-3d">
+          <div className="modal-head"><b>Export</b><button className="icon" onClick={onClose} title="Close">×</button></div>
+          <p className="hint">Exporting 3D games (web, phone and desktop) is coming in the next update. Until then, press <b>Save</b>
+            to keep the project file, and play it with <code>playProject3D</code> from <code>roar-engine/3d</code>.</p>
+        </div>
+      </div>
+    );
+  }
+  return <ExportDialog2D project={project} onClose={onClose} />;
+}
+
+function ExportDialog2D({ project, onClose }: { project: RoarProject; onClose: () => void }) {
   const [kind, setKind] = useState<Kind>('zip');
   const [pwa, setPwa] = useState(true);
   const [player, setPlayer] = useState<string | null>(null);

@@ -17,8 +17,21 @@ export function makeObject(kind: Kind, x: number, y: number, name: string, extra
   if (kind === 'rect') Object.assign(base, { width: 96, height: 64, color: '#3ee6b0', cornerRadius: 8 });
   if (kind === 'circle') Object.assign(base, { radius: 32, color: '#fe9c53' });
   if (kind === 'text') Object.assign(base, { text: 'Hello!', fontSize: 32, color: '#ffffff' });
+  // 3D (metres): standing on the ground at the spot given.
+  if (kind === 'box') Object.assign(base, { y: 0.5, z: 0, width: 1, height: 1, depth: 1, color: '#c8783c', metal: 0, rough: 0.6 });
+  if (kind === 'sphere') Object.assign(base, { y: 0.5, z: 0, radius: 0.5, color: '#3ee6b0', metal: 0, rough: 0.4 });
+  if (kind === 'cylinder') Object.assign(base, { y: 0.5, z: 0, radius: 0.4, height: 1, color: '#8a6a4a', metal: 0, rough: 0.7 });
+  if (kind === 'cone') Object.assign(base, { y: 0.5, z: 0, radius: 0.5, height: 1, color: '#f6c445', metal: 0, rough: 0.6 });
+  if (kind === 'capsule') Object.assign(base, { y: 0.9, z: 0, radius: 0.35, height: 1.1, color: '#4d8bff', metal: 0, rough: 0.5 });
+  if (kind === 'ground') Object.assign(base, { y: 0, z: 0, width: 40, color: '#4a7d44', rough: 0.9 });
+  if (kind === 'model') Object.assign(base, { y: 0, z: 0 });
+  if (is3D(kind)) { base.x = Math.round(x * 100) / 100; delete base.rotation; Object.assign(base, { rx: 0, ry: 0, rz: 0, body: null }); delete base.physics; }
   return { ...base, ...extra };
 }
+
+/** 3D kinds of object. */
+export const KINDS_3D = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'ground', 'model'] as const;
+export const is3D = (kind: Kind) => (KINDS_3D as readonly string[]).includes(kind);
 
 /** A unique name like "Box 2". */
 export function uniqueName(scene: ProjectScene, wanted: string): string {

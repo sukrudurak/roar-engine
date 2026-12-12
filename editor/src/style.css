@@ -72,6 +72,11 @@ h4 { margin: 16px 0 6px; font-size: 12px; color: var(--peach); display: flex; ga
 .sceneview { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .sceneview canvas { display: block; cursor: default; touch-action: none; }
 .viewtools { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+.view3d-box { position: absolute; inset: 0; }
+.view3d-box canvas { cursor: grab; }
+.view3d-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #ffffffaa; font-size: 13px; }
+.view3d-help { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: #ffffffaa; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.viewtools .on { background: var(--orange); color: #fff; border-color: var(--orange); }
 
 .assets { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 12px; max-height: 210px; overflow: auto; }
 .assets.over { outline: 2px dashed var(--orange); outline-offset: -4px; }
@@ -94,6 +99,8 @@ h4 { margin: 16px 0 6px; font-size: 12px; color: var(--peach); display: flex; ga
 .field.colour input[type='text'] { flex: 1; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
 .grid2 input { width: 100%; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 6px; }
+.grid3 input { width: 100%; }
 .check { display: flex; align-items: center; gap: 6px; margin: 4px 0; cursor: pointer; }
 .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
 .card-title { display: flex; justify-content: space-between; align-items: center; font-weight: 600; margin-bottom: 6px; color: var(--mint); }

@@ -86,15 +86,38 @@ export class Game3D {
 
     this.input = new Input(canvas, this.width, this.height);
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', this.onWindowResize);
 
     if (opts.renderer !== 'webgl') this.gpuReady = this.useWebGpu(opts.renderer === 'webgpu');
 
     const loop = (t: number) => {
+      if (this.destroyed) return;
       this.frame(t);
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  private onWindowResize = () => this.resize();
+  private destroyed = false;
+
+  /**
+   * Stop the game and free everything it used: the scene, the graphics card memory, the keys and mouse,
+   * and its place on the page. (The editor does this when you press Stop.)
+   */
+  async destroy(): Promise<void> {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    await this.gpuReady?.catch(() => undefined);
+    this.pending = undefined;
+    try { this.scene?.teardown(); } catch { /* already gone */ }
+    this.scene = undefined;
+    window.removeEventListener('resize', this.onWindowResize);
+    this.input.destroy();
+    const r = this.renderer as unknown as { destroy?: () => void };
+    if (this.gpu) r.destroy?.();
+    else this.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    this.wrap.remove();
   }
 
   private gpuReady?: Promise<void>;

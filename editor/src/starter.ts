@@ -2,7 +2,7 @@
  * The first project people see: a tiny platformer that shows objects, behaviours, physics-free
  * solids and Roar.js scripts working together.
  */
-import { PROJECT_FORMAT, PROJECT_VERSION, type RoarProject } from 'roar-engine';
+import { PROJECT_FORMAT, type RoarProject } from 'roar-engine';
 
 const COIN_SCRIPT = `// Roar.js script — like a C# script on a Unity object.
 // You can use: self, scene, input, game, find(name), findAll(tag), goTo(sceneName), vars
@@ -42,7 +42,7 @@ export function starterProject(): RoarProject {
   }));
   return {
     format: PROJECT_FORMAT,
-    version: PROJECT_VERSION,
+    version: 1,
     name: 'My first Roar game',
     game: { width: 960, height: 540, background: '#8ec5ff', gravity: 980 },
     assets: [],

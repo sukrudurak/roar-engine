@@ -2,7 +2,7 @@
  * Ready games to start from (Roar Engine → New). Each one is a normal project file, so anything in it can be
  * changed: objects, behaviours, scripts and events.
  */
-import { newProject, PROJECT_FORMAT, PROJECT_VERSION, type ProjectObject, type RoarProject } from 'roar-engine';
+import { newProject, PROJECT_FORMAT, type ProjectObject, type RoarProject } from 'roar-engine';
 import { starterProject } from './starter';
 
 export interface Template {
@@ -18,7 +18,7 @@ export interface Template {
 
 const base = (name: string, background: string, scene: RoarProject['scenes'][0], variables: Record<string, number> = {}): RoarProject => ({
   format: PROJECT_FORMAT,
-  version: PROJECT_VERSION,
+  version: 1,
   name,
   game: { width: 960, height: 540, background, gravity: 980 },
   assets: [],
@@ -113,7 +113,76 @@ function update(dt) {
   }, { score: 0 });
 }
 
+/** A 3D project: sizes in metres, y is up. */
+const base3d = (name: string, scene: RoarProject['scenes'][0], variables: Record<string, number> = {}): RoarProject => ({
+  format: PROJECT_FORMAT,
+  version: 2,
+  name,
+  game: { width: 960, height: 540, background: '#8ec5ff', gravity: 9.81, mode: '3d' },
+  assets: [],
+  variables,
+  startScene: scene.id,
+  scenes: [scene],
+});
+
+function empty3d(): RoarProject {
+  return base3d('My 3D game', {
+    id: 'scene-main', name: 'Main', sky: { time: 'midday', clouds: 0.35 },
+    camera3d: { x: 6, y: 5, z: 9, look: { x: 0, y: 0.5, z: 0 }, mode: 'orbit' },
+    objects: [
+      { id: 'ground', name: 'Ground', kind: 'ground', x: 0, y: 0, z: 0, width: 40, color: '#4a7d44', rough: 0.9 },
+      { id: 'box', name: 'Box', kind: 'box', x: 0, y: 0.5, z: 0, width: 1, height: 1, depth: 1, color: '#c8783c', ry: 20 },
+    ],
+  });
+}
+
+function coinRun3d(): RoarProject {
+  const coins: ProjectObject[] = [[-4, -3], [3, -5], [5, 2], [-5, 4], [0, -8], [7, -2]].map(([x, z], i) => ({
+    id: `coin-${i + 1}`, name: `Coin ${i + 1}`, kind: 'cylinder', x, y: 0.8, z, rx: 90, radius: 0.35, height: 0.08,
+    color: '#ffc428', metal: 0.9, rough: 0.25, tags: ['coin'],
+    script: 'function update(dt) {\n  self.rz += 120 * dt;   // spin\n}\n',
+  }));
+  return base3d('Coin Run 3D', {
+    id: 'scene-main', name: 'Main', sky: { time: 'golden', clouds: 0.3 },
+    camera3d: { x: 0, y: 5, z: 9, look: { x: 0, y: 0.8, z: 0 }, mode: 'follow', follow: 'hero' },
+    script: `// Score on the screen, and a message when every coin is found.
+let hud;
+function create() {
+  hud = scene.text(50, 8, 'Coins: 0 / 6', { fontSize: 26, fontWeight: 700 });
+}
+function update(dt) {
+  hud.set(vars.coins >= 6 ? 'You found every coin! 🎉' : 'Coins: ' + vars.coins + ' / 6');
+}
+`,
+    objects: [
+      { id: 'ground', name: 'Ground', kind: 'ground', x: 0, y: 0, z: 0, width: 40, color: '#5a8f4e', rough: 0.9 },
+      {
+        id: 'hero', name: 'Hero', kind: 'capsule', x: 0, y: 0.9, z: 2, radius: 0.35, height: 1.1, color: '#4d8bff', tags: ['player'],
+        script: `// Walk with the arrow keys or WASD and collect the coins.
+function update(dt) {
+  const speed = 5;
+  self.x += input.axisX() * speed * dt;
+  self.z += input.axisY() * speed * dt;
+  for (const coin of findAll('coin')) {
+    if (self.overlaps(coin)) {
+      coin.destroy();
+      vars.coins += 1;
+    }
+  }
+}
+`,
+      },
+      ...coins,
+      { id: 'rock-1', name: 'Rock', kind: 'sphere', x: -2, y: 0.4, z: -1, radius: 0.6, color: '#7b7f86', rough: 0.95 },
+      { id: 'tree-1', name: 'Tree', kind: 'cone', x: 4, y: 1.2, z: -6, radius: 1, height: 2.4, color: '#2f7a3a' },
+      { id: 'tree-2', name: 'Tree 2', kind: 'cone', x: -6, y: 1.2, z: -4, radius: 1, height: 2.4, color: '#2f7a3a' },
+    ],
+  }, { coins: 0 });
+}
+
 export const TEMPLATES: Template[] = [
+  { id: 'empty3d', name: '3D: Empty world', about: 'Ground, sky and one box, ready for your 3D game.', learn: 'Moving and turning in 3D', colour: '#8ec5ff', make: empty3d },
+  { id: 'coinrun3d', name: '3D: Coin Run', about: 'Walk round a little world and collect six coins.', learn: 'x, y and z, scripts, a following camera', colour: '#ffc428', make: coinRun3d },
   { id: 'empty', name: 'Empty', about: 'A blank scene.', learn: 'Start from nothing', colour: '#5b5f66', make: () => newProject() },
   { id: 'platformer', name: 'Platformer', about: 'Run, double-jump and collect coins.', learn: 'Behaviours, solids, scripts', colour: '#f65602', make: starterProject },
   { id: 'catcher', name: 'Fruit Catcher', about: 'Catch apples, dodge rocks, keep your lives.', learn: 'Copies, timers, variables', colour: '#e8392f', make: catcher },

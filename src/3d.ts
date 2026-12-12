@@ -30,4 +30,6 @@ export { rand, randInt, pick, clamp, lerp } from './util';
 export type { Playable, Timeline, AnimVars, TimelineVars, StaggerVars, Position, Targets } from './motion/Motion';
 export type { EaseName } from './motion/eases';
 
-export const VERSION = '0.2.0';
+export { playProject3D } from './world3d/project3d';
+export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, Kind3D } from './projectfile';
+export { VERSION } from './version';

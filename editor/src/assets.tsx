@@ -3,7 +3,7 @@
  * itself (as data URLs), so one file holds the whole game.
  */
 import { useRef, useState } from 'react';
-import { Music, Trash2, Upload } from 'lucide-react';
+import { Box, Music, Trash2, Upload } from 'lucide-react';
 import type { ProjectAsset } from 'roar-engine';
 import { newId, type Editor } from './store';
 
@@ -20,13 +20,16 @@ function readAsDataUrl(f: File): Promise<string> {
 export async function importFiles(ed: Editor, files: FileList | File[]): Promise<ProjectAsset[]> {
   const added: ProjectAsset[] = [];
   for (const f of Array.from(files)) {
-    const type = f.type.startsWith('image/') ? 'image' : f.type.startsWith('audio/') ? 'sound' : null;
+    const type = f.type.startsWith('image/') ? 'image' : f.type.startsWith('audio/') ? 'sound' : /\.glb$/i.test(f.name) ? 'model' : null;
     if (!type) continue;
-    if (f.size > 4 * 1024 * 1024) {
-      alertOnce(`"${f.name}" is bigger than 4 MB. Large files make the project slow to save; try a smaller version.`);
+    // 3D models are bigger, so they may be up to 16 MB (Roar Create and Roar Rig characters are 1–3 MB).
+    const limit = type === 'model' ? 16 : 4;
+    if (f.size > limit * 1024 * 1024) {
+      alertOnce(`"${f.name}" is bigger than ${limit} MB. Large files make the project slow to save; try a smaller version.`);
       continue;
     }
-    added.push({ id: newId('asset'), name: f.name.replace(/\.[^.]+$/, ''), type, url: await readAsDataUrl(f) });
+    const url = await readAsDataUrl(f);
+    added.push({ id: newId('asset'), name: f.name.replace(/\.[^.]+$/, ''), type, url: type === 'model' ? url.replace(/^data:[^;]*;/, 'data:model/gltf-binary;') : url });
   }
   if (added.length) ed.update((p) => { p.assets.push(...added); });
   return added;
@@ -70,20 +73,20 @@ export function AssetsPanel({ ed }: { ed: Editor }) {
       <div className="panel-title">
         <span>Assets</span>
         <button className="small" onClick={() => input.current?.click()}><Upload size={14} /> Import</button>
-        <input ref={input} type="file" accept="image/*,audio/*" multiple hidden onChange={(e) => { if (e.target.files) void importFiles(ed, e.target.files); e.target.value = ''; }} />
+        <input ref={input} type="file" accept="image/*,audio/*,.glb" multiple hidden onChange={(e) => { if (e.target.files) void importFiles(ed, e.target.files); e.target.value = ''; }} />
       </div>
-      {!assets.length && <p className="hint">Drop pictures (png, jpg, webp) or sounds (mp3, wav, ogg) here, then drag a picture into the scene.</p>}
+      {!assets.length && <p className="hint">{ed.project!.game.mode === '3d' ? 'Drop 3D models (.glb — for example from Roar Create), pictures or sounds here, then drag a model into the world.' : 'Drop pictures (png, jpg, webp) or sounds (mp3, wav, ogg) here, then drag a picture into the scene.'}</p>}
       <div className="asset-row">
         {assets.map((a) => (
           <button
             key={a.id}
             className={`asset ${open === a.id ? 'sel' : ''}`}
-            draggable={a.type === 'image'}
+            draggable={a.type === 'image' || a.type === 'model'}
             onDragStart={(e) => e.dataTransfer.setData('text/roar-asset', a.id)}
             onClick={() => setOpen(open === a.id ? null : a.id)}
-            title={a.type === 'image' ? 'Drag into the scene' : 'Sound: play it from a script with scene.sound()'}
+            title={a.type === 'sound' ? 'Sound: play it from a script with scene.sound()' : 'Drag into the scene'}
           >
-            {a.type === 'image' ? <img src={a.url} alt="" /> : <Music size={28} />}
+            {a.type === 'image' ? <img src={a.url} alt="" /> : a.type === 'model' ? <Box size={28} /> : <Music size={28} />}
             <span>{a.name}</span>
           </button>
         ))}
@@ -104,6 +107,8 @@ export function AssetsPanel({ ed }: { ed: Editor }) {
               </label>
               <label>FPS <input type="number" min={1} value={current.fps ?? 10} onChange={(e) => change((a) => { a.fps = +e.target.value || 10; }, `afps-${current.id}`)} /></label>
             </>
+          ) : current.type === 'model' ? (
+            <span className="hint">3D model ({Math.round((current.url.length * 0.75) / 1024)} KB). Drag it into the world. Its animations can be chosen in the inspector.</span>
           ) : (
             <span className="hint">In a script: <code>const s = await scene.sound(asset('{current.name}')); s.play();</code></span>
           )}

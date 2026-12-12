@@ -1,0 +1,173 @@
+/**
+ * Play a 3D Roar project (game.mode '3d'): the same file the editor saves, with 3D shapes, models, a sky,
+ * a camera, real 3D physics and Roar.js scripts. The editor's 3D view builds its objects with buildObject3D too,
+ * so what you see while editing is what you get when you press Play.
+ */
+import { Game3D } from './Game3D';
+import { Scene3D } from './Scene3D';
+import type { Actor3D } from './Actor3D';
+import { checkProject, type ProjectAsset, type ProjectObject, type ProjectScene, type RoarProject } from '../projectfile';
+import { compile, gameVars, hex, lmsHelper, portal, portalHelper, safe, type ScriptHooks } from '../scripting';
+
+/** @internal Build one 3D object of a project into a scene (used by the player and by the editor's 3D view). */
+export async function buildObject3D(scene: Scene3D, o: ProjectObject, assets: ProjectAsset[]): Promise<Actor3D | null> {
+  const look = { color: hex(o.color, '#3ee6b0'), metal: o.metal ?? 0, rough: o.rough ?? 0.6 };
+  const z = o.z ?? 0;
+  let a: Actor3D;
+  switch (o.kind) {
+    case 'box':
+      a = scene.box(o.x, o.y, z, { x: o.width ?? 1, y: o.height ?? 1, z: o.depth ?? 1 }, look);
+      break;
+    case 'sphere':
+      a = scene.sphere(o.x, o.y, z, o.radius ?? 0.5, look);
+      break;
+    case 'cylinder':
+      a = scene.cylinder(o.x, o.y, z, o.radius ?? 0.5, o.height ?? 1, look);
+      break;
+    case 'cone':
+      a = scene.cone(o.x, o.y, z, o.radius ?? 0.5, o.height ?? 1, look);
+      break;
+    case 'capsule':
+      a = scene.capsule(o.x, o.y, z, o.radius ?? 0.4, o.height ?? 1, look);
+      break;
+    case 'ground':
+      a = scene.ground(o.width ?? 40, { ...look, color: hex(o.color, '#3a7d44'), rough: o.rough ?? 0.9 });
+      a.x = o.x; a.y = o.y; a.z = z;
+      break;
+    case 'model': {
+      const asset = assets.find((x) => x.id === o.asset);
+      if (!asset) {
+        console.warn(`[Roar.js] "${o.name}" has no model yet.`);
+        return null;
+      }
+      // A model kept inside the project is a data: URL with no file ending: name its type for the loader.
+      const known = /\.(glb|gltf|fbx|obj)(\?|#|$)/i.test(asset.url);
+      a = await scene.model(known ? asset.url : `${asset.url}#model.glb`, o.x, o.y, z);
+      if (o.animation && a.animations.includes(o.animation)) a.play(o.animation);
+      break;
+    }
+    default:
+      return null;
+  }
+  if (o.kind !== 'ground') {
+    a.rx = o.rx ?? 0;
+    a.ry = o.ry ?? 0;
+    a.rz = o.rz ?? 0;
+  }
+  if (o.scale !== undefined && o.scale !== 1) a.scale = o.scale;
+  if (o.alpha !== undefined && o.alpha < 1 && o.kind !== 'model') a.opacity = o.alpha;
+  if (o.visible === false) a.visible = false;
+  if (o.tags?.length) a.tag(...o.tags);
+  a.data.objectName = o.name;
+  return a;
+}
+
+/** @internal Light and sky for a 3D project scene (also used by the editor's 3D view). */
+export async function setupWorld3D(scene: Scene3D, project: RoarProject, ps: ProjectScene): Promise<void> {
+  if (ps.sky) {
+    await scene.realSky({ time: ps.sky.time ?? 'midday', clouds: ps.sky.clouds ?? 0.35 });
+  } else {
+    scene.sky(ps.background || project.game.background || '#8ec5ff');
+    scene.skyLight('#dfefff', '#3a5a40', 0.8);
+    scene.sun(8, 16, 6, { strength: 2.2 });
+  }
+}
+
+/** Build a Scene3D class from one project scene. */
+function sceneFor3D(project: RoarProject, ps: ProjectScene, byName: Map<string, ProjectScene>): new () => Scene3D {
+  return class ProjectScene3DRun extends Scene3D {
+    private hooks: { where: string; h: ScriptHooks; actor?: Actor3D }[] = [];
+    private told = new Set<string>();
+    private named = new Map<string, Actor3D>();
+    private common: Record<string, unknown> = {};
+    private live = false;
+
+    /** The name of this scene (used by SCORM reporting). */
+    readonly sceneName = ps.name;
+
+    async create() {
+      await setupWorld3D(this, project, ps);
+      if (ps.objects.some((o) => o.body)) await this.physics({ gravity: project.game.gravity ?? 9.81 });
+
+      const goTo = (name: string) => {
+        const target = byName.get(name);
+        if (!target) return console.warn(`[Roar.js] No scene called "${name}".`);
+        const next = sceneFor3D(project, target, byName);
+        const p = portal();
+        void (p?.between ? p.between(() => this.game.go(next)) : this.game.go(next));
+      };
+      this.common = {
+        scene: this,
+        input: this.input,
+        game: this.game,
+        find: (name: string) => this.named.get(name) ?? null,
+        findAll: (tag: string) => this.withTag(tag),
+        goTo,
+        asset: (name: string) => project.assets.find((x) => x.name === name)?.url ?? '',
+        vars: gameVars(this.game, project),
+        lms: lmsHelper(),
+        portal: portalHelper(),
+      };
+
+      for (const o of ps.objects) {
+        const a = await buildObject3D(this, o, project.assets);
+        if (a) this.named.set(o.name, a);
+      }
+      // Physics and scripts once everything exists (so find() works everywhere).
+      for (const o of ps.objects) {
+        const a = this.named.get(o.name);
+        if (!a) continue;
+        if (o.body) await a.physics({ ...o.body, type: o.kind === 'ground' ? 'static' : o.body.type });
+        const h = compile(o.script, o.name, { self: a, ...this.common });
+        if (h.onHit) (a as Actor3D & { onHit?: (other: unknown) => void }).onHit = (other) => safe(o.name, () => h.onHit!(other), this.told);
+        this.hooks.push({ where: o.name, h, actor: a });
+      }
+      this.hooks.push({ where: `scene ${ps.name}`, h: compile(ps.script, `scene ${ps.name}`, { self: this, ...this.common }) });
+
+      const cam = ps.camera3d ?? { x: 0, y: 4, z: 9, look: { x: 0, y: 0.5, z: 0 } };
+      this.camera.moveTo(cam.x, cam.y, cam.z).lookAt(cam.look.x, cam.look.y, cam.look.z);
+      if (cam.mode === 'orbit') await this.orbit(cam.look);
+      if (cam.mode === 'follow' && cam.follow) {
+        const target = this.named.get(ps.objects.find((o) => o.id === cam.follow)?.name ?? '');
+        if (target) {
+          const back = Math.hypot(cam.x - target.x, cam.z - target.z) || 8;
+          this.camera.follow(target, { distance: back, height: Math.max(1, cam.y - target.y) });
+        }
+      }
+      for (const { where, h } of this.hooks) if (h.create) safe(where, () => h.create!(), this.told);
+      this.live = true;
+    }
+
+    update(dt: number) {
+      for (const { where, h, actor } of [...this.hooks]) {
+        if (!h.update || (actor && !actor.alive)) continue;
+        safe(where, () => h.update!(dt), this.told);
+      }
+    }
+  };
+}
+
+/**
+ * Play a 3D Roar project (the file the Roar Engine editor saves for a 3D game).
+ *
+ * ```js
+ * import { playProject3D } from 'roar-engine/3d';
+ * const project = await (await fetch('my-game.roar.json')).json();
+ * const game = playProject3D(project, { parent: '#game' });
+ * ```
+ */
+export function playProject3D(project: RoarProject, opts: { parent?: HTMLElement | string; scene?: string; onReady?: (game: Game3D) => void } = {}): Game3D {
+  const problems = checkProject(project);
+  if (problems.length) throw new Error(`[Roar.js] ${problems.join(' ')}`);
+  if (project.game.mode !== '3d') throw new Error("[Roar.js] This is a 2D project: play it with playProject from 'roar-engine'.");
+  const g = project.game;
+  const parent = typeof opts.parent === 'string' ? document.querySelector<HTMLElement>(opts.parent) ?? undefined : opts.parent;
+  const game = new Game3D({ width: g.width, height: g.height, background: g.background, parent });
+  const byName = new Map(project.scenes.map((s) => [s.name, s]));
+  const first = project.scenes.find((s) => s.id === (opts.scene ?? project.startScene)) ?? project.scenes[0];
+  void game.start(sceneFor3D(project, first, byName)).then(() => {
+    opts.onReady?.(game);
+    portal()?.ready?.(game);
+  });
+  return game;
+}
