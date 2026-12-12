@@ -175,7 +175,7 @@ export async function askAi(opts: { key: string; model: string; request: string;
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    const msg = body?.error?.message ?? res.statusText;
+    const msg = redactKeys(String(body?.error?.message ?? res.statusText)).slice(0, 300);
     if (res.status === 401) throw new Error('That API key was not accepted. Check it in your Claude Console.');
     if (res.status === 429) throw new Error('Too many requests just now. Wait a minute and try again.');
     throw new Error(`The AI could not answer (${res.status}): ${msg}`);
@@ -183,4 +183,9 @@ export async function askAi(opts: { key: string; model: string; request: string;
   const data = await res.json();
   const text = (data.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n');
   return cleanEvents(parseReply(text), opts.project, opts.scene);
+}
+
+/** Hide anything that looks like an API key, so a key never appears in a message, a log or a report. */
+export function redactKeys(text: string): string {
+  return text.replace(/sk-[A-Za-z0-9_-]{8,}/g, 'sk-…(hidden)');
 }

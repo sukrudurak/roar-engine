@@ -1,6 +1,10 @@
-import { Application } from 'pixi.js';
+import { Application, loadTextures } from 'pixi.js';
 // Lets 2D games run on websites with a strict security policy (no eval), such as school portals.
 import 'pixi.js/unsafe-eval';
+
+// Pictures are decoded on the main thread (the browser still decodes them in the background) instead of in a
+// worker made from a blob, so games run where workers are not allowed, such as the editor's locked Play frame.
+if (loadTextures.config) loadTextures.config.preferWorkers = false;
 import { Input } from './Input';
 import type { Scene, SceneClass } from './Scene';
 

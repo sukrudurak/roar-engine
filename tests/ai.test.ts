@@ -58,3 +58,9 @@ test('3D games: the prompt explains metres and y up, offers showText not setText
   assert.deepEqual(r.events[0].actions.map((a) => a.type), ['add', 'showText']);
   assert.ok(r.dropped.some((d) => /setText/.test(d)));
 });
+
+test('anything that looks like an API key is hidden in messages', async () => {
+  const { redactKeys } = await import('../editor/src/ai');
+  assert.equal(redactKeys('bad key sk-ant-api03-AbC_123-xyz in request'), 'bad key sk-…(hidden) in request');
+  assert.equal(redactKeys('no key here'), 'no key here');
+});
