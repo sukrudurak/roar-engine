@@ -187,6 +187,7 @@ class Playground extends Scene3D {
   }
 }
 
-const game = new Game3D();
+// Add ?renderer=webgpu to the address to try the WebGPU renderer.
+const game = new Game3D({ renderer: (new URLSearchParams(location.search).get('renderer') ?? undefined) as 'webgpu' | 'webgl' | 'auto' | undefined });
 (window as any).roarGame = game;
 game.start(Playground);

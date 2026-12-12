@@ -16,6 +16,12 @@ export interface Game3DOptions {
   shadows?: boolean;
   /** Smooth edges (default true). */
   antialias?: boolean;
+  /**
+   * Graphics system: 'webgl' (default, every feature), 'webgpu' (WebGPU when the browser has it, else WebGL 2;
+   * stage 1: shapes, models, lights, shadows and fog — effects, the painted sky, water, mirrors and particles still
+   * need WebGL) or 'auto' (the same as 'webgpu' for now). See game.rendererName.
+   */
+  renderer?: 'auto' | 'webgpu' | 'webgl';
 }
 
 /**
@@ -36,8 +42,8 @@ export class Game3D {
   time = 0;
   paused = false;
 
-  /** @internal */
-  readonly renderer: Renderer;
+  /** @internal (the WebGPU renderer takes the same place when it is used) */
+  renderer: Renderer;
   /** @internal */
   readonly hud: HTMLDivElement;
   /** @internal */
@@ -81,11 +87,37 @@ export class Game3D {
     this.resize();
     window.addEventListener('resize', () => this.resize());
 
+    if (opts.renderer === 'webgpu' || opts.renderer === 'auto') this.gpuReady = this.useWebGpu();
+
     const loop = (t: number) => {
       this.frame(t);
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  private gpuReady?: Promise<void>;
+  private gpu = false;
+  /** The graphics system drawing the game: 'webgpu' or 'webgl'. */
+  get rendererName(): 'webgpu' | 'webgl' { return this.gpu ? 'webgpu' : 'webgl'; }
+
+  /** Swap in the WebGPU renderer when the browser can run it (its code downloads only then). */
+  private async useWebGpu(): Promise<void> {
+    const { makeGpuRenderer } = await import('../engine3d/gpu/GpuRenderer');
+    const gpu = await makeGpuRenderer();
+    if (!gpu) return;
+    const old = this.renderer;
+    gpu.setPixelRatio(old.getPixelRatio());
+    gpu.shadows = old.shadows;
+    gpu.clearColor = [...old.clearColor] as [number, number, number];
+    gpu.canvas.style.display = 'block';
+    this.wrap.replaceChild(gpu.canvas, old.domElement);
+    this.renderer = gpu as unknown as Renderer;
+    this.gpu = true;
+    this.input.destroy();
+    this.input = new Input(gpu.canvas, this.width, this.height);
+    this.resize();
+    old.domElement.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
   /** The game's <canvas> element. */
@@ -95,6 +127,7 @@ export class Game3D {
 
   /** Start the game with its first scene. */
   async start(first: Scene3DClass | Scene3D): Promise<void> {
+    await this.gpuReady;
     await this.go(first);
   }
 
@@ -144,7 +177,7 @@ export class Game3D {
       for (let i = 0; i < count; i++) {
         t += 1000 / fps;
         this.step(t, (scene) => this.renderer.render(scene.world, scene.camera.cam), 1 / fps);
-        const blob: Blob = await new Promise((r) => this.canvas.toBlob((b) => r(b!), opts.type ?? 'image/png', 0.92));
+        const blob: Blob = this.gpu ? await this.gpuPicture(opts.type) : await new Promise((r) => this.canvas.toBlob((b) => r(b!), opts.type ?? 'image/png', 0.92));
         if (opts.onFrame) await opts.onFrame(blob, i);
         else out.push(blob);
       }
@@ -152,6 +185,17 @@ export class Game3D {
       this.recording = false;
     }
     return out;
+  }
+
+  /** A WebGPU picture is read back from the graphics card (a WebGPU canvas cannot be copied directly). */
+  private async gpuPicture(type?: string): Promise<Blob> {
+    const r = this.renderer as unknown as { capture(): Promise<ImageData> };
+    const shot = r.capture();
+    this.renderer.render(this.scene!.world, this.scene!.camera.cam);
+    const img = await shot;
+    const c = new OffscreenCanvas(img.width, img.height);
+    c.getContext('2d')!.putImageData(img, 0, 0);
+    return c.convertToBlob({ type: type ?? 'image/png', quality: 0.92 });
   }
 
   private frame(timestamp: number): void {
