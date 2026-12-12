@@ -173,4 +173,4 @@ playProject3D(project, { parent: '#game' });
   `visible`. 3D games have no text objects, so they use the action `showText` (`text`, `where`: top, middle or
   bottom) instead of `setText`. *Is clicked* picks the object under the mouse, *is off the screen* means out of the
   camera's view, and *jumps* pushes an object with physics up when it stands on something.
-- 3D games export in every way except the Unity starter (see [Exporting](EXPORT.md)).
+- 3D games export in every way, including a Unity 3D starter (see [Exporting](EXPORT.md)).

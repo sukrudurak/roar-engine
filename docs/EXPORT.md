@@ -13,7 +13,7 @@ Exports contain only game files for a web browser: no programs that install them
 | **Moodle (SCORM)** | a SCORM 1.2 package (`imsmanifest.xml` at the top) that also speaks SCORM 2004 | a Moodle activity that sends the score and completion to the gradebook |
 | **Embed code** | an `<iframe>` for your hosted game | putting the game inside a school site, blog or portfolio |
 
-**3D games** export in every way above except the Unity starter (which is 2D for now): the editor puts the Roar 3D
+**3D games** export in every way above, including a Unity 3D starter: the editor puts the Roar 3D
 player in `roar-player.js` for you.
 
 ## Size
@@ -120,3 +120,15 @@ It is a **starter**, not a perfect copy:
 **Proof it works:** the starter game was exported, opened in a new Unity 6 (6000.0) project on a Windows laptop and built
 with **Roar → Build scenes**. It compiled with no errors. In Play mode the player ran and jumped, touching a coin destroyed it
 with a burst and changed the text to *Coins: 1 / 5*, and **R** restarted the game.
+
+### 3D games
+
+A 3D project makes a starter for a **Universal 3D** project instead. **Roar → Build scenes** rebuilds every scene with
+its shapes (Unity has no cone, so the builder makes one), colours and shine, models (.glb, read by Unity's free
+**glTFast** package: Package Manager → + → Add package by name → `com.unity.cloud.gltfast`), lights, 3D text, particles,
+real physics (Rigidbody and colliders, bounce and friction), the sun for the sky's time of day and the game camera
+(fixed, following an object or turned with the mouse). Roar's z comes towards you and Unity's goes away, so the export
+turns z round for you. Event sheets and Roar.js scripts arrive as **comments inside C# classes** to rewrite.
+
+**Checked so far:** the C# it makes compiles against Unity's reference libraries (the only names those older files do
+not know are Unity 6's `PhysicsMaterial` and `FindObjectsByType`). A run in real Unity 6 is still to do.

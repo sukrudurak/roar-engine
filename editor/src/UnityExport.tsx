@@ -5,6 +5,7 @@ import { Download } from 'lucide-react';
 import { strToU8, zipSync } from 'fflate';
 import type { RoarProject } from 'roar-engine';
 import { unityFiles } from './unity';
+import { unity3dFiles } from './unity3d';
 import { slugify } from './mobile';
 
 async function shape(circle: boolean): Promise<Uint8Array> {
@@ -21,9 +22,10 @@ export function UnityExport({ project }: { project: RoarProject }) {
   const fileName = `${slugify(project.name)}-unity.zip`;
   const scripts = project.scenes.reduce((n, s) => n + s.objects.filter((o) => o.script?.trim()).length, 0);
   const events = project.scenes.reduce((n, s) => n + (s.events?.length ?? 0), 0);
+  const three = project.game.mode === '3d';
 
   async function download() {
-    const files = unityFiles(project, { square: await shape(false), circle: await shape(true) });
+    const files = three ? unity3dFiles(project) : unityFiles(project, { square: await shape(false), circle: await shape(true) });
     const zipped = zipSync({ [slugify(project.name)]: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, typeof v === 'string' ? strToU8(v) : v])) }, { level: 6 });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([zipped], { type: 'application/zip' }));
@@ -34,12 +36,15 @@ export function UnityExport({ project }: { project: RoarProject }) {
 
   return (
     <div>
-      <p className="hint">A <b>starter</b> for Unity 6: the next step from Roar.js to C#. Scenes, objects, pictures, sounds, behaviours, physics and the camera come across, your {events} event{events === 1 ? '' : 's'} become readable C#, and your {scripts} Roar.js script{scripts === 1 ? '' : 's'} arrive as comments to rewrite.</p>
+      {three ? (
+        <p className="hint">A <b>starter</b> for Unity 6 (3D): the next step from Roar.js to C#. Scenes, shapes, colours, models, lights, 3D text, particles, physics, the sky and the camera come across. Your {events} event{events === 1 ? '' : 's'} and {scripts} Roar.js script{scripts === 1 ? '' : 's'} arrive as comments inside C# classes, ready to rewrite.</p>
+      ) : <p className="hint">A <b>starter</b> for Unity 6: the next step from Roar.js to C#. Scenes, objects, pictures, sounds, behaviours, physics and the camera come across, your {events} event{events === 1 ? '' : 's'} become readable C#, and your {scripts} Roar.js script{scripts === 1 ? '' : 's'} arrive as comments to rewrite.</p>}
       <div className="inside">
         <b>What is inside <code>{fileName}</code>?</b>
-        <p className="hint"><code>Assets/Roar</code> (C# helpers, behaviours, your events and scripts, a scene builder), <code>Assets/Resources</code> (pictures and sounds) and <code>ROAR-UNITY-GUIDE.md</code>.</p>
+        <p className="hint"><code>Assets/Roar</code> ({three ? 'a scene builder, camera scripts, your models, events and scripts' : 'C# helpers, behaviours, your events and scripts, a scene builder'}), <code>Assets/Resources</code> (pictures and sounds) and <code>ROAR-UNITY-GUIDE.md</code>.</p>
         <ol className="plain">
-          <li>Unity Hub → <b>New project</b> → <b>Universal 2D</b> → Create.</li>
+          <li>Unity Hub → <b>New project</b> → <b>{three ? 'Universal 3D' : 'Universal 2D'}</b> → Create.</li>
+          {three && project.assets.some((a) => a.type === 'model') && <li>Your game has models: in Unity add the free package <code>com.unity.cloud.gltfast</code> (Package Manager → + → Add package by name).</li>}
           <li>Copy the <b>Assets</b> folder from the zip into the new project's folder (merge).</li>
           <li>In Unity choose <b>Roar → Build scenes</b>, then press <b>▶ Play</b>.</li>
         </ol>

@@ -34,8 +34,8 @@ const RUNTIME_FILES: Record<string, string> = {
 };
 import BUILDER from './unity/RoarBuilder.cs?raw';
 
-const str = (s: unknown) => JSON.stringify(String(s ?? ''));
-const num = (n: unknown, d = 0) => {
+export const str = (s: unknown) => JSON.stringify(String(s ?? ''));
+export const num = (n: unknown, d = 0) => {
   const v = Number(n);
   return `${Number.isFinite(v) ? v : d}f`;
 };
@@ -98,7 +98,7 @@ function action(a: Action): string {
   return '// (unknown action)';
 }
 
-function sentence(e: GameEvent): string {
+export function sentence(e: GameEvent): string {
   const c = e.conditions.map((x) => x.type).join(' and ') || 'always';
   const a = e.actions.map((x) => x.type).join(', ');
   return `${c} → ${a}`;
@@ -182,11 +182,11 @@ ${commented}
 `;
 }
 
-function dataUrlBytes(url: string): { bytes: Uint8Array; ext: string } | null {
+export function dataUrlBytes(url: string): { bytes: Uint8Array; ext: string } | null {
   const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(url);
   if (!m) return null;
   const mime = m[1];
-  const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'png', 'image/gif': 'gif', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg' } as Record<string, string>)[mime] ?? 'bin';
+  const ext = ({ 'model/gltf-binary': 'glb', 'application/octet-stream': 'glb', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'png', 'image/gif': 'gif', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg' } as Record<string, string>)[mime] ?? 'bin';
   const raw = m[2] ? atob(m[3]) : decodeURIComponent(m[3]);
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);

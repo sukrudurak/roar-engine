@@ -189,7 +189,7 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
           <button className={kind === 'mobile' ? 'on' : ''} onClick={() => setKind('mobile')} data-testid="kind-mobile"><TabletSmartphone size={18} /> Phone app<small>Android and iPhone, with a guide</small></button>
           <button className={kind === 'desktop' ? 'on' : ''} onClick={() => setKind('desktop')} data-testid="kind-desktop"><Monitor size={18} /> Desktop app<small>Windows, Mac and Linux</small></button>
           <button className={kind === 'scorm' ? 'on' : ''} onClick={() => setKind('scorm')} data-testid="kind-scorm"><GraduationCap size={18} /> Moodle (SCORM)<small>scores to the gradebook</small></button>
-          {!is3D(project) && <button className={kind === 'unity' ? 'on' : ''} onClick={() => setKind('unity')} data-testid="kind-unity"><Boxes size={18} /> Unity starter<small>from Roar.js to C#</small></button>}
+          {<button className={kind === 'unity' ? 'on' : ''} onClick={() => setKind('unity')} data-testid="kind-unity"><Boxes size={18} /> Unity starter<small>from Roar.js to C#</small></button>}
           <button className={kind === 'embed' ? 'on' : ''} onClick={() => setKind('embed')} data-testid="kind-embed"><Code2 size={18} /> Embed code<small>put it on another page</small></button>
         </div>
 
