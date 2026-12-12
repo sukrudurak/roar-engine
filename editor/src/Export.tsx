@@ -3,19 +3,21 @@
  * - Web game (.zip): upload to itch.io, GitHub Pages, any website — or double-click index.html.
  *   Optionally an installable app (PWA): add it to a phone's home screen, plays offline.
  * - One HTML file: everything in one file, easy to email or share.
+ * - Games websites: ready packs for itch.io, Poki and CrazyGames (with their SDKs and advert breaks).
  * - Embed code: put your hosted game inside another web page.
  * Every download shows its name, size and what is inside first.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileCode2, Package, Smartphone, X, Code2, TabletSmartphone, GraduationCap, Monitor, Boxes } from 'lucide-react';
+import { Download, FileCode2, Package, Smartphone, X, Code2, TabletSmartphone, GraduationCap, Monitor, Boxes, Gamepad2 } from 'lucide-react';
 import { strToU8, zipSync } from 'fflate';
 import type { RoarProject } from 'roar-engine';
 import { MobileExport } from './MobileGuide';
 import { ScormExport } from './ScormExport';
 import { DesktopExport } from './DesktopExport';
 import { UnityExport } from './UnityExport';
+import { SitesExport } from './SitesExport';
 
-type Kind = 'zip' | 'html' | 'mobile' | 'desktop' | 'scorm' | 'unity' | 'embed';
+type Kind = 'zip' | 'html' | 'sites' | 'mobile' | 'desktop' | 'scorm' | 'unity' | 'embed';
 
 const slug = (s: string) => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'game';
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -180,6 +182,7 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
         <div className="export-kinds">
           <button className={kind === 'zip' ? 'on' : ''} onClick={() => setKind('zip')} data-testid="kind-zip"><Package size={18} /> Web game (.zip)<small>itch.io, any website, offline</small></button>
           <button className={kind === 'html' ? 'on' : ''} onClick={() => setKind('html')} data-testid="kind-html"><FileCode2 size={18} /> One HTML file<small>easy to email or share</small></button>
+          <button className={kind === 'sites' ? 'on' : ''} onClick={() => setKind('sites')} data-testid="kind-sites"><Gamepad2 size={18} /> Games websites<small>itch.io, Poki, CrazyGames</small></button>
           <button className={kind === 'mobile' ? 'on' : ''} onClick={() => setKind('mobile')} data-testid="kind-mobile"><TabletSmartphone size={18} /> Phone app<small>Android and iPhone, with a guide</small></button>
           <button className={kind === 'desktop' ? 'on' : ''} onClick={() => setKind('desktop')} data-testid="kind-desktop"><Monitor size={18} /> Desktop app<small>Windows, Mac and Linux</small></button>
           <button className={kind === 'scorm' ? 'on' : ''} onClick={() => setKind('scorm')} data-testid="kind-scorm"><GraduationCap size={18} /> Moodle (SCORM)<small>scores to the gradebook</small></button>
@@ -205,6 +208,7 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
             <p>One file, <code>{name}.html</code> (about {kb(htmlSize)}): your game, the Roar player and the licences. Double-click it to play.</p>
           </div>
         )}
+        {kind === 'sites' && <SitesExport project={project} player={player} licences={licences} />}
         {kind === 'mobile' && <MobileExport project={project} player={player} licences={licences} />}
         {kind === 'desktop' && <DesktopExport project={project} player={player} licences={licences} />}
         {kind === 'scorm' && <ScormExport project={project} player={player} licences={licences} />}

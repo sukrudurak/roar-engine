@@ -189,8 +189,9 @@ button.icon { padding: 2px; background: transparent; border-color: transparent; 
 .small-print { margin-top: 12px; font-size: 11px; }
 
 /* Phone app export and the Export Guide */
-.export-kinds { grid-template-columns: repeat(3, 1fr); }
-.modal { width: min(760px, 100%); }
+.export-kinds { grid-template-columns: repeat(4, 1fr); }
+.modal { width: min(820px, 100%); }
+@media (max-width: 640px) { .export-kinds { grid-template-columns: repeat(2, 1fr); } }
 .grid3 { display: grid; grid-template-columns: 1fr 1.4fr 0.6fr; gap: 8px; }
 .grid3 input { width: 100%; }
 input.bad { border-color: var(--coral); }
@@ -214,3 +215,14 @@ input.bad { border-color: var(--coral); }
   .step-body { color: #000; }
 }
 .inside ol.plain { margin: 6px 0 10px; padding-left: 20px; }
+
+/* Games websites export */
+.site-pick { display: flex; gap: 8px; margin-bottom: 8px; }
+.site-pick button { flex: 1; justify-content: center; font-weight: 700; }
+.site-pick button.on { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
+.checks { list-style: none; padding: 0; margin: 6px 0; }
+.checks li { display: flex; align-items: center; justify-content: flex-start; gap: 6px; padding: 2px 0; }
+.sites ol.plain { list-style: decimal; }
+.sites ol.plain li { display: list-item; }
+.checks .ok { color: #3ee6b0; }
+.checks .warn { color: #ffc428; }

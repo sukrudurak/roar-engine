@@ -39,6 +39,14 @@ export class Game {
   /** Pause the game loop. */
   paused = false;
 
+  private quiet = false;
+  /** Turn every sound off (true) or back on (false) — for example while an advert plays. */
+  get muted(): boolean { return this.quiet; }
+  set muted(on: boolean) {
+    this.quiet = on;
+    void import('./two/sound').then((m) => m.muteAll(on));
+  }
+
   private ready: Promise<void>;
   private parentEl: HTMLElement;
 

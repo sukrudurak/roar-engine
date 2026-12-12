@@ -5,17 +5,25 @@
 import type { Sound } from '../types2d';
 
 let ctx: AudioContext | undefined;
+let quiet = false;
 const cache = new Map<string, Promise<AudioBuffer>>();
 
 /** One shared audio system for the whole page. Browsers start it after the first click or key. */
 function audio(): AudioContext {
   if (!ctx) {
     ctx = new AudioContext();
-    const wake = () => { void ctx?.resume(); };
+    if (quiet) void ctx.suspend();
+    const wake = () => { if (!quiet) void ctx?.resume(); };
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
   }
   return ctx;
+}
+
+/** Turn every sound on the page off or back on (Game.muted uses this). */
+export function muteAll(on: boolean): void {
+  quiet = on;
+  if (ctx) void (on ? ctx.suspend() : ctx.resume());
 }
 
 function load(url: string): Promise<AudioBuffer> {

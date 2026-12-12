@@ -52,7 +52,7 @@ Build games in the browser, nothing to install: [open the editor](https://sukrud
 - **Events tab (no code):** rows like *When Player touches #coin → Destroy #coin, Add 1 to score*. Game-wide variables, picking like Construct, sums such as `score + 1`, `{score}` in text.
 - **Scenes:** several scenes, a start scene, camera follow and zoom, scene scripts.
 - **Play / Stop** runs the real engine inside the editor; script mistakes appear in a console strip.
-- **Export:** a web game `.zip` (itch.io, any website, offline), an **installable phone app (PWA)**, one HTML file, embed code, a **phone app project** (Android app and iPhone test build), a **desktop app project** (Windows, Mac, Linux) — both built free on GitHub — or a **Moodle SCORM package** that sends scores to the gradebook. A step-by-step Export Guide helps — see [exporting](docs/EXPORT.md).
+- **Export:** a web game `.zip` (itch.io, any website, offline), an **installable phone app (PWA)**, one HTML file, embed code, **ready packs for itch.io, Poki and CrazyGames** (with advert breaks between scenes), a **phone app project** (Android app and iPhone test build), a **desktop app project** (Windows, Mac, Linux) — both built free on GitHub — a **Moodle SCORM package** that sends scores to the gradebook, or a **Unity 6 starter** where event sheets become C#. A step-by-step Export Guide helps — see [exporting](docs/EXPORT.md).
 - **Undo / redo**, keyboard shortcuts (Delete, Ctrl+D, arrows, Ctrl+S, Ctrl+Enter), **autosave** in your browser, **Save / Open** `.roar.json` files.
 
 One project file holds the whole game: see [the project format](docs/PROJECT-FORMAT.md). Run it on any page with `playProject(project)`.
@@ -196,7 +196,7 @@ Want it ready before the first animation? `await this.motionReady()` in `create(
 
 | Part | What it does |
 |---|---|
-| `Game` | Creates the canvas, runs the game loop, fits any screen, switches scenes |
+| `Game` | Creates the canvas, runs the game loop, fits any screen, switches scenes; `paused` and `muted` (every sound off) |
 | `Scene` | One screen of your game: `create()` and `update(dt)` |
 | `Actor` | Anything in the game: movement (`vx`, `vy`), tags, `overlaps()`, `keepInside()` |
 | `Input` | Keyboard (`isDown('left')`, `wasPressed('jump')`), mouse and touch (`input.pointer`) |
@@ -261,7 +261,7 @@ npm run dev
 - **Phase 3** ✅ Event sheets (no-code logic) in the editor
 - **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
 - **Phase 4b** 🎬 Roar Cinematic: film-look 3D (lens effects, volumetric sky, golden light, camera shots) — see [the plan](docs/CINEMATIC-PLAN.md)
-- **Phase 6** ✅ Web, PWA, single file, phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
+- **Phase 6** ✅ Web, PWA, single file, games websites (itch.io, Poki, CrazyGames with advert breaks), phone apps (Android/iPhone), desktop apps (Windows/Mac/Linux), Moodle (SCORM) and a Unity 6 starter (event sheets become C#)
 - **Phase 5** Templates and an AI helper
 - **Phase 7** 🦴 Roar Rig: automatic rigging, skin weights, retargeting and validation — see [the plan](docs/ROAR-RIG-PLAN.md)
 - **Phase 8** ⚡ WebGPU for 2D and 3D, with automatic WebGL 2 fallback — see [the plan](docs/WEBGPU-PLAN.md)

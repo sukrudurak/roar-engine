@@ -26,6 +26,35 @@ Games that use physics get the full player with the physics engine (about 4 MB, 
 
 An installable app needs the game online on `https`; then open its address on the phone and choose *Add to Home Screen*.
 
+## Games websites (itch.io, Poki, CrazyGames)
+
+Choose **Export → Games websites** and pick the website. Each pack has `index.html` at the top of the zip and is checked
+against the website's limits before download (itch.io: 1,000 files, 500 MB; CrazyGames: 1,500 files, first download 50 MB or
+less, 20 MB or less for the mobile home page). The panel and `README.txt` show the upload steps.
+
+- **itch.io:** the web game as it is, plus the embed settings to choose (viewport size, fullscreen button, mobile friendly).
+- **Poki** and **CrazyGames:** the web game plus the website's own game SDK (a script tag that loads it from the website,
+  not copied into your game) and `portal.js`, which:
+  - tells the website when the game has loaded and when play starts and stops
+    (Poki: play starts with the first click, tap or key; CrazyGames: as soon as the game has loaded);
+  - asks for an **advert break each time the scene changes or restarts**, with the game paused and quiet until it ends.
+
+Scripts can talk to the website too, with the same words on every site:
+
+| In a script | What it does |
+|---|---|
+| `portal.adBreak()` | a natural break; the website may show an advert (returns a promise) |
+| `portal.rewarded()` | offer a reward for watching an advert; resolves `true` only if the player earned it — tell the player first |
+| `portal.happy()` | a big moment (beat a boss, new high score); CrazyGames celebrates it |
+| `portal.gameplayStop()` / `portal.gameplayStart()` | play stopped (menu, pause, game over) / started again |
+
+On other websites, on your own computer or with an ad blocker the SDK is missing, so every call simply does nothing and the
+game plays normally. Each website decides if an advert really plays and reviews games before they go live.
+
+**Proof it works:** the packs were played in a real browser with pretend Poki and CrazyGames SDKs that record every call:
+loading → play start → (R) play stop → advert with the game paused and muted → play start, and rewarded adverts return the
+right answer. With the SDK blocked there were no errors. The same checks run as tests (`tests/portals.test.ts`).
+
 ## How it works
 
 `project.js` sets `window.ROAR_PROJECT` and `roar-player.js` calls `playProject()` on it. Both are ordinary scripts, so the game

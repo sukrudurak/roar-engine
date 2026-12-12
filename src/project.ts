@@ -124,8 +124,8 @@ interface ScriptHooks {
 }
 
 /**
- * Turn script text into hooks. The code can use: self, scene, input, game,
- * find(name), findAll(tag), goTo(sceneName) and asset(name).
+ * Turn script text into hooks. The code can use: self, scene, input, game, find(name), findAll(tag),
+ * goTo(sceneName), asset(name), vars, lms (SCORM) and portal (games websites).
  */
 function compile(code: string | undefined, where: string, vars: Record<string, unknown>): ScriptHooks {
   if (!code || !code.trim()) return {};
@@ -181,6 +181,43 @@ function lmsHelper() {
   };
 }
 
+/**
+ * A games website the game is published on (itch.io, Poki, CrazyGames…), set by the export as
+ * window.roarPortal. Without one every call does nothing.
+ */
+interface Portal {
+  ready?(game: Game): void;
+  gameplayStart?(): void;
+  gameplayStop?(): void;
+  adBreak?(): Promise<void>;
+  rewarded?(): Promise<boolean>;
+  happy?(): void;
+  between?(go: () => Promise<void>): Promise<void>;
+}
+const portal = () => (globalThis as { roarPortal?: Portal }).roarPortal;
+
+/** For scripts: talk to the games website. Safe to call anywhere — it does nothing when there is none. */
+function portalHelper() {
+  return {
+    /** The player is playing again (after a menu, pause or game over). */
+    gameplayStart: () => portal()?.gameplayStart?.(),
+    /** Play has stopped: game over, a menu or a pause. */
+    gameplayStop: () => portal()?.gameplayStop?.(),
+    /** A natural break: the website may show an advert. The game is paused and quiet until it ends. */
+    adBreak: (): Promise<void> => portal()?.adBreak?.() ?? Promise.resolve(),
+    /** Offer a reward for watching an advert. Resolves true only if the player earned it. Tell the player first! */
+    rewarded: (): Promise<boolean> => portal()?.rewarded?.() ?? Promise.resolve(false),
+    /** A big moment (beat a boss, new high score): some websites celebrate it. */
+    happy: () => portal()?.happy?.(),
+  };
+}
+
+/** Change scene; on a games website this is a natural break for an advert. */
+function changeScene(game: Game, next: new () => Scene): void {
+  const p = portal();
+  void (p?.between ? p.between(() => game.go(next)) : game.go(next));
+}
+
 /** Build a Scene class from one project scene. */
 function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, ProjectScene>): new () => Scene {
   const assets = new Map(project.assets.map((a) => [a.id, a]));
@@ -200,7 +237,7 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
       const goTo = (name: string) => {
         const target = byName.get(name);
         if (!target) return console.warn(`[Roar.js] No scene called "${name}".`);
-        void this.game.go(sceneFor(project, target, byName));
+        changeScene(this.game, sceneFor(project, target, byName));
       };
       this.common = {
         scene: this,
@@ -215,6 +252,8 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
         vars: gameVars(this.game, project),
         /** Report to Moodle or another LMS (SCORM export): lms.complete(), lms.score(7, 10). Does nothing elsewhere. */
         lms: lmsHelper(),
+        /** Talk to a games website (itch.io, Poki, CrazyGames export): portal.adBreak(), portal.rewarded(), portal.happy(). Does nothing elsewhere. */
+        portal: portalHelper(),
       };
 
       for (const o of ps.objects) {
@@ -279,7 +318,7 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
           return a;
         },
         goTo,
-        restart: () => void scene.game.go(sceneFor(project, ps, byName)),
+        restart: () => changeScene(scene.game, sceneFor(project, ps, byName)),
         shake: (p: number) => scene.shake(p),
         burst: (x: number, y: number, c: string) => scene.burst(x, y, c),
         playSound: (name: string) => {
@@ -361,13 +400,16 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
  * const game = playProject(project, { parent: '#game' });
  * ```
  */
-export function playProject(project: RoarProject, opts: { parent?: HTMLElement | string; scene?: string } = {}): Game {
+export function playProject(project: RoarProject, opts: { parent?: HTMLElement | string; scene?: string; onReady?: (game: Game) => void } = {}): Game {
   const problems = checkProject(project);
   if (problems.length) throw new Error(`[Roar.js] ${problems.join(' ')}`);
   const g = project.game;
   const game = new Game({ width: g.width, height: g.height, background: g.background, pixelArt: g.pixelArt, parent: opts.parent });
   const byName = new Map(project.scenes.map((s) => [s.name, s]));
   const first = project.scenes.find((s) => s.id === (opts.scene ?? project.startScene)) ?? project.scenes[0];
-  void game.start(sceneFor(project, first, byName));
+  void game.start(sceneFor(project, first, byName)).then(() => {
+    opts.onReady?.(game);
+    portal()?.ready?.(game);
+  });
   return game;
 }
