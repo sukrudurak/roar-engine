@@ -177,14 +177,16 @@ async function picture(feature: string, renderer: 'webgl' | 'webgpu'): Promise<{
   }
 }
 
-/** A 2D picture: shapes, text, a sprite sheet stand-in, a tile map, with the game paused at a fixed moment. */
+/** A 2D picture: shapes and a tile map (no text: fonts differ between machines), with the game paused at a fixed moment. */
 async function picture2D(): Promise<string> {
   seed(7);
   class P extends Scene {
     async create() {
       this.rect(80, 60, 100, 50, '#3ee6b0', 8);
       this.circle(200, 90, 30, '#ffc428');
-      this.text(120, 20, 'Roar 2D', { align: 'center' } as any);
+      // No text here: text is drawn with the fonts installed on the machine, so it differs between computers
+      // (2.5% of pixels between this machine and GitHub's) and cannot be compared with a stored picture.
+      this.rect(120, 20, 140, 14, '#ffc428', 4);
       await this.tilemap({ map: ['#..##..#', '########'], size: 16, colors: { '#': '#556' }, y: 128 } as any);
     }
   }
