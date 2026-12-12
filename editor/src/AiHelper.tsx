@@ -11,6 +11,9 @@ import type { Editor } from './store';
 const KEY = 'roar-ai-key', MODEL = 'roar-ai-model';
 const read = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
 const write = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } };
+// Without "Remember", the key lasts only until this tab is closed (safer on shared college computers).
+const readTab = () => { try { return sessionStorage.getItem(KEY) ?? ''; } catch { return ''; } };
+const writeTab = (v: string | null) => { try { v === null ? sessionStorage.removeItem(KEY) : sessionStorage.setItem(KEY, v); } catch { /* private mode */ } };
 
 /** One event as a short sentence, so learners can read what they are adding. */
 function sentence(ev: GameEvent): string {
@@ -21,7 +24,7 @@ function sentence(ev: GameEvent): string {
 export function AiHelper({ ed }: { ed: Editor }) {
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState('');
-  const [key, setKey] = useState(read(KEY));
+  const [key, setKey] = useState(read(KEY) || readTab());
   const [remember, setRemember] = useState(!!read(KEY));
   const [model, setModel] = useState(read(MODEL) || MODELS[0].id);
   const [busy, setBusy] = useState(false);
@@ -34,6 +37,7 @@ export function AiHelper({ ed }: { ed: Editor }) {
     if (!key.trim()) return setError('Paste your Claude API key first (from console.anthropic.com → API keys).');
     if (!request.trim()) return setError('Write what should happen, for example: "When the player touches a coin, destroy the coin and add 1 to score".');
     write(KEY, remember ? key.trim() : null);
+    writeTab(remember ? null : key.trim());
     write(MODEL, model);
     setBusy(true);
     abort.current = new AbortController();
@@ -67,8 +71,11 @@ export function AiHelper({ ed }: { ed: Editor }) {
         <label className="field"><span>Your Claude API key</span><input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" autoComplete="off" data-testid="ai-key" /></label>
         <label className="field"><span>Model</span><select value={model} onChange={(e) => setModel(e.target.value)}>{MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
       </div>
-      <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember the key on this device only</label>
-      <p className="hint">Your key goes only from this browser to Anthropic, and each request uses a little of your API credit. Nothing is added until you press Add.</p>
+      <label className="check"><input type="checkbox" checked={remember} onChange={(e) => { setRemember(e.target.checked); if (!e.target.checked) write(KEY, null); }} /> Remember the key on this computer</label>
+      {remember && <p className="hint warn">Only on your own computer: on a shared or college computer the next person could use your key.</p>}
+      <p className="hint">Your key goes only from this browser to Anthropic, and each request uses a little of your API credit. Without "Remember" it is forgotten when you close this tab. Nothing is added until you press Add.
+        {key && <> <button className="link" onClick={() => { write(KEY, null); writeTab(null); setKey(''); setRemember(false); }} data-testid="ai-forget">Forget key</button></>}
+        {' '}<a href="../privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       <button className="play-btn" onClick={go} disabled={busy} data-testid="ai-go">{busy ? 'Thinking…' : 'Make events'}</button>
       {error && <p className="error-text">{error}</p>}
       {result && (

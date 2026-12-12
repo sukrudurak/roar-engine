@@ -1,0 +1,42 @@
+# What's new
+
+Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
+[docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
+
+## Next (on GitHub, not yet on npm)
+
+- The AI helper forgets your key when you close the tab, unless you tick "Remember the key on this computer";
+  new **Forget key** button
+- [Privacy page](docs/PRIVACY.md), security policy, contributing guide and code of conduct
+
+## 0.3.1 — 12 December 2026 · 3D games in the editor
+
+- **New → 3D**: a real 3D view with move, turn and size handles; boxes, balls, cylinders, cones, capsules, ground and
+  `.glb` models; sky, game camera, 3D physics and scripts; Play and Stop
+- `playProject3D` in `roar-engine/3d` plays 3D project files (version 2); 2D files stay version 1
+- `actor.body` in 3D, `game.destroy()` for 3D games; `VERSION` agrees in both entries
+- First release staged by GitHub (trusted publishing with signed provenance)
+
+## 0.3.0 — 12 December 2026 · WebGPU for 3D, by default
+
+- 3D games draw with **WebGPU** wherever the browser runs it on a real graphics card, and WebGL 2 everywhere else
+  (`renderer: 'webgl'` to keep the old way)
+- On WebGPU too: water, mirrors, fire, bulb shadows, all 18 screen effects and `cinematic()`, 3D clouds, cloud shadows
+- VR switches a WebGPU game to WebGL on headsets
+- Cloud shadows now fall in the same places on every graphics card (this moves them on WebGL too)
+- **Roar Create** page: a T-pose picture → a 3D character (free TRELLIS) → Roar Rig → Idle, Walk, Wave
+- Roar Rig turns characters to face the front and has `--height`
+
+## 0.2.0 — 12 December 2026 · 2D, 3D, an editor and exports
+
+- **2D:** sprite sheets, tile maps, cameras, sound, behaviours, real physics, Roar Motion, WebGPU with WebGL 2 fallback
+- **3D** on Roar's own renderer: shapes, lights, shadows, terrain, models (.glb, .gltf, compressed, .fbx, .obj,
+  .stl, .ply), screen effects, real sky, water, mirrors, 3D text, gizmo, VR, .glb export, 3D physics with joints and cars
+- **Roar Cinematic:** film look, lenses, rack focus, shot lists, storms, fire, birds, grass, leaves, cloth
+- **Editor:** scenes, objects, inspector, scripts, event sheets, templates, AI helper and exports (web, PWA, games
+  websites, phone and desktop apps, Moodle SCORM, Unity 6 starter)
+- **Roar Rig** stage 1: automatic humanoid rigging
+
+## 0.1.0 — 7 December 2026 · First steps
+
+- Game loop, scenes, shapes, text, keys, mouse and touch, tweens, shake, particles and the Coin Catcher demo

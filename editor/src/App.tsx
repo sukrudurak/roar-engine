@@ -103,6 +103,7 @@ export function App() {
         <button onClick={() => setExporting(true)} title="Make a playable web game, app or HTML file" data-testid="export"><Share2 size={16} /> Export</button>
         <span className="grow" />
         <span className="saved">{ed.savedAt ? 'Saved in this browser ✓' : ''}</span>
+        <a className="docs" href="../privacy.html" target="_blank" rel="noreferrer" title="What Roar keeps and sends (nothing, unless you use the AI helper or Roar Create)">Privacy</a>
         <a className="docs" href="https://github.com/sukrudurak/roar-engine#readme" target="_blank" rel="noreferrer"><BookOpen size={16} /> Docs</a>
       </header>
       <main className="workspace">

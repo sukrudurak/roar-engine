@@ -270,6 +270,10 @@ npm run dev
 - **Phase 8** ⚡ WebGPU with automatic WebGL 2 fallback — 2D ✅ (`new Game({ renderer: 'auto' })`, `game.rendererName`); 3D ✅ (WebGPU by default, `'webgl'` to opt out: shapes, models, characters, lights, shadows, bulb shadows, fog, painted sky, water, mirrors, fire, particles, sprites, glow, all screen effects, 3D clouds and cloud shadows; VR switches to WebGL on headsets) — see [the plan](docs/WEBGPU-PLAN.md)
 - **Phase 9** 🪄 Roar Create — stage 1 ✅ a T-pose picture becomes a 3D model (free TRELLIS by Microsoft, called from your browser; TRELLIS.2 with a PRO token), Roar Rig adds the bones on your computer (`--height 1.8`), and it plays Idle, Walk and Wave ([try it](https://sukrudurak.github.io/roar-engine/create.html), [plan](docs/ROAR-CREATE-PLAN.md))
 
+## Privacy
+
+Roar collects nothing: no accounts, adverts or tracking, and projects stay in your browser. The optional AI helper and Roar Create send things to Anthropic and Hugging Face only when you press their buttons — see [Privacy](docs/PRIVACY.md).
+
 ## Credits
 
 Roar.js stands on the shoulders of great open-source work. Its fast 2D drawing comes from

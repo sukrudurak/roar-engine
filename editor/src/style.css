@@ -254,3 +254,6 @@ input.bad { border-color: var(--coral); }
 .ai-result { display: flex; flex-direction: column; gap: 6px; }
 .ai-ev { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: #0004; font-size: 12px; }
 .ai-ev span { opacity: 0.8; font-family: ui-monospace, monospace; }
+
+.hint.warn { color: #ffb36b; }
+button.link { background: none; border: 0; padding: 0; color: #8fd3ff; text-decoration: underline; cursor: pointer; font: inherit; }

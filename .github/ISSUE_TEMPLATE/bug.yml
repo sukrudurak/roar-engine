@@ -1,0 +1,26 @@
+name: Something is not working
+description: A bug in Roar.js, the editor, Roar Create or Roar Rig
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How can we make it happen?
+      description: Steps, a small piece of code, or attach a small .roar.json project file.
+  - type: input
+    id: where
+    attributes:
+      label: Browser and computer
+      placeholder: e.g. Chrome 131 on a college Windows PC, Safari on an iPad
+  - type: input
+    id: version
+    attributes:
+      label: Roar.js version
+      placeholder: e.g. 0.3.1 (the editor shows it in the browser console)

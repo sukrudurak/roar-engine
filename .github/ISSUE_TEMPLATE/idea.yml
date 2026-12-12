@@ -1,0 +1,16 @@
+name: An idea
+description: Something Roar.js or the editor could do
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What would you like to make, and what would help you make it?
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who is it for?
+      description: e.g. Level 2 students who do not code yet, teachers, game makers
