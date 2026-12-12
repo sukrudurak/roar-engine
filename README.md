@@ -49,6 +49,7 @@ Build games in the browser, nothing to install: [open the editor](https://sukrud
 - **Scene view:** click to select, drag to move, pull the corner to resize, scroll to zoom, right-drag or Space to look around, snap to grid.
 - **Objects:** boxes, balls, text and pictures (sprite sheets with animations). Drag pictures from your computer straight in.
 - **Inspector:** position, look, tags, ready-made behaviours, real physics and a **Roar.js script** for each object — like C# scripts on Unity objects.
+- **Events tab (no code):** rows like *When Player touches #coin → Destroy #coin, Add 1 to score*. Game-wide variables, picking like Construct, sums such as `score + 1`, `{score}` in text.
 - **Scenes:** several scenes, a start scene, camera follow and zoom, scene scripts.
 - **Play / Stop** runs the real engine inside the editor; script mistakes appear in a console strip.
 - **Undo / redo**, keyboard shortcuts (Delete, Ctrl+D, arrows, Ctrl+S, Ctrl+Enter), **autosave** in your browser, **Save / Open** `.roar.json` files.
@@ -256,7 +257,7 @@ npm run dev
 - **Phase 0** ✅ Game loop, scenes, shapes, input, tweens, demo game
 - **Phase 1** ✅ Sprite-sheet animations, tile maps, sound, camera, behaviours, real 2D physics
 - **Phase 2** ✅ Roar Engine editor in the browser (early): scene view, objects, inspector, assets, behaviours, physics, scripts, Play — next: tile maps and 3D in the editor
-- **Phase 3** Event sheets (no-code logic)
+- **Phase 3** ✅ Event sheets (no-code logic) in the editor
 - **Phase 4** ✅ 3D mode (early) — next: 3D physics and more model tools
 - **Phase 4b** 🎬 Roar Cinematic: film-look 3D (lens effects, volumetric sky, golden light, camera shots) — see [the plan](docs/CINEMATIC-PLAN.md)
 - **Phase 5–6** Templates, AI helper and export to mobile, desktop and Unity

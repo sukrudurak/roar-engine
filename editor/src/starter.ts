@@ -5,17 +5,11 @@
 import { PROJECT_FORMAT, PROJECT_VERSION, type RoarProject } from 'roar-engine';
 
 const COIN_SCRIPT = `// Roar.js script — like a C# script on a Unity object.
-// You can use: self, scene, input, game, find(name), findAll(tag), goTo(sceneName)
+// You can use: self, scene, input, game, find(name), findAll(tag), goTo(sceneName), vars
+// (Collecting coins is done in the Events tab, without code.)
 
 function update(dt) {
   self.scale = 1 + Math.sin(game.time * 5) * 0.12;   // gentle pulse
-  const player = find('Player');
-  if (player && self.overlaps(player)) {
-    scene.burst(self.x, self.y, '#ffc428');
-    self.destroy();
-    const left = findAll('coin').length;
-    find('Score').set(left ? left + ' coins left' : 'All coins! 🦁');
-  }
 }`;
 
 const PLAYER_SCRIPT = `// Fall off the world? Back to the start.
@@ -52,12 +46,40 @@ export function starterProject(): RoarProject {
     name: 'My first Roar game',
     game: { width: 960, height: 540, background: '#8ec5ff', gravity: 980 },
     assets: [],
+    variables: { score: 0 },
     startScene: 'scene-main',
     scenes: [
       {
         id: 'scene-main',
         name: 'Main',
         camera: {},
+        events: [
+          {
+            id: 'ev-start', comment: 'A fresh start',
+            conditions: [{ type: 'start' }],
+            actions: [{ type: 'setVar', name: 'score', value: 0 }],
+          },
+          {
+            id: 'ev-coin', comment: 'Collect a coin',
+            conditions: [{ type: 'overlaps', target: 'Player', other: '#coin' }],
+            actions: [
+              { type: 'burst', target: '#coin', color: '#ffc428' },
+              { type: 'destroy', target: '#coin' },
+              { type: 'addVar', name: 'score', value: 1 },
+              { type: 'setText', target: 'Score', text: 'Coins: {score} / 5' },
+            ],
+          },
+          {
+            id: 'ev-win', comment: 'All coins collected',
+            conditions: [{ type: 'noneLeft', target: '#coin' }],
+            actions: [{ type: 'setText', target: 'Score', text: 'All coins! 🦁 Press R to play again' }],
+          },
+          {
+            id: 'ev-restart',
+            conditions: [{ type: 'keyPressed', key: 'KeyR' }],
+            actions: [{ type: 'restart' }],
+          },
+        ],
         objects: [
           { id: 'ground', name: 'Ground', kind: 'rect', x: 480, y: 500, width: 960, height: 80, color: '#3a7d44', tags: ['solid'] },
           { id: 'step-1', name: 'Platform', kind: 'rect', x: 460, y: 370, width: 220, height: 24, color: '#9a6b3e', cornerRadius: 6, tags: ['solid'] },

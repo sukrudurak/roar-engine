@@ -79,3 +79,37 @@ Inside a script you can use:
 | `asset(name)` | The address of a picture or sound, e.g. `await scene.sound(asset('coin'))` |
 
 A mistake in a script is reported once (in the editor's Play console) and the game keeps running.
+
+## Event sheets (no code)
+
+Each scene can have `events`: rows that read like sentences — *When* these conditions are true → *Do* these actions.
+Game-wide `variables` (for example `{ "score": 0, "lives": 3 }`) live in the project and last from scene to scene.
+
+```jsonc
+"variables": { "score": 0 },
+"events": [
+  { "id": "ev-coin", "comment": "Collect a coin",
+    "conditions": [{ "type": "overlaps", "target": "Player", "other": "#coin" }],
+    "actions": [
+      { "type": "destroy", "target": "#coin" },
+      { "type": "addVar", "name": "score", "value": 1 },
+      { "type": "setText", "target": "Score", "text": "Coins: {score}" }
+    ] }
+]
+```
+
+**Targets:** an object's name (`"Player"`) means that object and all its copies; `"#coin"` means every object with the tag coin.
+When a condition picks objects (touches, compare, clicked, on the ground, off screen), the actions in that event only change the picked ones.
+
+**Values** can be numbers, words, or small sums with variables and the object: `score + 1`, `self.x + 50`, `random(1, 6)`.
+In text, `{score}` shows a variable.
+
+| Conditions | Actions |
+|---|---|
+| `start`, `everyFrame`, `every` (seconds) | `set`, `add` (property: x, y, vx, vy, rotation°, scale, alpha, visible, flipX) |
+| `keyPressed`, `keyDown` (key), `pointerPressed`, `clicked` (target) | `destroy`, `spawn` (copy of an object, at a target or x/y), `jump`, `tween` (glide) |
+| `overlaps` (target, other), `compare` (target, prop, op, value) | `setVar`, `addVar`, `setText` |
+| `onGround`, `offScreen`, `noneLeft` (target) | `burst`, `shake`, `playSound` (sound asset name) |
+| `variable` (name, op, value), `chance` (percent) | `goTo` (scene name), `restart`, `log` |
+
+Events run every frame after the scripts. The event code downloads only when a project uses events.

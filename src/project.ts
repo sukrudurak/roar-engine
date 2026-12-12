@@ -8,6 +8,9 @@ import { Scene } from './Scene';
 import type { Actor, BehaviourName } from './Actor';
 import type { PhysicsBodyOptions } from './types2d';
 import type { Input } from './Input';
+import type { GameEvent, Value, EventRunner } from './events';
+
+let eventsModule: Promise<typeof import('./events')> | undefined;
 
 export const PROJECT_FORMAT = 'roar-project';
 export const PROJECT_VERSION = 1;
@@ -70,6 +73,8 @@ export interface ProjectScene {
   camera?: { follow?: string; zoom?: number; bounds?: { x: number; y: number; width: number; height: number } };
   /** Roar.js code for the whole scene: create() and update(dt). */
   script?: string;
+  /** Event sheet: "when … → do …" rows, no code needed. */
+  events?: GameEvent[];
 }
 
 export interface RoarProject {
@@ -81,6 +86,8 @@ export interface RoarProject {
   scenes: ProjectScene[];
   /** id of the first scene. */
   startScene: string;
+  /** Game-wide variables and their starting values (score, lives…), used by events and scripts. */
+  variables?: Record<string, Value>;
 }
 
 /** A small, valid project to start from. */
@@ -159,6 +166,12 @@ function hex(c: string | undefined, fallback: string): string {
   return c && c.trim() ? c : fallback;
 }
 
+/** Game-wide variables live on the game, so they last from scene to scene. */
+function gameVars(game: Game, project: RoarProject): Record<string, Value> {
+  const g = game as Game & { roarVars?: Record<string, Value> };
+  return (g.roarVars ??= { ...(project.variables ?? {}) });
+}
+
 /** Build a Scene class from one project scene. */
 function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, ProjectScene>): new () => Scene {
   const assets = new Map(project.assets.map((a) => [a.id, a]));
@@ -177,7 +190,7 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
         if (!target) return console.warn(`[Roar.js] No scene called "${name}".`);
         void this.game.go(sceneFor(project, target, byName));
       };
-      const common = {
+      this.common = {
         scene: this,
         input: this.input as Input,
         game: this.game,
@@ -186,6 +199,8 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
         goTo,
         /** The address of a picture or sound in the project, by its name. */
         asset: (name: string) => project.assets.find((x) => x.name === name)?.url ?? '',
+        /** Game-wide variables (also used by event sheets). */
+        vars: gameVars(this.game, project),
       };
 
       for (const o of ps.objects) {
@@ -196,14 +211,9 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
       // Behaviours, physics and scripts once everything exists (so find() works everywhere).
       for (const o of ps.objects) {
         const a = this.named.get(o.name);
-        if (!a) continue;
-        for (const b of o.behaviours ?? []) await a.behave(b.name, { ...(b.options ?? {}) });
-        if (o.physics) await a.physics({ ...o.physics });
-        const h = compile(o.script, o.name, { self: a, ...common });
-        if (h.onHit) a.onHit = (other) => safe(o.name, () => h.onHit!(other), this.told);
-        this.hooks.push({ where: o.name, h, actor: a });
+        if (a) await this.setup(o, a);
       }
-      this.hooks.push({ where: `scene ${ps.name}`, h: compile(ps.script, `scene ${ps.name}`, { self: this, ...common }) });
+      this.hooks.push({ where: `scene ${ps.name}`, h: compile(ps.script, `scene ${ps.name}`, { self: this, ...this.common }) });
 
       const cam = ps.camera;
       if (cam?.zoom) this.camera.zoom = cam.zoom;
@@ -212,14 +222,73 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
         const target = this.named.get(ps.objects.find((o) => o.id === cam.follow)?.name ?? '');
         if (target) this.camera.follow(target);
       }
+      if (ps.events?.some((e) => e.enabled !== false)) {
+        eventsModule ??= import('./events');
+        const { EventRunner } = await eventsModule;
+        this.events = new EventRunner(ps.events, this.eventHost(goTo));
+      }
       for (const { where, h } of this.hooks) if (h.create) safe(where, () => h.create!(), this.told);
+      this.live = true;
+    }
+
+    private common: Record<string, unknown> = {};
+    private live = false;
+    private objs: Actor[] = [];
+    private events?: EventRunner;
+    private soundCache = new Map<string, Promise<{ play(): void }>>();
+
+    /** Behaviours, physics and the script of one object. */
+    private async setup(o: ProjectObject, a: Actor): Promise<void> {
+      for (const b of o.behaviours ?? []) await a.behave(b.name, { ...(b.options ?? {}) });
+      if (o.physics) await a.physics({ ...o.physics });
+      const h = compile(o.script, o.name, { self: a, ...this.common });
+      if (h.onHit) a.onHit = (other) => safe(o.name, () => h.onHit!(other), this.told);
+      this.hooks.push({ where: o.name, h, actor: a });
+      // Copies made during play start straight away.
+      if (h.create && this.live) safe(o.name, () => h.create!(), this.told);
+    }
+
+    /** Everything the event sheet needs from this scene. */
+    private eventHost(goTo: (name: string) => void) {
+      const scene = this;
+      return {
+        find: (target: string) => (target.startsWith('#') ? scene.withTag(target.slice(1)) : scene.objs.filter((a) => a.alive && a.data.objectName === target)),
+        vars: gameVars(scene.game, project),
+        input: scene.input,
+        pointer: () => scene.pointer,
+        screen: { width: scene.width, height: scene.height, toScreen: (x: number, y: number) => scene.camera.toScreen(x, y) },
+        spawn: async (name: string, x: number, y: number) => {
+          const template = ps.objects.find((o) => o.name === name) ?? project.scenes.flatMap((s2) => s2.objects).find((o) => o.name === name);
+          if (!template) { console.warn(`[Roar.js] Cannot make a copy: no object called "${name}".`); return null; }
+          const a = await scene.build({ ...template, x, y }, assets);
+          if (a) await scene.setup(template, a);
+          return a;
+        },
+        goTo,
+        restart: () => void scene.game.go(sceneFor(project, ps, byName)),
+        shake: (p: number) => scene.shake(p),
+        burst: (x: number, y: number, c: string) => scene.burst(x, y, c),
+        playSound: (name: string) => {
+          const asset = project.assets.find((x) => x.name === name && x.type === 'sound');
+          if (!asset) return console.warn(`[Roar.js] No sound called "${name}".`);
+          let snd = scene.soundCache.get(name);
+          if (!snd) { snd = scene.sound(asset.url); scene.soundCache.set(name, snd); }
+          void snd.then((x) => x.play());
+        },
+        tween: (t: Actor, prop: string, v: number, sec: number) => {
+          if (prop === 'rotation') v = (v * Math.PI) / 180;
+          scene.tween(t, { [prop]: v }, sec);
+        },
+        log: (text: string) => console.info(`[Roar.js] ${text}`),
+      };
     }
 
     update(dt: number) {
-      for (const { where, h, actor } of this.hooks) {
+      for (const { where, h, actor } of [...this.hooks]) {
         if (!h.update || (actor && !actor.alive)) continue;
         safe(where, () => h.update!(dt), this.told);
       }
+      this.events?.run(dt);
     }
 
     private async build(o: ProjectObject, assets: Map<string, ProjectAsset>): Promise<Actor | null> {
@@ -262,6 +331,8 @@ function sceneFor(project: RoarProject, ps: ProjectScene, byName: Map<string, Pr
       if (o.visible === false) a.visible = false;
       if (o.tags?.length) a.tag(...o.tags);
       if (o.fixed) a.fixToScreen();
+      a.data.objectName = o.name;
+      this.objs.push(a);
       return a;
     }
   };

@@ -11,10 +11,12 @@ import { Hierarchy } from './Hierarchy';
 import { Inspector } from './Inspector';
 import { AssetsPanel } from './assets';
 import { PlayOverlay } from './Play';
+import { EventSheet } from './EventSheet';
 
 export function App() {
   const ed = useEditor();
   const [playing, setPlaying] = useState(false);
+  const [tab, setTab] = useState<'scene' | 'events'>('scene');
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Keyboard shortcuts (not while typing in a box).
@@ -26,7 +28,7 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); ed.redo(); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
       if (mod && e.key === 'Enter') { e.preventDefault(); setPlaying((p) => !p); return; }
-      if (typing || playing) return;
+      if (typing || playing || tab !== 'scene') return;
       const o = ed.object;
       if (!o) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -96,7 +98,11 @@ export function App() {
       <main className="workspace">
         <Hierarchy ed={ed} />
         <section className="centre">
-          <SceneView ed={ed} />
+          <div className="tabs">
+            <button className={tab === 'scene' ? 'on' : ''} onClick={() => setTab('scene')} data-testid="tab-scene">Scene</button>
+            <button className={tab === 'events' ? 'on' : ''} onClick={() => setTab('events')} data-testid="tab-events">Events{ed.scene.events?.length ? ` (${ed.scene.events.length})` : ''}</button>
+          </div>
+          {tab === 'scene' ? <SceneView ed={ed} /> : <EventSheet ed={ed} />}
           <AssetsPanel ed={ed} />
           {playing && <PlayOverlay project={project} sceneId={ed.sceneId} onStop={() => setPlaying(false)} />}
         </section>
