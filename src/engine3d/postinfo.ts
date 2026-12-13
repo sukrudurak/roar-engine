@@ -22,7 +22,7 @@ export interface PostOptions {
 }
 
 /** The order effects run in. */
-export const ORDER = ['ao', 'godRays', 'focus', 'motionBlur', 'outline', 'trail', 'smooth', 'pixel', 'chromatic', 'rgbShift', 'glitch', 'dots', 'halftone', 'grade', 'sepia', 'film', 'vignette', 'letterbox'] as const;
+export const ORDER = ['ao', 'godRays', 'focus', 'motionBlur', 'outline', 'trail', 'smooth', 'pixel', 'chromatic', 'rgbShift', 'glitch', 'dots', 'halftone', 'grade', 'posterise', 'invert', 'sepia', 'film', 'vignette', 'letterbox'] as const;
 
 /** Colour grading looks: saturation, contrast, warmth, tint, shadows (lift) and highlights (gain). */
 export const GRADES: Record<string, { sat: number; contrast: number; warm: number; tint: number; lift: [number, number, number]; gain: [number, number, number] }> = {

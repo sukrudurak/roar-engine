@@ -5,15 +5,15 @@ type Point = {x:number; y:number; z:number};
 type Pair = [number,number];
 const tau = 2 * Math.PI;
 const vec = (p:Point) => new Vec3(p.x,p.y,p.z);
-function positive(...values:number[]) {
+export function positive(...values:number[]) {
   if (values.some(v=>!Number.isFinite(v)||v<=0)) throw RangeError('Expected positive dimensions');
 }
-function steps(n:number, minimum=1) {
+export function steps(n:number, minimum=1) {
   if (!Number.isInteger(n)||n<minimum||n>4096) throw RangeError('Invalid subdivision count');
   return n;
 }
 
-class Draft {
+export class Draft {
   positions:number[]=[];
   uv:number[]=[];
   indices:number[]=[];
@@ -126,14 +126,14 @@ export function pipe(points:Point[],radius:number,closed:boolean){
   return sweep(path,radius,12,closed);
 }
 
-export function vase(profile:Pair[],segments=48){
+export function vase(profile:Pair[],segments=48,start=0,span=tau){
   if(profile.length<2||profile.some(([r,h])=>r<0||!Number.isFinite(r+h)))throw Error('Invalid radius and height profile');
   steps(segments,3);
   const d=new Draft();
   d.grid(segments,profile.length-1,(u,v)=>{
     const i=Math.round(v*(profile.length-1)),[r,h]=profile[i];
     const a=profile[i-1]??profile[i],b=profile[i+1]??profile[i];
-    const s=Math.sin(u*tau),c=Math.cos(u*tau),dy=b[1]-a[1];
+    const s=Math.sin(start+u*span),c=Math.cos(start+u*span),dy=b[1]-a[1];
     d.add(new Vec3(r*s,h,r*c),u,v,new Vec3(dy*s,a[0]-b[0],dy*c).normalize());
   });
   return d.finish();

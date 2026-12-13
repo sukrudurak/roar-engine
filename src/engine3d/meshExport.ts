@@ -2,10 +2,10 @@
 import { Vec3, mat4, type Mat4 } from './math';
 import { Mesh, Node3D, InstancedMesh, type Geometry } from './scene';
 
-export type MeshFormat = 'obj' | 'ply' | 'stl' | 'glb';
+export type MeshFormat = 'obj' | 'ply' | 'stl' | 'glb' | 'vtk';
 export async function exportMesh(root: Node3D, format: MeshFormat): Promise<Blob> {
   if (format === 'glb') return (await import('./exportglb')).exportGLB(root);
-  if (!['obj', 'stl', 'ply'].includes(format)) throw Error('Unsupported export format');
+  if (!['obj', 'stl', 'ply', 'vtk'].includes(format)) throw Error('Unsupported export format');
   root.updateWorldFromRoot();
   let points = 0,
     faces = 0;
@@ -41,6 +41,8 @@ export async function exportMesh(root: Node3D, format: MeshFormat): Promise<Blob
   const lines: string[] = [],
     triangles: string[] = [];
   if (binary) binary.setUint32(80, faces, true);
+  if (format === 'vtk')
+    lines.push('# vtk DataFile Version 3.0', 'Roar mesh', 'ASCII', 'DATASET POLYDATA', 'POINTS ' + points + ' float');
   if (format === 'ply')
     lines.push(
       'ply',
@@ -87,6 +89,7 @@ export async function exportMesh(root: Node3D, format: MeshFormat): Promise<Blob
     }
     base += geo.vertexCount;
   }
+  if (format === 'vtk') lines.push('POLYGONS ' + faces + ' ' + faces * 4);
   return binary
     ? new Blob([binary.buffer], { type: 'model/stl' })
     : new Blob([lines.join('\n'), '\n', triangles.join('\n'), '\n'], {

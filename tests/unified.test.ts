@@ -87,3 +87,113 @@ test('Shader cache rejects invalid capacity and releases resources on loss and d
   player.draw('one',0,1);player.dispose();player.dispose();
   assert.equal(deletes,3);assert.throws(()=>player.draw('one',0,1));
 });
+
+import {section} from '../src/engine3d/sections';
+import {Vec3} from '../src/engine3d/math';
+import {AnimationPlayer,Clip} from '../src/engine3d/animation';
+import {cloneTree,parseGLTF} from '../src/engine3d/gltf';
+import {DirectionalLight,AmbientLight,SpotLight,PointLight,HemisphereLight} from '../src/engine3d/scene';
+import {startVR} from '../src/world3d/xr';
+
+test('Native sections face outwards and fit their subdivision budgets',()=>{
+ const cases:[string,unknown[]][]=[
+  ['box',[1,2,3,2,3,4]],['cylinder',[1,2,2,7,4,false,.2,5]],['cone',[1,3,16,4,true]],
+  ['sphere',[2,16,8,.2,5,0,Math.PI]],['capsule',[1,2,4,12,3]],['torus',[2,.5,8,24,4,.1,4]],
+  ['lathe',[[[1,0],[2,1],[1,2]],16,0,3]],['icosahedron',[2,2]],['tetrahedron',[1,0]],
+  ['polyhedron',[[1,0,0,0,1,0,0,0,1],[0,1,2],2,3]]
+ ];
+ for(const [kind,args] of cases){
+  const g=section(kind,args)!;
+  const read=(data:Float32Array,i:number)=>new Vec3(...data.slice(3*i,3*i+3));
+  assert.ok(g.uv!.every(Number.isFinite));
+  assert.ok(g.index!.length>0);
+  for(let k=0;k<g.index!.length;k+=3){
+   const [i,j,l]=g.index!.slice(k,k+3);
+   const a=read(g.position,i),b=read(g.position,j),c=read(g.position,l);
+   assert.ok(b.sub(a).cross(c.sub(a)).dot(read(g.normal!,i))>0,kind);
+  }
+ }
+ assert.equal(section('text',[]),null);
+ for(const [kind,args] of [['sphere',[1,4096,4096,0]],['box',[1,2,3,500,500,500]],['torus',[1,2,3,4,Infinity]],['cone',[-1,2,3,4]],['icosahedron',[1,500]],['polyhedron',[[1,1,1],[0,1,2]]]] as [string,unknown[]][])
+   assert.throws(()=>section(kind,args));
+});
+
+test('Cubic tracks use time-scaled tangents, normalise rotation and preserve copied targets',()=>{
+ const track={name:'bone.position',times:[0,2],values:[0,0,0, 0,0,0, 4,0,0, 0,0,0, 2,0,0, 0,0,0],createInterpolant:{isInterpolantFactoryMethodGLTFCubicSpline:true}};
+ const model=convertObject({children:[{name:'bone'}]},[{name:'walk',tracks:[track]}])!;
+ const clone=cloneTree(model.scene,model.clips);
+ const bone=clone.scene.children[0].children[0];
+ const player=new AnimationPlayer();
+ player.play(clone.clips[0],{fade:0,loop:false});
+ player.update(0);assert.equal(bone.position.x,0);
+ player.update(1);assert.equal(bone.position.x,2);
+ assert.equal(model.scene.children[0].children[0].position.x,0);
+ player.update(1);assert.equal(bone.position.x,2);
+ const rotation=new Clip('turn',[{node:bone,path:'rotation',interpolation:'CUBICSPLINE',times:new Float32Array([0,1]),values:new Float32Array([0,0,0,0,0,0,0,1,0,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0])}]);
+ player.play(rotation,{fade:0});player.update(.5);
+ assert.ok(Math.abs(Math.hypot(...bone.quaternion)-1)<1e-6&&bone.quaternion[1]>0);
+ assert.throws(()=>convertObject({children:[{name:'bone'}]},[{tracks:[{...track,values:[1,2]}]}]));
+});
+
+test('glTF rejects truncated cubic data before playback',async()=>{
+ const json={asset:{version:'2.0'},nodes:[{}],accessors:[{type:'SCALAR',componentType:5126,count:1},{type:'VEC3',componentType:5126,count:1}],animations:[{channels:[{sampler:0,target:{node:0,path:'translation'}}],samplers:[{input:0,output:1,interpolation:'CUBICSPLINE'}]}]};
+ await assert.rejects(parseGLTF(new TextEncoder().encode(JSON.stringify(json)).buffer),/invalid samples/);
+});
+
+test('A copied scene keeps light targets, instance buffers, surface flags and static matrices',()=>{
+ const target={name:'goal',position:{x:1,y:2,z:3}},color={r:.2,g:.3,b:.7};
+ const attr={itemSize:3,count:3,getX:(i:number)=>+(i===1),getY:(i:number)=>+(i===2),getZ:()=>0};
+ const instance={isInstancedMesh:true,count:2,instanceMatrix:{array:[...mat4.create(),...mat4.create()],itemSize:16},instanceColor:attr,geometry:{attributes:{position:attr}},material:{alphaTest:.4,depthTest:false,depthWrite:false,side:2},matrixAutoUpdate:false,matrix:{elements:[...mat4.create()]}};
+ instance.instanceMatrix.array[28]=7;
+ const lights=['Directional','Spot','Ambient','Point','Hemisphere'].map(type=>({isLight:true,['is'+type+'Light']:true,color,groundColor:color,intensity:3,castShadow:true,distance:9,target,angle:.4,penumbra:.2}));
+ const source=convertObject({children:[instance,target,...lights]})!.scene;
+ const [batch,goal,sun,spot,ambient,point,sky]=cloneTree(source,[]).scene.children[0].children;
+ assert.ok(batch instanceof InstancedMesh&&sun instanceof DirectionalLight&&spot instanceof SpotLight&&ambient instanceof AmbientLight&&point instanceof PointLight&&sky instanceof HemisphereLight);
+ assert.equal(sun.target,goal);assert.equal(spot.target,goal);assert.equal(point.range,9);assert.equal(spot.angle,.4);
+ assert.deepEqual(sky.groundColor,[.2,.3,.7]);assert.equal(sun.castShadow,true);
+ assert.equal(batch.matrixAuto,false);assert.equal(batch.instanceColor![3],1);assert.equal(batch.instanceMatrix[28],7);
+ batch.instanceMatrix[28]=10;assert.equal((source.children[0].children[0] as InstancedMesh).instanceMatrix[28],7);
+ assert.equal(batch.material.alphaCutoff,.4);assert.equal(batch.material.doubleSided,true);
+ assert.equal(batch.material.depthTest,false);assert.equal(batch.material.depthWrite,false);
+ assert.throws(()=>convertObject({...instance,count:3}),/instance/);
+ assert.equal(convertObject({children:[{isLight:true}]}),null);
+});
+
+test('Native VTK exports transformed triangles and reads big-endian binary POLYDATA',async()=>{
+ const mesh=new Mesh(shapes.box(),new StandardMaterial());mesh.position.x=7;
+ const blob=await exportMesh(mesh,'vtk');
+ const g=await parseArtwork('vtk',await blob.arrayBuffer());
+ assert.equal(g.index!.length,36);assert.equal(g.sphereCenter.x,7);
+ await assert.rejects(parseArtwork('vtk',await blob.arrayBuffer(),{vertices:2}),/too much/);
+ const p=Buffer.alloc(36);p.writeFloatBE(1,12);p.writeFloatBE(1,28);
+ const cells=Buffer.alloc(16);[3,0,1,2].forEach((v,i)=>cells.writeUInt32BE(v,4*i));
+ const data=Uint8Array.from(Buffer.concat([Buffer.from('# vtk DataFile Version 3.0\nRoar\nBINARY\nDATASET POLYDATA\nPOINTS 3 float\n'),p,Buffer.from('\nPOLYGONS 1 4\n'),cells])).buffer;
+ assert.deepEqual([...(await parseArtwork('vtk',data)).index!],[0,1,2]);
+ await assert.rejects(parseArtwork('vtk',data.slice(0,-1)));
+});
+
+test('Ending a scene closes its VR session even during initialisation',async()=>{
+ const previous=['window','navigator'].map(key=>Object.getOwnPropertyDescriptor(globalThis,key));
+ let ends=0,notifications=0;
+ const session=Object.assign(new EventTarget(),{
+  requestReferenceSpace:async()=>({}),requestAnimationFrame:()=>1,updateRenderState:()=>{},
+  end:async()=>{ends++;session.dispatchEvent(new Event('end'));},
+ });
+ try{
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{xr:{requestSession:async()=>session}}});
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{XRWebGLLayer:class{}}});
+  const game={renderer:{gl:{},target:null},xrActive:false,isDestroyed:false};
+  const abort=new AbortController();
+  await startVR(game as any,()=>notifications++,abort.signal);
+  assert.ok(game.xrActive);abort.abort();assert.equal(game.xrActive,false);
+  assert.equal(ends,1);assert.equal(notifications,1);
+  const next=new AbortController();
+  const pending=startVR(game as any,()=>notifications++,next.signal);
+  next.abort();assert.equal(await pending,null);assert.equal(ends,2);assert.equal(notifications,1);
+  session.requestReferenceSpace=async()=>{throw Error('No space')};
+  await assert.rejects(startVR(game as any,()=>{}),/No space/);
+  assert.equal(ends,3);
+ }finally{
+  ['window','navigator'].forEach((key,i)=>{if(previous[i])Object.defineProperty(globalThis,key,previous[i]!);else Reflect.deleteProperty(globalThis,key);});
+ }
+});

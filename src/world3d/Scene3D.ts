@@ -58,6 +58,13 @@ export interface Look {
   wireframe?: boolean;
   /** Ignore lights (always full colour, like a cartoon). */
   unlit?: boolean;
+  /** Draw both sides of a surface. */
+  doubleSided?: boolean;
+  /** Discard texture pixels with alpha below this value. */
+  alphaCutoff?: number;
+  /** Test against existing surfaces and update the depth buffer. */
+  depthTest?: boolean;
+  depthWrite?: boolean;
   /** Cast and receive shadows (default true). */
   shadows?: boolean;
   /** Old and used: dirt, scuffs and calmer shine (0–1). */
@@ -111,6 +118,8 @@ export type EffectName =
   | 'halftone'
   | 'dots'
   | 'vignette'
+  | 'posterise'
+  | 'invert'
   | 'sepia'
   | 'rgbShift'
   | 'godRays'
@@ -580,7 +589,8 @@ export class Scene3D {
     z = 0,
     opts: { scale?: number; shadows?: boolean; materials?: string; look?: Look; maxMB?: number; budget?: Partial<import('../engine3d/fetchfile').LoadBudget> } = {},
   ): Promise<Actor3D> {
-    const ext = url.split('?')[0].split('.').pop()!.toLowerCase();
+    const path = url.split(/[?#]/)[0];
+    const ext = (path.startsWith('blob:') && url.includes('#.') ? url : path).split('.').pop()!.toLowerCase();
     const get = { signal: this.loads.signal, maxBytes: opts.maxMB ? opts.maxMB * 1024 * 1024 : undefined, budget: opts.budget };
     let root: Node3D;
     let clips: import('../engine3d/animation').Clip[] = [];
@@ -599,11 +609,15 @@ export class Scene3D {
       const mat = this.material({ color: geo.color ? '#ffffff' : '#c8ccd4', rough: 0.6, ...(opts.look ?? {}) });
       if (geo.color) mat.vertexColors = true;
       root = new Mesh(geo, mat);
+    } else if (ext === 'vtk') {
+      const { parseArtwork } = await import('../engine3d/artwork');
+      const geometry = await parseArtwork(ext, await fetchBytes(url, { ...get, maxBytes: Math.min(get.maxBytes ?? Infinity, 64 * 1024 * 1024) }), opts.budget);
+      root = new Mesh(geometry, this.material(opts.look ?? {}));
     } else if (ext === 'fbx') {
       fbxModule ??= import('../engine3d/fbx');
       root = (await (await fbxModule).loadFBX(url, get)).scene;
     } else {
-      comingSoon(`Loading .${ext} models (use .glb, .gltf, .fbx, .obj, .stl or .ply)`);
+      comingSoon(`Loading .${ext} models (use .glb, .gltf, .fbx, .obj, .stl, .ply or .vtk)`);
       root = new Node3D();
     }
     if (this.loads.signal.aborted) throw new Error('[Roar.js] The scene ended before the model finished loading.');
@@ -721,6 +735,9 @@ export class Scene3D {
     const argc:Record<string,number>={box:3,sphere:3,cylinder:4,cone:3,capsule:4,plane:4,torus:4,torusKnot:6,roundedBox:5,circle:4,ring:6,icosahedron:1,tetrahedron:1,dodecahedron:1,octahedron:1,teapot:2};
     if(Object.prototype.hasOwnProperty.call(argc,kind)&&args.length<=argc[kind]&&args.every(n=>typeof n==='number'))
       return this.solid(kind,x,y,z,args as number[],look);
+    const geometry=(await import('../engine3d/sections')).section(kind,args);
+    this.signal.throwIfAborted();
+    if(geometry)return this.shape(geometry,x,y,z,look);
     return (await graphics()).advancedSolid(this,kind,x,y,z,args,look);
   }
 
@@ -1202,7 +1219,7 @@ export class Scene3D {
 
   /**
    * Switch on a screen effect. Call again to change it, or effectOff(name) to remove it.
-   * bloom · outline · focus · ao · film · glitch · pixel · trail · smooth · halftone · dots · vignette · sepia · rgbShift.
+   * bloom · outline · focus · ao · film · glitch · pixel · trail · smooth · halftone · dots · posterise (size sets levels per channel) · invert · vignette · sepia · rgbShift.
    * They always run in the same order, so the look does not depend on the order you switch them on.
    * The effects (apart from bloom) download the first time you use one (about 10 KB).
    *
@@ -1628,8 +1645,7 @@ export class Scene3D {
     const { addVRButton, vrSupported } = await import('./xr');
     // VR runs on WebGL 2: on a headset a WebGPU game switches over before the button appears.
     if (this.game.rendererName === 'webgpu' && (await vrSupported())) await this.game.useWebGl();
-    const btn = await addVRButton(this.game, this.game.hud);
-    this.cleanups.push(() => btn.remove());
+    if (!this.ended) await addVRButton(this.game, this.game.hud, this.signal);
   }
 
   /**
@@ -1813,6 +1829,10 @@ export class Scene3D {
     const m = new StandardMaterial();
     m.setColor(look.color ?? '#ffffff');
     if (look.texture) m.map = this.texture(look.texture, look.repeat ?? 1);
+    m.depthTest = look.depthTest ?? true;
+    m.depthWrite = look.depthWrite ?? true;
+    m.doubleSided = look.doubleSided ?? false;
+    m.alphaCutoff = look.alphaCutoff ?? 0;
     m.opacity = look.opacity ?? 1;
     m.transparent = m.opacity < 1;
     m.wireframe = !!look.wireframe;

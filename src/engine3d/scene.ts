@@ -555,7 +555,7 @@ export class HemisphereLight extends Light {
 }
 
 export class DirectionalLight extends Light {
-  readonly target = new Node3D();
+  target = new Node3D();
   shadow = { area: 25, mapSize: 2048, bias: -0.0005, normalBias: 0.02, near: 0.5, far: 200 };
 }
 
@@ -566,7 +566,7 @@ export class PointLight extends Light {
 }
 
 export class SpotLight extends Light {
-  readonly target = new Node3D();
+  target = new Node3D();
   angle = Math.PI / 6;
   penumbra = 0.4;
   constructor(color: number | string, intensity: number, public range = 0) { super(color, intensity); }

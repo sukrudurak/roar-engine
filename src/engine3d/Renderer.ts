@@ -11,7 +11,7 @@ import {
 import * as S from './shaders';
 import type { PostChain, PostHost, PostOptions } from './post';
 
-interface GpuGeometry { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; version: number; count: number; indexType: number | null; edgeBuf?: WebGLBuffer; edgeCount?: number; }
+interface GpuGeometry { instanceVersion: number; vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; version: number; count: number; indexType: number | null; edgeBuf?: WebGLBuffer; edgeCount?: number; }
 interface GpuTexture { tex: WebGLTexture; version: number; }
 interface Program {
   prog: WebGLProgram;
@@ -1071,8 +1071,8 @@ export class Renderer {
     const gl = this.gl;
     const key: object = inst ?? geo;
     let g = this.geometries.get(key);
-    const version = geo.version * 100000 + (inst?.instanceVersion ?? 0);
-    if (g && g.version === version) return g;
+    const version = geo.version, instanceVersion = inst?.instanceVersion ?? 0;
+    if (g && g.version === version && g.instanceVersion === instanceVersion) return g;
     if (g) { g.buffers.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(g.vao); }
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -1123,7 +1123,7 @@ export class Renderer {
       count = geo.index.length;
     }
     gl.bindVertexArray(null);
-    g = { vao, buffers, version, count, indexType };
+    g = { vao, buffers, instanceVersion, version, count, indexType };
     this.geometries.set(key, g);
     return g;
   }

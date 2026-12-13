@@ -23,7 +23,7 @@ const SAMPLES = 4;
 /** WebGL clip space is -1..1 in depth; WebGPU uses 0..1. */
 const CLIP_FIX = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 1]);
 
-interface GpuGeo { buffers: (GPUBuffer | null)[]; index: GPUBuffer | null; indexFormat: GPUIndexFormat; count: number; version: number; colorSize: number; edges?: { buf: GPUBuffer; count: number } }
+interface GpuGeo { instanceVersion: number; buffers: (GPUBuffer | null)[]; index: GPUBuffer | null; indexFormat: GPUIndexFormat; count: number; version: number; colorSize: number; edges?: { buf: GPUBuffer; count: number } }
 interface GpuTex { tex: GPUTexture; view: GPUTextureView; version: number }
 
 interface Lists {
@@ -847,7 +847,7 @@ export class GpuRenderer {
       else if (name === 'focus') { a = o.focus ?? 10; b = o.blur ?? 1; c = [o.anamorphic ? 1.8 : 1, 0, 0, 0]; }
       else if (name === 'godRays') { c = [su, sv, sunOn, 0]; u.set([...sunColor, 0], 20); }
       else if (name === 'outline') { a = o.size ?? 2; c = [...(o.color ?? [1, 0.55, 0.1]), 0]; }
-      else if (name === 'pixel' || name === 'dots' || name === 'halftone') a = o.size ?? 6;
+      else if (name === 'pixel' || name === 'dots' || name === 'halftone' || name === 'posterise') a = o.size ?? 6;
       else if (name === 'film') a = o.grey ? 1 : 0;
       else if (name === 'letterbox') a = o.size ?? 2.39;
       else if (name === 'grade') {
@@ -1146,9 +1146,9 @@ export class GpuRenderer {
 
   private gpuGeo(geo: Geometry, inst?: InstancedMesh): GpuGeo {
     const key: object = inst ?? geo;
-    const version = geo.version * 100000 + (inst?.instanceVersion ?? 0);
+    const version = geo.version, instanceVersion = inst?.instanceVersion ?? 0;
     let g = this.geos.get(key);
-    if (g && g.version === version) return g;
+    if (g && g.version === version && g.instanceVersion === instanceVersion) return g;
     if (g) { g.buffers.forEach((b) => b?.destroy()); g.index?.destroy(); g.edges?.buf.destroy(); }
     const V = GPUBufferUsage.VERTEX;
     const opt = (d?: ArrayBufferView) => (d ? this.buffer(d, V) : null);
@@ -1165,7 +1165,7 @@ export class GpuRenderer {
       indexFormat = idx instanceof Uint16Array ? 'uint16' : 'uint32';
       count = idx.length;
     }
-    g = { buffers, index, indexFormat, count, version, colorSize: geo.color ? geo.colorSize : 4 };
+    g = { buffers, instanceVersion, index, indexFormat, count, version, colorSize: geo.color ? geo.colorSize : 4 };
     this.geos.set(key, g);
     return g;
   }

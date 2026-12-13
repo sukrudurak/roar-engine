@@ -10,7 +10,7 @@ main{position:relative;min-height:0;overflow:hidden}footer{justify-content:cente
 <header><b>ROAR.JS</b> Shape studio <a href="./atlas/">Explore 50 physics lessons ↗</a></header>
 <main></main>
 <footer><select aria-label="Model"><option>Knot</option><option>Teapot</option><option>Crystal</option><option>Vase</option><option>Wave</option><option>Rounded box</option><option>Experiment 04</option><option>Spiral</option><option>Twisted loft</option><option>Live stage</option></select>
-<button id="spin">Pause</button><button id="wire">Wireframe</button><select aria-label="Export format" id="format"><option>GLB</option><option>OBJ</option><option>PLY</option><option>STL</option></select><button id="save">Export mesh</button><output aria-live="polite">Loading…</output></footer>
+<button id="spin">Pause</button><button id="wire">Wireframe</button><select aria-label="Export format" id="format"><option>GLB</option><option>OBJ</option><option>PLY</option><option>STL</option><option>VTK</option></select><button id="save">Export mesh</button><output aria-live="polite">Loading…</output></footer>
 <script type="module">
 import {Game3D,Scene3D} from './dist/3d.js';
 const select=document.querySelector('select'), status=document.querySelector('output');

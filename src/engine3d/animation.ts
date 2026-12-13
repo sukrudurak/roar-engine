@@ -32,12 +32,26 @@ function sample(tr: Track, t: number, out: Float32Array): void {
   const n = times.length;
   if (t <= times[0] || n === 1) { for (let i = 0; i < size; i++) out[i] = tr.values[off + i]; return; }
   if (t >= times[n - 1]) { for (let i = 0; i < size; i++) out[i] = tr.values[(n - 1) * stride + off + i]; return; }
-  let k = 0;
-  while (k < n - 2 && times[k + 1] <= t) k++;
+  let k = 0, end = n - 1;
+  while (end - k > 1) {
+    const mid = (end + k) >>> 1;
+    if (times[mid] <= t) k = mid;
+    else end = mid;
+  }
   const t0 = times[k], t1 = times[k + 1];
   const f = (t - t0) / (t1 - t0);
   const a = k * stride + off, b = (k + 1) * stride + off;
   if (tr.interpolation === 'STEP') { for (let i = 0; i < size; i++) out[i] = tr.values[a + i]; return; }
+  if (cubic) {
+    // Hermite tangents are rates per second. Scale both by the key interval.
+    const dt = t1 - t0, g = 1 - f;
+    for (let i = 0; i < size; i++) {
+      out[i] = (1 + 2 * f) * g * g * tr.values[a + i] + f * g * g * dt * tr.values[a + size + i]
+             + (1 + 2 * g) * f * f * tr.values[b + i] - g * f * f * dt * tr.values[b - size + i];
+    }
+    if (size === 4) quat.normalize(out, out);
+    return;
+  }
   if (size === 4) {
     const qa = tr.values.subarray(a, a + 4) as Quat, qb = tr.values.subarray(b, b + 4) as Quat;
     quat.slerp(out as Quat, qa, qb, f);
@@ -75,7 +89,7 @@ export class AnimationPlayer {
   update(dt: number): void {
     if (!this.actions.length) return;
     for (const a of this.actions) {
-      a.weight += Math.sign(a.target - a.weight) * Math.min(Math.abs(a.target - a.weight), dt * a.fadeSpeed);
+      a.weight += Math.sign(a.target - a.weight) * Math.min(Math.abs(a.target - a.weight), (isFinite(a.fadeSpeed) ? dt * a.fadeSpeed : 1));
       if (!a.done) {
         a.time += dt * a.speed;
         if (a.loop && a.clip.duration > 0) a.time %= a.clip.duration;
@@ -88,6 +102,7 @@ export class AnimationPlayer {
     const total = this.actions.reduce((s, a) => s + a.weight, 0) || 1;
     const seen = new Map<string, { node: Node3D; path: TrackPath; sum: Float32Array; w: number }>();
     for (const a of this.actions) {
+      if (a.weight <= 0) continue;
       const w = a.weight / total;
       for (const tr of a.clip.tracks) {
         sample(tr, a.time, this.tmp);

@@ -4,7 +4,7 @@
 
 From the repository root with Node 22 run `npm ci` then `npm run build`. Serve this folder using `py -m http.server 8080 --bind 127.0.0.1` on Windows or `python3 -m http.server 8080 --bind 127.0.0.1` on Linux or macOS.
 
-- [Shape studio](http://127.0.0.1:8080/studio.html) runs without optional assets. Drag to orbit, pause motion or toggle wireframe. Use Export mesh to save a shape as GLB, OBJ, STL or PLY. The experiment and live stage are animated displays so their mesh export controls are disabled.
+- [Shape studio](http://127.0.0.1:8080/studio.html) runs without optional assets. Drag to orbit, pause motion or toggle wireframe. Use Export mesh to save a shape as GLB, OBJ, STL, VTK or PLY. The experiment and live stage are animated displays so their mesh export controls are disabled.
 - After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](http://127.0.0.1:8080/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
 - Preparing the optional graphics modules generates TOOLS.md with 506 registered modules.
 
@@ -68,10 +68,28 @@ Use a number from 1 to 50 or the shader filename without its numeric prefix or e
 ## Additional native methods
 
 - `this.tube(t => ({x:t, y:t*t, z:0}), .1)` creates a tube around a parametric curve. Use `this.loft(sections)` to connect matching rings of 3D points.
-- `await this.exportMesh('obj', actor)` returns a Blob. Leave out the actor to export the world. The static OBJ, PLY and STL writers include visible triangle positions, transforms and instances. They do not bake skeletal poses or retain materials, UVs or animation. The existing GLB exporter retains supported materials.
-- `await this.adopt(tree, clips)` directly converts supported scene trees, interleaved buffers, normalised vertex colours, skin weights, inverse bind matrices and position, quaternion or scale tracks. Linear and stepped interpolation are supported. More complex inputs such as material arrays, texture maps and morph targets can require the optional exporter. No full material or morph fidelity is guaranteed.
+- `await this.exportMesh('obj', actor)` returns a Blob. Leave out the actor to export the world. The static OBJ, PLY, VTK and STL writers include visible triangle positions, transforms and instances. They do not bake skeletal poses or retain materials, UVs or animation. The existing GLB exporter retains supported materials.
+- `await this.adopt(tree, clips)` directly converts supported scene trees, interleaved buffers, normalised vertex colours, skin weights, inverse bind matrices and position, quaternion or scale tracks. Roar supports linear, stepped and glTF cubic spline interpolation. Mesh instances retain their transforms and RGB colours. Ambient, hemisphere, directional, spot and point lights are recognised. Light falloff, shadow settings and colours can differ between renderers. More complex inputs such as material arrays, texture maps and morph targets can require the optional exporter. No full material or morph fidelity is guaranteed.
 - `await this.tool('roar')` opens Roar's own low-level scene, geometry, math, loader and control classes. The stage API accepts native nodes. Use `view.effects('sepia', {name:'vignette', strength:.3})` to select effects or `view.effects()` to clear them. Each call replaces the previous set. The renderer controls pass order.
 - `this.advancedSolid()` uses native geometry for supported numeric arguments and for basic convex, lathe, parametric and tube inputs. Other constructors may require the optional pack.
+
+### Native geometry, materials and effects
+
+Use these methods in an async scene. Angles are in radians. This example creates a half cylinder with open ends, reduces the colour palette and exports its transformed mesh.
+
+```js
+const shell = await this.advancedSolid('cylinder', 0, 1, 0,
+  [1, 1, 2, 48, 4, true, 0, Math.PI],
+  { color: '#f37b42', doubleSided: true });
+await this.effect('posterise', { size: 5 });
+const file = await this.exportMesh('vtk', shell);
+```
+
+- Extended arguments on `advancedSolid` support segmented boxes, partial spheres, partial tori, partial lathes, segmented capsules and open or partial cylinders and cones. Custom polyhedra take a flat array of coordinates, triangle indices, radius and detail. Tetrahedra, octahedra, icosahedra and dodecahedra take radius and detail. Each triangle produces (detail + 1)² triangles. A single extended mesh is limited to one million vertices.
+- The regular solids can differ in orientation, triangle order and UV layout from the optional implementation. Use the `compatibility/` prefix if an existing asset relies on that layout.
+- Surface settings include `doubleSided`, `depthTest`, `depthWrite` and `alphaCutoff`. They also work with native live stages.
+- `posterise` uses 2 to 256 levels per colour channel. `invert` reverses colours. Both support `strength` from 0 to 1 on WebGL and WebGPU. Call `this.effectOff('posterise')` to clear the effect.
+- Use `this.model('mesh.vtk')` or `this.artwork('mesh.vtk')` to read static polygon meshes. VTK export writes ASCII POLYDATA.
 
 ### Static mesh import
 
@@ -81,7 +99,7 @@ For full materials and scene hierarchies use GLB when possible. Additional stati
 | --- | --- |
 | 3DS | Triangle chunks and matching UV lists |
 | MD2 | First frame and UV coordinates |
-| VTK | Legacy ASCII POLYDATA with polygons |
+| VTK | Legacy ASCII and big-endian binary POLYDATA with polygons. The binary reader expects float or double points followed by polygon cells |
 | VRML or WRL | IndexedFaceSet with inline coordinates |
 | 3MF and AMF | Triangle lists in plain or compressed XML |
 | COLLADA and KMZ | Position arrays and polygons in DAE or a zipped DAE |

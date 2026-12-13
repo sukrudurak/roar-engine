@@ -25,7 +25,7 @@ try {
   await page.waitForFunction(() => document.querySelector('output').textContent === 'Drag to orbit', null, {
     timeout: 15000,
   });
-  for (const ext of ['GLB', 'OBJ', 'PLY', 'STL']) {
+  for (const ext of ['GLB', 'OBJ', 'PLY', 'STL', 'VTK']) {
     await page.selectOption('#format', ext);
     const download = page.waitForEvent('download', { timeout: 10000 });
     await page.click('#save');
@@ -52,7 +52,7 @@ try {
     );
     await page.waitForTimeout(200);
   }
-  console.log('Gallery, four downloads, experiment and stage ready');
+  console.log('Gallery, five downloads and stage ready');
   assert.deepEqual(
     requests.filter((s) => s.includes('/graphics/')),
     [],
@@ -78,13 +78,27 @@ try {
       box.rotation.y > 0,
       view.renderer.getContext().getError(),
     ];
+    const gl = view.renderer.getContext();
+    const pixels = () => {
+      view.renderer.render(view.world,view.camera);
+      const data = new Uint8Array(4);
+      gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      return data[0];
+    };
+    view.world.background = [0,0,0];
+    await view.effects('posterise');
+    ok.push(pixels() < 5);
+    await view.effects('invert');
+    ok.push(pixels() > 250);
+    await view.effects();
+    ok.push(pixels() < 5, gl.getError());
     panel.destroy();
     await new Promise(requestAnimationFrame);
     await game.destroy();
     return ok;
   });
   console.log(stageResult);
-  assert.deepEqual(stageResult, [true, true, true, true, 0]);
+  assert.deepEqual(stageResult, [true, true, true, true, 0, true, true, true, 0]);
   assert.deepEqual(errors, []);
   assert.deepEqual(
     requests.filter((s) => s.includes('/graphics/')),

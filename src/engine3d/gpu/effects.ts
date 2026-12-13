@@ -198,6 +198,17 @@ fn dotsAt(uv: vec2f, v: f32, angle: f32) -> f32 {
   g = (g - 0.5) * U.c.y + 0.5;
   return vec4f(mix(c, clamp(g, vec3f(0.0), vec3f(1.0)), U.strength), 1.0);
 }`),
+  posterise: fx(`
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let c = tex(q.uv);
+  let n = clamp(floor(U.a), 2.0, 256.0) - 1.0;
+  return vec4f(mix(c, floor(c * n + vec3f(0.5)) / n, U.strength), 1.0);
+}`),
+  invert: fx(`
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let c = tex(q.uv);
+  return vec4f(mix(c, vec3f(1.0) - c, U.strength), 1.0);
+}`),
   sepia: fx(`
 @fragment fn fs(q: Q) -> @location(0) vec4f {
   let c = tex(q.uv);

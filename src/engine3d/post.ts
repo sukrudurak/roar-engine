@@ -305,6 +305,19 @@ void main() {
   outColor = vec4(mix(c, clamp(g, 0.0, 1.0), uStrength), 1.0);
 }`,
 
+  posterise: HEAD + /* glsl */ `
+uniform float uSize;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float n = clamp(floor(uSize), 2.0, 256.0) - 1.0;
+  outColor = vec4(mix(c, floor(c * n + 0.5) / n, uStrength), 1.0);
+}`,
+  invert: HEAD + /* glsl */ `
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  outColor = vec4(mix(c, vec3(1.0) - c, uStrength), 1.0);
+}`,
+
   // Warm brown old-photo colours.
   sepia: HEAD + /* glsl */ `
 void main() {
@@ -448,7 +461,7 @@ export class PostChain {
         gl.uniform1f(H.loc(p, 'uWidth'), o.size ?? 2);
       }
       if (name === 'trail') H.bindTex(p, 'uPrev', this.prev!.tex, 1);
-      if (name === 'pixel' || name === 'dots' || name === 'halftone') gl.uniform1f(H.loc(p, 'uSize'), o.size ?? (name === 'pixel' ? 6 : 6));
+      if (name === 'pixel' || name === 'dots' || name === 'halftone' || name === 'posterise') gl.uniform1f(H.loc(p, 'uSize'), o.size ?? (name === 'pixel' ? 6 : 6));
       if (name === 'film') gl.uniform1i(H.loc(p, 'uGrey'), o.grey ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       // The trail remembers this frame for the next one.

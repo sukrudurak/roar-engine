@@ -50,3 +50,36 @@ test('Unknown experiment and add-on paths are rejected',async()=>{
  await assert.rejects(s.experiment(51),RangeError);
  await assert.rejects(s.tool('../outside'),/Unknown/);
 });
+
+test('Extended native solids match reference triangle counts and bounds',async()=>{
+ const {Scene3D}=await import('roar-engine/3d');
+ const scene=new Scene3D();
+ const cases=[
+ ['box',[2,3,4,3,4,5]],['sphere',[2,16,8,0,Math.PI,.2,2]],
+ ['cylinder',[.4,1,2,16,4,false,.1,4]],['cone',[1,3,12,2,true,.2,4]],
+ ['capsule',[1,3,5,16,3]],['torus',[2,.5,12,32,3,.5,2]],
+ ['lathe',[[{x:1,y:0},{x:.8,y:1},{x:1.3,y:2}],16,.3,3]],
+ ...['tetrahedron','octahedron','icosahedron','dodecahedron'].map(k=>[k,[2,2]]),
+ ['polyhedron',[[1,0,0,0,1,0,0,0,1],[0,1,2],2,2]]
+ ];
+ for(const [name,args] of cases){
+  const native=(await scene.advancedSolid(name,1,2,3,args)).obj.geometry;
+  const ref=(await scene.advancedSolid('compatibility/'+name,1,2,3,args)).obj.geometry;
+  // Do not count zero-area triangles where a reference grid collapses at a pole.
+  function triangles(g){
+   let count=0;
+   const point=i=>{const j=3*(g.index?.[i]??i);return [g.position[j],g.position[j+1],g.position[j+2]]};
+   for(let i=0;i<(g.index?.length??g.vertexCount);i+=3){
+    const a=point(i),[x,y,z]=point(i+1).map((v,j)=>v-a[j]),[u,v,w]=point(i+2).map((p,j)=>p-a[j]);
+    if(Math.hypot(y*w-z*v,z*u-x*w,x*v-y*u)>1e-9)count++;
+   }
+   return count;
+  }
+  assert.equal(triangles(native),triangles(ref),name);
+  // The regular polyhedra may have a different starting orientation.
+  if(name.endsWith('hedron')&&name!=='polyhedron'){
+   for(const g of [native,ref])for(let i=0;i<g.position.length;i+=3)
+    assert.ok(Math.abs(Math.hypot(...g.position.slice(i,i+3))-2)<1e-5,name);
+  }else for(const key of ['min','max'])assert.ok(native[key].distanceTo(ref[key])<1e-5,name+' '+key);
+ }
+});

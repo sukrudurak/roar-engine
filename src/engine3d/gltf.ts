@@ -4,7 +4,7 @@
  * @internal
  */
 import { mat4, Vec3, type Mat4 } from './math';
-import { Geometry, Mesh, Node3D, Skeleton, SkinnedMesh, StandardMaterial, Texture } from './scene';
+import { Geometry, AmbientLight, HemisphereLight, PointLight, DirectionalLight, SpotLight, Light, InstancedMesh, Mesh, Node3D, Skeleton, SkinnedMesh, StandardMaterial, Texture } from './scene';
 import { Clip, type Track } from './animation';
 import { fetchBytes, resolveUrl, budgetFor, pictureSize, damaged, type FetchOptions } from './fetchfile';
 
@@ -320,6 +320,11 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
       if (!sm || !nodes[ch.target.node]) throw bad(`animation ${ai} points to a missing part`);
       const times = new Float32Array(readAccessor(sm.input)), values = new Float32Array(readAccessor(sm.output));
       budget.spend('animationValues', times.length + values.length);
+      const mode = sm.interpolation ?? 'LINEAR';
+      const width = (path === 'rotation' ? 4 : 3) * (mode === 'CUBICSPLINE' ? 3 : 1);
+      if (!['STEP', 'LINEAR', 'CUBICSPLINE'].includes(mode) || !times.length || values.length !== width * times.length ||
+          times.some((v, i) => !Number.isFinite(v) || v < 0 || (i > 0 && v <= times[i - 1])) || !values.every(Number.isFinite))
+        throw bad(`animation ${ai} has invalid samples`);
       tracks.push({
         node: nodes[ch.target.node],
         path,
@@ -341,8 +346,26 @@ export function cloneTree(root: Node3D, clips: Clip[]): LoadedModel {
   const copy = (n: Node3D): Node3D => {
     let c: Node3D;
     if (n instanceof SkinnedMesh) { c = new SkinnedMesh(n.geometry, n.material); }
-    else if (n instanceof Mesh) c = new Mesh(n.geometry, n.material);
+    else if (n instanceof InstancedMesh) {
+      const batch = new InstancedMesh(n.geometry, n.material, n.count);
+      batch.instanceMatrix.set(n.instanceMatrix);
+      batch.instanceColor = n.instanceColor?.slice() ?? null;
+      c = batch;
+    } else if (n instanceof Mesh) c = new Mesh(n.geometry, n.material);
+    else if (n instanceof Light) {
+      const light = n instanceof DirectionalLight ? new DirectionalLight(0, n.intensity)
+        : n instanceof SpotLight ? new SpotLight(0, n.intensity, n.range)
+        : n instanceof PointLight ? new PointLight(0, n.intensity, n.range)
+        : n instanceof HemisphereLight ? new HemisphereLight(0, 0, n.intensity) : new AmbientLight(0, n.intensity);
+      light.color = [...n.color];
+      if (light instanceof HemisphereLight && n instanceof HemisphereLight) light.groundColor = [...n.groundColor];
+      if (light instanceof SpotLight && n instanceof SpotLight) { light.angle = n.angle; light.penumbra = n.penumbra; }
+      if ('shadow' in n && 'shadow' in light) Object.assign(light.shadow as object, n.shadow);
+      c = light;
+    }
     else c = new Node3D();
+    c.matrixAuto = n.matrixAuto;
+    c.matrix.set(n.matrix);
     c.name = n.name;
     c.position.copy(n.position);
     c.rotation.set(n.rotation.x, n.rotation.y, n.rotation.z);
@@ -357,13 +380,12 @@ export function cloneTree(root: Node3D, clips: Clip[]): LoadedModel {
     return c;
   };
   const out = copy(root);
-  out.traverse((c) => {
-    for (const [orig, cl] of map) {
-      if (cl === c && orig instanceof SkinnedMesh && orig.skeleton) {
-        (c as SkinnedMesh).skeleton = new Skeleton(orig.skeleton.bones.map((b) => map.get(b) ?? b), orig.skeleton.inverseBind);
-      }
-    }
-  });
+  for (const [orig, c] of map) {
+    if (c instanceof SkinnedMesh && orig instanceof SkinnedMesh && orig.skeleton)
+      c.skeleton = new Skeleton(orig.skeleton.bones.map((b) => map.get(b) ?? b), orig.skeleton.inverseBind);
+    if ((c instanceof DirectionalLight || c instanceof SpotLight) && (orig instanceof DirectionalLight || orig instanceof SpotLight))
+      c.target = map.get(orig.target) ?? copy(orig.target);
+  }
   const newClips = clips.map((cl) => new Clip(cl.name, cl.tracks.map((t) => ({ ...t, node: map.get(t.node) ?? t.node }))));
   return { scene: out, clips: newClips };
 }

@@ -1,6 +1,6 @@
 /** Static triangle import. External references and scripts in model files are never followed. */
 import { Geometry } from './scene';
-import { budgetFor } from './fetchfile';
+import { budgetFor, type LoadBudget } from './fetchfile';
 
 const decoder = new TextDecoder();
 function requireValid(ok: unknown): asserts ok {
@@ -12,7 +12,7 @@ function numbers(s: string) {
   return values.map(Number);
 }
 class Triangles {
-  private budget = budgetFor();
+  constructor(private budget = budgetFor()) {}
   private points: number[] = [];
   private indices: number[] = [];
   private uv: number[] = [];
@@ -74,7 +74,10 @@ async function member(data: ArrayBuffer, pattern: RegExp) {
         return bytes;
       }
       requireValid(method === 8);
-      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      const reader = new Blob([bytes])
+        .stream()
+        .pipeThrough(new DecompressionStream('deflate-raw'))
+        .getReader();
       const output = new Uint8Array(size);
       let used = 0;
       try {
@@ -98,7 +101,9 @@ async function member(data: ArrayBuffer, pattern: RegExp) {
 
 function md2(d: DataView, t: Triangles) {
   const h = (i: number) => d.getInt32(i * 4, true);
-  requireValid(h(0) === 0x32504449 && h(1) === 8 && h(2) > 0 && h(3) > 0 && h(10) > 0 && h(16) <= d.byteLength);
+  requireValid(
+    h(0) === 0x32504449 && h(1) === 8 && h(2) > 0 && h(3) > 0 && h(10) > 0 && h(16) <= d.byteLength,
+  );
   const frame = h(14),
     corners = h(8) * 3;
   requireValid(
@@ -150,7 +155,8 @@ function threeDS(d: DataView, t: Triangles) {
       } else if (id === 0x4120) {
         const count = word(a);
         requireValid(a + 2 + 8 * count <= next);
-        for (let j = 0; j < count; j++) faces.push(word(a + 2 + j * 8), word(a + 4 + j * 8), word(a + 6 + j * 8));
+        for (let j = 0; j < count; j++)
+          faces.push(word(a + 2 + j * 8), word(a + 4 + j * 8), word(a + 6 + j * 8));
       }
       p = next;
     }
@@ -171,6 +177,45 @@ function polygons(t: Triangles, ids: number[], counts: number[]) {
   }
   requireValid(offset === ids.length);
 }
+// Legacy VTK POLYDATA stores numbers in big-endian order, with ASCII section headers.
+function binaryVTK(data: ArrayBuffer, t: Triangles) {
+  const view = new DataView(data);
+  let pos = 0;
+  function line() {
+    const start = pos;
+    while (pos < data.byteLength && view.getUint8(pos) !== 10) pos++;
+    requireValid(pos < data.byteLength && pos - start <= 4096);
+    return decoder.decode(data.slice(start, pos++)).trim();
+  }
+  requireValid(/^# vtk DataFile/i.test(line()));
+  line();
+  requireValid(line().toUpperCase() === 'BINARY' && /^DATASET\s+POLYDATA$/i.test(line()));
+  const points = /^POINTS\s+(\d+)\s+(float|double)$/i.exec(line());
+  requireValid(points);
+  const width = points[2].toLowerCase() === 'float' ? 4 : 8,
+    count = Number(points[1]);
+  requireValid(count <= 5_000_000 && pos + count * 3 * width <= data.byteLength);
+  const coords: number[] = [];
+  for (let i = 0; i < count * 3; i++, pos += width)
+    coords.push(width === 4 ? view.getFloat32(pos) : view.getFloat64(pos));
+  t.start(coords);
+  requireValid(line() === '');
+  const header = /^POLYGONS\s+(\d+)\s+(\d+)$/i.exec(line());
+  requireValid(header);
+  const end = pos + Number(header[2]) * 4;
+  requireValid(end <= data.byteLength);
+  for (let i = 0; i < Number(header[1]); i++) {
+    requireValid(pos + 4 <= end);
+    const n = view.getUint32(pos);
+    pos += 4;
+    requireValid(n >= 3 && n <= count && pos + n * 4 <= end);
+    const ids: number[] = [];
+    for (let j = 0; j < n; j++, pos += 4) ids.push(view.getUint32(pos));
+    t.face(ids);
+  }
+  requireValid(pos === end);
+}
+
 function textMesh(s: string, ext: string, t: Triangles) {
   if (ext === 'vtk') {
     requireValid(/\bASCII\b/i.test(s) && /DATASET\s+POLYDATA/i.test(s));
@@ -259,10 +304,19 @@ function xmlMesh(s: string, ext: string, t: Triangles) {
   }
 }
 
-export async function parseArtwork(ext: string, data: ArrayBuffer): Promise<Geometry> {
-  const t = new Triangles();
+export async function parseArtwork(
+  ext: string,
+  data: ArrayBuffer,
+  limits?: Partial<LoadBudget>,
+): Promise<Geometry> {
+  const t = new Triangles(budgetFor(limits));
   requireValid(data.byteLength > 0 && data.byteLength <= 64 * 1024 * 1024);
-  if (ext === 'md2') md2(new DataView(data), t);
+  if (
+    ext === 'vtk' &&
+    decoder.decode(data.slice(0, 12288)).split('\n', 3)[2]?.trim().toUpperCase() === 'BINARY'
+  ) {
+    binaryVTK(data, t);
+  } else if (ext === 'md2') md2(new DataView(data), t);
   else if (ext === '3ds') threeDS(new DataView(data), t);
   else {
     if (new Uint8Array(data)[0] === 80 && new Uint8Array(data)[1] === 75) {

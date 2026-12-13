@@ -16,8 +16,14 @@ export class FilmPass {
 
 function material(look: Look) {
   const m = new StandardMaterial().setColor(look.color ?? 0xffffff);
+  m.depthTest = look.depthTest ?? true;
+  m.depthWrite = look.depthWrite ?? true;
+  m.doubleSided = look.doubleSided ?? false;
+  m.alphaCutoff = look.alphaCutoff ?? 0;
   m.opacity = look.opacity ?? 1;
   m.transparent = m.opacity < 1;
+  m.wear = look.wear ?? 0;
+  m.rust = look.rust ?? 0;
   m.metalness = look.metal ?? 0;
   m.roughness = look.rough ?? 0.5;
   m.wireframe = !!look.wireframe;
@@ -43,7 +49,8 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
     camera = new Camera(width / height);
   const resources = new Set<{ dispose?: () => void }>(),
     timers = new Set<(dt: number) => void>();
-  let disposed = false;
+  let disposed = false,
+    effectRequest = 0;
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -55,6 +62,7 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
         /* Continue releasing the remaining resources. */
       }
     resources.clear();
+    if (renderer instanceof Renderer) renderer.postChain?.dispose();
     if (renderer instanceof Renderer) renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
     else renderer.destroy();
   }
@@ -93,7 +101,9 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
         const geo = data instanceof Geometry ? data : copyTriangles(data as TriangleBuffer);
         const mat = look instanceof StandardMaterial ? look : material(look as Look);
         if (geo.color) mat.vertexColors = true;
-        return this.add(new Mesh(geo, mat), px, py, pz);
+        const mesh = new Mesh(geo, mat);
+        mesh.castShadow = mesh.receiveShadow = !!(look as Look).shadows;
+        return this.add(mesh, px, py, pz);
       },
       box(px = 0, py = 0, pz = 0, size = 1, look = {}) {
         return this.mesh(shapes.box(size, size, size), px, py, pz, look);
@@ -117,9 +127,18 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
             };
             continue;
           }
-          if (!spec || !ORDER.includes(spec.name as PostName)) throw RangeError('Unknown native stage effect');
+          if (!spec || !ORDER.includes(spec.name as PostName))
+            throw RangeError('Unknown native stage effect');
           const { name, ...options } = spec;
           next.set(name, options);
+        }
+        if (disposed) throw Error('The stage has ended');
+        const request = ++effectRequest;
+        if (renderer instanceof Renderer && next.size && !renderer.postChain) {
+          const { PostChain } = await import('./post');
+          if (disposed) throw Error('The stage has ended');
+          if (request !== effectRequest) return api;
+          renderer.postChain ??= new PostChain(renderer.postHost());
         }
         renderer.glow = glow;
         renderer.post.clear();
@@ -132,7 +151,9 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
       if (api.draw) api.draw(dt);
       else renderer.render(world, camera);
     };
-    return Object.assign(owner.screen(renderer.canvas, x, y, z, width, height, paint, dispose), { stage: api });
+    return Object.assign(owner.screen(renderer.canvas, x, y, z, width, height, paint, dispose), {
+      stage: api,
+    });
   } catch (e) {
     dispose();
     throw e;
