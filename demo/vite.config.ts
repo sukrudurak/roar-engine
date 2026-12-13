@@ -38,6 +38,7 @@ export default defineConfig({
         privacy: fileURLToPath(new URL('./privacy.html', import.meta.url)),
         check: fileURLToPath(new URL('./check.html', import.meta.url)),
         bench: fileURLToPath(new URL('./bench.html', import.meta.url)),
+        featherfall: fileURLToPath(new URL('./featherfall.html', import.meta.url)),
         stress: fileURLToPath(new URL('./stress.html', import.meta.url)),
         renderers: fileURLToPath(new URL('./renderers.html', import.meta.url)),
       },
