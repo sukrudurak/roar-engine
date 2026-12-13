@@ -3,147 +3,307 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Roar.js and Roar Engine — make 2D and 3D web games</title>
-  <meta name="description" content="A friendly, free web game engine and editor for learners and makers. Make 2D and 3D games in the browser, with or without code. Small code, big roar." />
+  <title>Roar Engine — make 2D and 3D games in your browser, free</title>
+  <meta name="description" content="Roar Engine is a free 2D and 3D game studio that opens in a browser tab. Nothing to install, no account. Build with events or code, then export your game anywhere." />
+  <meta name="theme-color" content="#0c0b10" />
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-  <meta property="og:title" content="Roar.js and Roar Engine" />
-  <meta property="og:description" content="Make 2D and 3D web games in the browser, with or without code." />
+  <link rel="preload" href="./fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin />
+  <meta property="og:title" content="Roar Engine — make the game, skip the setup" />
+  <meta property="og:description" content="A free 2D and 3D game studio in a browser tab. With or without code." />
   <meta property="og:image" content="https://sukrudurak.github.io/roar-engine/home/editor.jpg" />
   <style>
-    :root { --orange: #F65602; --coral: #FC6D54; --lilac: #CC91F9; --mint: #9EDCAF; --peach: #FE9C53;
-      --ink: #121420; --panel: #1b1e2d; --line: #2b2f43; --text: #eceef6; --muted: #aab0c6; }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body { margin: 0; background: var(--ink); color: var(--text); font: 17px/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif; }
-    a { color: inherit; }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
-    nav { display: flex; align-items: center; gap: 18px; padding: 16px 0; font-size: 15px; }
-    nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; text-decoration: none; font-size: 18px; }
-    nav .brand img { width: 34px; height: 34px; }
-    nav .grow { flex: 1; }
-    nav a.link { text-decoration: none; color: var(--muted); }
-    nav a.link:hover { color: var(--text); }
-    .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: center; padding: 48px 0 56px; }
-    .hero h1 { font-size: clamp(36px, 5.2vw, 60px); line-height: 1.05; margin: 0 0 16px; letter-spacing: -0.02em; }
-    .hero h1 span { color: var(--orange); }
-    .hero p.lead { font-size: 20px; color: var(--muted); margin: 0 0 26px; }
-    .btns { display: flex; flex-wrap: wrap; gap: 12px; }
-    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 999px; font-weight: 700; text-decoration: none; border: 2px solid var(--line); }
-    .btn.main { background: var(--orange); border-color: var(--orange); color: #fff; }
-    .btn:hover { transform: translateY(-1px); }
-    .btn.main:hover { background: #ff6a1c; }
-    .install { margin-top: 18px; font: 14px ui-monospace, monospace; color: var(--muted); }
-    .install code { background: var(--panel); border: 1px solid var(--line); padding: 4px 10px; border-radius: 8px; color: var(--mint); }
-    .logos { display: flex; gap: 18px; justify-content: center; }
-    .logos img { width: 46%; max-width: 230px; border-radius: 28px; box-shadow: 0 18px 50px #f6560240; }
-    .tagline { text-align: center; color: var(--muted); margin-top: 14px; font-size: 15px; }
-    h2 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
-    .sub { color: var(--muted); margin: 0 0 26px; }
-    section { padding: 40px 0; }
-    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; text-decoration: none; display: flex; flex-direction: column; }
-    .card:hover { border-color: var(--peach); }
-    .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; background: #0b0c14; }
-    .card div { padding: 14px 16px 18px; }
-    .card b { display: block; font-size: 18px; margin-bottom: 4px; }
-    .card span { color: var(--muted); font-size: 15px; }
-    .card span.tag, .tag { color: #121420; }
-    .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-bottom: 8px; color: #121420; }
-    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
-    .step { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
-    .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--orange); color: #fff; font-weight: 800; margin-bottom: 10px; }
-    .step b { display: block; margin-bottom: 4px; }
-    .step span { color: var(--muted); font-size: 15px; }
-    .demos { display: flex; flex-wrap: wrap; gap: 10px; }
-    .demos a { padding: 9px 15px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; background: var(--panel); font-size: 15px; }
-    .demos a:hover { border-color: var(--mint); }
-    .teach { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    .teach div { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
-    .teach ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
-    .teach li { margin: 5px 0; }
-    pre { background: #0b0c14; border: 1px solid var(--line); border-radius: 14px; padding: 18px; overflow: auto; font: 14px/1.6 ui-monospace, monospace; margin: 0; }
-    .k { color: #c586c0; } .f { color: #dcdcaa; } .s { color: #ce9178; } .n { color: #b5cea8; } .c { color: #6a9955; } .v { color: #9cdcfe; } .t { color: #4ec9b0; }
-    footer { border-top: 1px solid var(--line); margin-top: 40px; padding: 26px 0 40px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
-    footer .grow { flex: 1; }
-    @media (max-width: 860px) {
-      .hero, .teach { grid-template-columns: 1fr; }
-      .cards, .steps { grid-template-columns: 1fr 1fr; }
-      nav a.link.hide { display: none; }
+    @font-face { font-family: 'Bricolage Grotesque'; src: url('./fonts/bricolage-grotesque.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+    :root {
+      --orange: #F65602; --coral: #FC6D54; --lilac: #CC91F9; --mint: #9EDCAF; --peach: #FE9C53;
+      --bg: #0c0b10; --raise: #15131b; --line: #2b2833; --text: #f4efe9; --muted: #b3acb9; --ink: #1d0a00; --focus: #ffb37a;
+      --display: 'Bricolage Grotesque', system-ui, sans-serif;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      color-scheme: dark;
     }
-    @media (max-width: 560px) { .cards, .steps { grid-template-columns: 1fr; } }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+    ::selection { background: var(--orange); color: var(--ink); }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+    a { color: inherit; text-underline-offset: 3px; }
+    img { max-width: 100%; height: auto; display: block; }
+    .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .wrap { width: min(1180px, 100% - 44px); margin-inline: auto; }
+    .skip { position: absolute; left: 12px; top: -60px; background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px; z-index: 100; }
+    .skip:focus { top: 12px; }
+    h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; margin: 0; }
+    h2 { font-size: clamp(32px, 4.4vw, 54px); line-height: 1.04; }
+    h3 { font-size: clamp(24px, 2.6vw, 32px); line-height: 1.12; }
+    p { margin: 0; text-wrap: pretty; }
+    .lede { color: var(--muted); font-size: 19px; max-width: 58ch; margin-top: 16px; }
+    section { padding: clamp(72px, 10vw, 128px) 0; }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; font-weight: 700; font-size: 17px; text-decoration: none; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; transition: transform 0.18s var(--ease), background 0.18s, border-color 0.18s; }
+    .btn:hover { border-color: #6a6475; background: #ffffff0d; }
+    .btn:active { transform: scale(0.98); }
+    .btn.go { background: var(--orange); border-color: var(--orange); color: var(--ink); box-shadow: 0 12px 24px -14px #000, inset 0 1px 0 #ffffff40; }
+    .btn.go:hover { background: #ff7a33; border-color: #ff7a33; }
+    .btn.go .ic { transition: transform 0.25s var(--ease); }
+    .btn.go:hover .ic { transform: translateX(4px); }
+    .btn.small { min-height: 40px; padding: 0 18px; font-size: 15px; }
+
+    /* Navigation */
+    .nav { position: fixed; inset: 0 0 auto 0; z-index: 30; background: linear-gradient(#0c0b10c7, #0c0b1000); transition: background-color 0.25s, border-color 0.25s; border-bottom: 1px solid transparent; }
+    .nav.stuck { background: #0c0b10e6; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-color: var(--line); }
+    .nav .wrap { display: flex; align-items: center; gap: 26px; height: 68px; }
+    .brand { display: flex; align-items: center; gap: 10px; font: 700 19px var(--display); text-decoration: none; margin-right: auto; white-space: nowrap; }
+    .nav .btn { white-space: nowrap; }
+    .brand img { width: 34px; height: 34px; }
+    .nav a.link { text-decoration: none; color: #e9e2ec; font-size: 15px; padding: 10px 2px; transition: color 0.15s; }
+    .nav a.link:hover { color: var(--text); }
+
+    /* Hero */
+    .hero { position: relative; min-height: min(100svh, 900px); display: grid; align-items: center; padding: 96px 0 40px; overflow: hidden; isolation: isolate; }
+    #stage { position: absolute; inset: 0 0 0 38%; z-index: -1; background: #171320 url('./home/stage.jpg') center / cover no-repeat; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%); mask-image: linear-gradient(90deg, transparent, #000 30%); cursor: grab; touch-action: pan-y; }
+    #stage:active { cursor: grabbing; }
+    #stage canvas { display: block; opacity: 0; transition: opacity 0.9s ease-out; }
+    #stage.on canvas { opacity: 1; }
+    .hero::after { content: ''; position: absolute; inset: auto 0 0 0; height: 140px; background: linear-gradient(transparent, var(--bg)); z-index: -1; pointer-events: none; }
+    .hero::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 150px; background: linear-gradient(#0c0b10cc, transparent); z-index: -1; pointer-events: none; }
+    .hero-text { max-width: 560px; pointer-events: none; }
+    .hero-text > * { pointer-events: auto; }
+    .hero h1 { font-size: clamp(46px, 7.2vw, 96px); line-height: 0.96; letter-spacing: -0.035em; }
+    .hero h1 em { font-style: normal; color: var(--peach); }
+    .hero .lede { font-size: clamp(18px, 1.6vw, 21px); max-width: 46ch; margin-top: 24px; color: #d9d2dc; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+    .assure { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 26px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 15px; }
+    .assure li { display: flex; align-items: center; gap: 8px; }
+    .assure .ic { color: var(--mint); width: 16px; height: 16px; }
+    .stage-ui { position: absolute; right: 22px; bottom: 28px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+    .live { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; color: #e9e2ec; background: #0c0b10b3; border: 1px solid #ffffff1f; padding: 6px 12px; border-radius: 999px; }
+    .live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--mint); }
+    .times { display: flex; gap: 2px; padding: 4px; background: #0c0b10b3; border: 1px solid #ffffff1f; border-radius: 999px; }
+    .times button { font: inherit; font-size: 14px; color: #e9e2ec; background: transparent; border: 0; padding: 8px 14px; min-height: 36px; border-radius: 999px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+    .times button:hover { background: #ffffff1a; }
+    .times button[aria-pressed='true'] { background: var(--text); color: var(--bg); font-weight: 600; }
+    .stage-hint { font-size: 13px; color: #e9e2ec; text-shadow: 0 1px 6px #000a; }
+
+    /* Steps */
+    .steps { list-style: none; margin: 56px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+    .steps li { padding: 28px 28px 8px 0; }
+    .steps li + li { border-left: 1px solid var(--line); padding-left: 28px; }
+    .steps .n { font: 700 15px var(--display); color: var(--peach); font-variant-numeric: tabular-nums; }
+    .steps h3 { margin: 10px 0 10px; }
+    .steps p { color: var(--muted); }
+    .after { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+
+    /* Feature tabs */
+    .features { background: var(--raise); border-block: 1px solid var(--line); }
+    .tabs { display: grid; grid-template-columns: 280px 1fr; gap: 48px; margin-top: 56px; align-items: start; }
+    [role='tablist'] { display: flex; flex-direction: column; }
+    [role='tab'] { display: flex; align-items: baseline; gap: 14px; font: 600 20px var(--display); text-align: left; color: var(--muted); background: none; border: 0; border-top: 1px solid var(--line); padding: 16px 4px; cursor: pointer; transition: color 0.15s, padding 0.25s var(--ease); }
+    [role='tab']:last-child { border-bottom: 1px solid var(--line); }
+    [role='tab'] .num { font: 500 13px ui-monospace, Consolas, monospace; color: #8b8494; font-variant-numeric: tabular-nums; }
+    [role='tab']:hover { color: var(--text); }
+    [role='tab'][aria-selected='true'] { color: var(--text); padding-left: 14px; }
+    [role='tab'][aria-selected='true'] .num { color: var(--peach); }
+    [role='tabpanel'] img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 60px -30px #000; background: #0c0b10; }
+    [role='tabpanel']:not([hidden]) { animation: panel 0.4s var(--ease); }
+    @keyframes panel { from { opacity: 0; transform: translateY(10px); } }
+    .panel-text { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px 40px; margin-top: 26px; align-items: start; }
+    .panel-text p { color: var(--muted); }
+    .more { grid-column: 2; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--peach); text-decoration: none; margin-top: 6px; width: fit-content; }
+    .more:hover { text-decoration: underline; }
+    .more .ic { transition: transform 0.25s var(--ease); }
+    .more:hover .ic { transform: translateX(4px); }
+
+    /* Code */
+    .code { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 56px; align-items: center; }
+    .install { display: flex; align-items: center; gap: 12px; margin-top: 28px; padding: 8px 8px 8px 18px; border: 1px solid var(--line); border-radius: 12px; background: #1e1e1e; font: 15px ui-monospace, 'Cascadia Code', Consolas, monospace; width: fit-content; max-width: 100%; }
+    .install code { color: #9cdcfe; white-space: nowrap; overflow-x: auto; }
+    .install code b { color: #dcdcaa; font-weight: 400; }
+    .install button { display: inline-flex; align-items: center; gap: 6px; font: 600 13px system-ui, sans-serif; color: var(--text); background: #ffffff14; border: 0; border-radius: 8px; padding: 0 12px; min-height: 36px; cursor: pointer; }
+    .install button:hover { background: #ffffff26; }
+    .install .ic { width: 15px; height: 15px; }
+    .editor { border: 1px solid #333; border-radius: 14px; background: #1e1e1e; box-shadow: 0 30px 60px -30px #000; overflow: hidden; }
+    .editor .bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #181818; border-bottom: 1px solid #2b2b2b; font: 13px system-ui, sans-serif; color: #9d9d9d; }
+    .editor .bar i { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
+    .editor .bar span { margin-left: 8px; }
+    pre { margin: 0; padding: 18px 20px; overflow: auto; font: 14px/1.7 ui-monospace, 'Cascadia Code', Consolas, monospace; color: #d4d4d4; tab-size: 2; counter-reset: line; }
+    pre .k { color: #c586c0; } pre .t { color: #4ec9b0; } pre .f { color: #dcdcaa; } pre .s { color: #ce9178; } pre .n { color: #b5cea8; } pre .v { color: #9cdcfe; } pre .c { color: #6a9955; }
+
+    /* Demos */
+    .demos { list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 48px; }
+    .demos a { display: flex; align-items: center; gap: 16px; padding: 18px 4px; border-top: 1px solid var(--line); text-decoration: none; transition: padding 0.25s var(--ease), color 0.15s; }
+    .demos li:nth-last-child(-n + 2) a { border-bottom: 1px solid var(--line); }
+    .demos .tag { font: 500 12px ui-monospace, Consolas, monospace; color: #9a93a3; width: 84px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .demos .name { font: 600 22px var(--display); margin-right: auto; }
+    .demos .ic { color: #8b8494; transition: transform 0.25s var(--ease), color 0.15s; }
+    .demos a:hover { padding-left: 12px; color: var(--peach); }
+    .demos a:hover .ic { transform: translateX(4px); color: var(--peach); }
+
+    /* Teachers and proof */
+    .teach { background: var(--raise); border-block: 1px solid var(--line); }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; margin-top: 48px; }
+    .cols h3 { margin-bottom: 14px; }
+    .cols ul { margin: 0; padding: 0; list-style: none; color: var(--muted); }
+    .cols li { padding: 12px 0; border-top: 1px solid var(--line); }
+    .cols a { color: var(--text); }
+    .proof { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--line); color: var(--muted); max-width: 78ch; }
+    .proof b { color: var(--text); font-weight: 600; }
+
+    /* Last call */
+    .last { text-align: center; }
+    .last h2 { font-size: clamp(38px, 6vw, 80px); }
+    .last .lede { margin-inline: auto; }
+    .last .cta { justify-content: center; }
+
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 15px; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; }
+    footer .fam { margin-right: auto; }
+    footer a { padding: 8px 0; }
+
+    /* Entrances: content is visible without script; with script it rises in once. */
+    .motion .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
+    .motion .reveal.in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      .hero-text > * { animation: rise 0.9s var(--ease) both; }
+      .hero-text > :nth-child(2) { animation-delay: 0.08s; }
+      .hero-text > :nth-child(3) { animation-delay: 0.16s; }
+      .hero-text > :nth-child(4) { animation-delay: 0.24s; }
+      @keyframes rise { from { opacity: 0; transform: translateY(22px); } }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+    @media (max-width: 900px) {
+      .nav a.link { display: none; }
+      .nav .wrap { height: 60px; }
+      .hero { min-height: 0; padding: 0 0 24px; display: block; }
+      #stage { position: relative; inset: auto; height: 46svh; min-height: 300px; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
+      .hero::after { display: none; }
+      .hero-text { margin-top: 8px; }
+      .stage-ui { position: absolute; top: calc(max(46svh, 300px) - 118px); right: 0; left: 0; bottom: auto; align-items: center; gap: 8px; }
+      .live { font-size: 12px; }
+      .times button { padding: 8px 12px; }
+      .stage-hint { display: none; }
+      .steps, .tabs, .code, .cols, .demos { grid-template-columns: 1fr; }
+      .steps li, .steps li + li { padding: 24px 0 8px; border-left: 0; }
+      .steps li + li { border-top: 1px solid var(--line); }
+      .tabs { gap: 24px; }
+      [role='tablist'] { flex-direction: row; overflow-x: auto; gap: 6px; scrollbar-width: none; margin-inline: -22px; padding-inline: 22px; }
+      [role='tab'], [role='tab']:last-child { white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; font-size: 16px; min-height: 44px; }
+      [role='tab'][aria-selected='true'] { padding-left: 16px; background: var(--text); color: var(--bg); border-color: var(--text); }
+      [role='tab'] .num { display: none; }
+      .panel-text { grid-template-columns: 1fr; }
+      .more { grid-column: 1; min-height: 44px; }
+      .code { gap: 32px; }
+      .demos li:nth-last-child(2) a { border-bottom: 0; }
+      .demos a { min-height: 56px; }
+      .cols { gap: 36px; }
+      .cta .btn { flex: 1 1 100%; }
+      footer a { padding: 12px 0; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <nav>
-      <a class="brand" href="./"><img src="./favicon.png" alt="" /> Roar.js</a>
-      <span class="grow"></span>
-      <a class="link" href="./editor/">Editor</a>
-      <a class="link hide" href="#demos">Demos</a>
-      <a class="link hide" href="#learn">Learn</a>
-      <a class="link hide" href="./api/">API</a>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="./favicon.png" alt="" width="34" height="34" /> Roar Engine</a>
+      <a class="link wide" href="#features">Features</a>
+      <a class="link wide" href="#demos">Demos</a>
+      <a class="link wide" href="#teachers">Teachers</a>
+      <a class="link wide" href="./api/">API</a>
       <a class="link" href="https://github.com/sukrudurak/roar-engine" target="_blank" rel="noopener">GitHub</a>
-    </nav>
+      <a class="btn go small" href="./editor/">Open the editor</a>
+    </div>
+  </header>
 
-    <header class="hero">
-      <div>
-        <h1>Make <span>2D and 3D</span> web games. With or without code.</h1>
-        <p class="lead">Roar Engine is a free game editor that runs in your browser. Roar.js is the engine inside it: short, friendly
-          code for when you are ready. Made for students, teachers and makers.</p>
-        <div class="btns">
-          <a class="btn main" href="./editor/">🛠️ Open the editor</a>
-          <a class="btn" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-2D.md" target="_blank" rel="noopener">📘 Your first game</a>
-          <a class="btn" href="#demos">▶ Play the demos</a>
+  <main id="main">
+    <section class="hero" aria-labelledby="h-hero">
+      <div id="stage" role="img" aria-label="A live 3D scene: brand-coloured shapes on a plain under a moving sky. You can drag to look round."></div>
+      <div class="wrap">
+        <div class="hero-text">
+          <h1 id="h-hero">Make the game. <em>Skip the setup.</em></h1>
+          <p class="lede">Roar Engine is a free 2D and 3D game studio that opens in a browser tab. Nothing to install, no account, no bill. Build with events or with code, then send your game anywhere.</p>
+          <div class="cta">
+            <a class="btn go" href="./editor/">Open the editor <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+            <a class="btn" href="#demos">See what it makes</a>
+          </div>
+          <ul class="assure">
+            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Free and open source</li>
+            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>No sign-up</li>
+            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Your work stays on your computer</li>
+          </ul>
         </div>
-        <p class="install">For coders: <code>npm install roar-engine</code> · <a href="./api/">API reference</a></p>
       </div>
-      <div>
-        <div class="logos">
-          <img src="./roar-js-logo.png" alt="Roar.js logo" />
-          <img src="./roar-engine-logo.png" alt="Roar Engine logo" />
+      <div class="stage-ui">
+        <span class="live" id="stage-live" role="status">Starting the live scene</span>
+        <div id="stage-ui" hidden>
+          <div class="times" role="group" aria-label="Time of day in the scene">
+            <button type="button" data-time="dawn" aria-pressed="false">Dawn</button>
+            <button type="button" data-time="midday" aria-pressed="false">Midday</button>
+            <button type="button" data-time="golden" aria-pressed="true">Golden hour</button>
+            <button type="button" data-time="night" aria-pressed="false">Night</button>
+          </div>
         </div>
-        <p class="tagline">Small code, big roar. · Build once. Roar everywhere.</p>
-      </div>
-    </header>
-
-    <section>
-      <h2>Everything in one place</h2>
-      <p class="sub">No installing, no accounts. Your work stays in your browser.</p>
-      <div class="cards">
-        <a class="card" href="./editor/"><img src="./home/editor.jpg" alt="The Roar Engine editor with a 3D world" loading="lazy" />
-          <div><span class="tag" style="background: var(--peach)">Editor</span><b>Build in 2D or 3D</b><span>Click, drag and turn things in a real 3D view, then press Play.</span></div></a>
-        <a class="card" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-3D.md" target="_blank" rel="noopener"><img src="./home/events.jpg" alt="A game made with events" loading="lazy" />
-          <div><span class="tag" style="background: var(--mint)">No code</span><b>Event sheets</b><span>“When the player touches a coin → add 1 to score.” Or describe it and let AI write the events.</span></div></a>
-        <a class="card" href="./3d.html"><img src="./home/cinematic.jpg" alt="3D clouds over a small world" loading="lazy" />
-          <div><span class="tag" style="background: var(--lilac)">3D engine</span><b>Our own 3D renderer</b><span>WebGPU where your computer has it, WebGL everywhere else: skies, water, physics, film looks.</span></div></a>
-        <a class="card" href="./physics3d.html"><img src="./home/physics3d.jpg" alt="3D physics playground" loading="lazy" />
-          <div><span class="tag" style="background: var(--coral)">Physics</span><b>Real physics</b><span>Things fall, bounce, stack and roll — in 2D and 3D, with joints and cars.</span></div></a>
-        <a class="card" href="./create.html"><img src="./home/create.jpg" alt="A character made from a picture, walking" loading="lazy" />
-          <div><span class="tag" style="background: var(--peach)">Roar Create</span><b>Picture → 3D character</b><span>Draw a character in a T-pose, get a 3D model that walks and waves.</span></div></a>
-        <a class="card" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/EXPORT.md" target="_blank" rel="noopener"><img src="./home/export.jpg" alt="The Export window" loading="lazy" />
-          <div><span class="tag" style="background: var(--mint)">Share</span><b>Export everywhere</b><span>Web, one HTML file, itch.io, phone and desktop apps, and Moodle with scores.</span></div></a>
+        <span class="stage-hint">Drag to look round. Click a shape.</span>
       </div>
     </section>
 
-    <section id="learn">
-      <h2>Your first game in 10 minutes</h2>
-      <p class="sub">Step-by-step guides with pictures. No code needed.</p>
-      <div class="steps">
-        <div class="step"><b>Open the editor</b><span>Press <b>New</b> and pick a ready game or an empty world.</span></div>
-        <div class="step"><b>Add and arrange</b><span>Boxes, balls, pictures, 3D models. Give them behaviours, physics or events.</span></div>
-        <div class="step"><b>Play and share</b><span>Press <b>Play</b>, then <b>Export</b> a game anyone can open.</span></div>
-      </div>
-      <div class="btns" style="margin-top: 20px">
-        <a class="btn" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-2D.md" target="_blank" rel="noopener">Your first 2D game</a>
-        <a class="btn" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-3D.md" target="_blank" rel="noopener">Your first 3D game</a>
+    <section aria-labelledby="h-steps" id="learn">
+      <div class="wrap">
+        <h2 id="h-steps" class="reveal">From empty tab to playable game.</h2>
+        <p class="lede reveal">Most game tools start with a download and a tutorial. This one starts with a game already running.</p>
+        <ol class="steps">
+          <li class="reveal"><span class="n">1</span><h3>Open</h3><p>The editor loads with an example game inside. Press Play and it runs. That is the whole setup.</p></li>
+          <li class="reveal"><span class="n">2</span><h3>Change</h3><p>Drag things round. Add boxes, pictures and 3D models. Give them behaviours, physics or rules you can read like sentences.</p></li>
+          <li class="reveal"><span class="n">3</span><h3>Share</h3><p>Export a game anyone can open: a web page, a single file, an app project, or a package for your school's Moodle.</p></li>
+        </ol>
+        <div class="after reveal">
+          <a class="btn small" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-2D.md" target="_blank" rel="noopener">Your first 2D game, step by step</a>
+          <a class="btn small" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-3D.md" target="_blank" rel="noopener">Your first 3D game, step by step</a>
+        </div>
       </div>
     </section>
 
-    <section>
-      <h2>Ready for code?</h2>
-      <p class="sub">The same engine, a few friendly lines at a time.</p>
-<pre><span class="k">import</span> { <span class="t">Game3D</span>, <span class="t">Scene3D</span> } <span class="k">from</span> <span class="s">'roar-engine/3d'</span>;
+    <section class="features" id="features" aria-labelledby="h-features">
+      <div class="wrap">
+        <h2 id="h-features" class="reveal">One tool, the whole way.</h2>
+        <p class="lede reveal">From a first box on the screen to a finished game on a phone, without changing tools.</p>
+        <div class="tabs reveal">
+          <div role="tablist" aria-label="What is in Roar Engine" aria-orientation="vertical"><button role="tab" id="tab-editor" aria-controls="panel-editor" aria-selected="true" tabindex="0"><span class="num">01</span>The editor</button><button role="tab" id="tab-events" aria-controls="panel-events" aria-selected="false" tabindex="-1"><span class="num">02</span>Event sheets</button><button role="tab" id="tab-render" aria-controls="panel-render" aria-selected="false" tabindex="-1"><span class="num">03</span>3D renderer</button><button role="tab" id="tab-physics" aria-controls="panel-physics" aria-selected="false" tabindex="-1"><span class="num">04</span>Physics</button><button role="tab" id="tab-create" aria-controls="panel-create" aria-selected="false" tabindex="-1"><span class="num">05</span>Roar Create</button><button role="tab" id="tab-export" aria-controls="panel-export" aria-selected="false" tabindex="-1"><span class="num">06</span>Export</button></div>
+          <div class="panels"><div role="tabpanel" id="panel-editor" aria-labelledby="tab-editor">
+            <img src="./home/editor.jpg" alt="The Roar Engine editor with a 3D world open" width="960" height="540" loading="lazy" />
+            <div class="panel-text"><h3>Build in 2D or 3D</h3><p>Click, drag and turn things in a real 3D view. Undo anything. Your project saves itself in the browser, so closing the tab loses nothing.</p><a class="more" href="./editor/">Open the editor <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+          </div><div role="tabpanel" id="panel-events" aria-labelledby="tab-events" hidden>
+            <img src="./home/events.jpg" alt="An event sheet with rules for a platform game" width="960" height="540" loading="lazy" />
+            <div class="panel-text"><h3>Logic you can read aloud</h3><p>“When the player touches a coin, add 1 to the score.” Build rules like sentences. Or describe what should happen and let the optional AI helper write the events.</p><a class="more" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/guides/FIRST-GAME-2D.md" target="_blank" rel="noopener">Follow the 2D guide <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+          </div><div role="tabpanel" id="panel-render" aria-labelledby="tab-render" hidden>
+            <img src="./home/cinematic.jpg" alt="3D clouds over a small world" width="960" height="540" loading="lazy" />
+            <div class="panel-text"><h3>A renderer we wrote ourselves</h3><p>WebGPU where your computer has it, WebGL 2 everywhere else. Real skies, water, shadows and film looks. The scene at the top of this page is drawn by it.</p><a class="more" href="./cinematic.html">Watch the cinematic demo <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+          </div><div role="tabpanel" id="panel-physics" aria-labelledby="tab-physics" hidden>
+            <img src="./home/physics3d.jpg" alt="A 3D physics playground with stacked boxes" width="960" height="540" loading="lazy" />
+            <div class="panel-text"><h3>Things fall, bounce, stack and roll</h3><p>Real physics in 2D and 3D, with joints, ropes and cars. Tick one box in the editor and an object obeys gravity.</p><a class="more" href="./physics3d.html">Play with 3D physics <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+          </div><div role="tabpanel" id="panel-create" aria-labelledby="tab-create" hidden>
+            <img src="./home/create.jpg" alt="A character made from a picture, walking" width="960" height="540" loading="lazy" />
+            <div class="panel-text"><h3>A drawing becomes a character</h3><p>Draw a character in a T-pose and get a 3D model that walks and waves. Experimental: it uses an outside service, and only when you press its button.</p><a class="more" href="./create.html">Try Roar Create <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+          </div><div role="tabpanel" id="panel-export" aria-labelledby="tab-export" hidden>
+            <img src="./home/export.jpg" alt="The export window with its choices" width="960" height="540" loading="lazy" />
+            <div class="panel-text"><h3>Build once. Roar everywhere.</h3><p>A web game, one HTML file, itch.io, Poki and CrazyGames packs, phone and desktop app projects, and a Moodle package that reports scores.</p><a class="more" href="https://github.com/sukrudurak/roar-engine/blob/main/docs/EXPORT.md" target="_blank" rel="noopener">See every export <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-code">
+      <div class="wrap code">
+        <div class="reveal">
+          <h2 id="h-code">When you want code, it is short.</h2>
+          <p class="lede">Roar.js is the engine inside the editor: one package, friendly names, plain JavaScript or TypeScript. This is how a 3D scene like the one at the top of the page starts.</p>
+          <div class="install"><code>npm install <b>roar-engine</b></code><button type="button" id="copy" aria-label="Copy the install command"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>Copy</span></button></div>
+          <p class="lede" style="font-size:16px"><a href="./api/">Read the API reference</a></p>
+        </div>
+        <div class="editor reveal">
+          <div class="bar"><i></i><i></i><i></i><span>garden.js</span></div>
+          <pre tabindex="0" aria-label="Example code: a 3D scene in Roar.js"><span class="k">import</span> { <span class="t">Game3D</span>, <span class="t">Scene3D</span> } <span class="k">from</span> <span class="s">'roar-engine/3d'</span>;
 
 <span class="k">class</span> <span class="t">Garden</span> <span class="k">extends</span> <span class="t">Scene3D</span> {
   <span class="k">async</span> <span class="f">create</span>() {
@@ -156,50 +316,56 @@
   }
 }
 <span class="k">new</span> <span class="t">Game3D</span>().<span class="f">start</span>(<span class="t">Garden</span>);</pre>
-    </section>
-
-    <section id="demos">
-      <h2>Play the demos</h2>
-      <p class="sub">Every one of these runs on Roar.js.</p>
-      <div class="demos">
-        <a href="./coin.html">🪙 Coin Catcher (2D)</a>
-        <a href="./platformer.html">🏃 Platformer (2D)</a>
-        <a href="./physics.html">🧱 Physics Playground (2D)</a>
-        <a href="./3d.html">💎 Gem Garden (3D)</a>
-        <a href="./physics3d.html">🚗 3D Physics</a>
-        <a href="./cinematic.html">🎬 Cinematic</a>
-        <a href="./toolbox.html">🧰 3D Toolbox</a>
-        <a href="./motion.html">✨ Roar Motion</a>
-        <a href="./rig.html">🦴 Roar Rig</a>
-        <a href="./create.html">🪄 Roar Create</a>
-      </div>
-    </section>
-
-    <section>
-      <h2>For teachers</h2>
-      <div class="teach">
-        <div><b>Safe to use in class</b>
-          <ul>
-            <li>No sign-up, no adverts, no tracking. Projects stay on the computer they were made on.</li>
-            <li>Only two optional tools send anything out (the AI helper and Roar Create), and only when pressed.
-              <a href="./privacy.html">Read the privacy page</a>.</li>
-            <li>Free and open source (MIT licence).</li>
-          </ul>
-        </div>
-        <div><b>From blocks to real code</b>
-          <ul>
-            <li>Start with event sheets, move on to Roar.js scripts, then carry on in Unity: the Unity starter turns
-              2D events into C#.</li>
-            <li>Moodle export sends scores and completion to the gradebook.</li>
-            <li>Made by a college programming teacher, for Level 2, Level 3, T Levels and adult learners.</li>
-          </ul>
         </div>
       </div>
     </section>
 
-    <footer>
-      <span>Roar.js · part of the <a href="https://classroar.com" target="_blank" rel="noopener">ClassRoar</a> family</span>
-      <span class="grow"></span>
+    <section id="demos" aria-labelledby="h-demos" style="padding-top:0">
+      <div class="wrap">
+        <h2 id="h-demos" class="reveal">Play something.</h2>
+        <p class="lede reveal">Every one of these runs on Roar.js, here in your browser.</p>
+        <ul class="demos reveal"><li><a href="./coin.html"><span class="tag">2D</span><span class="name">Coin Catcher</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./platformer.html"><span class="tag">2D</span><span class="name">Platformer</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./physics.html"><span class="tag">2D</span><span class="name">Physics Playground</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./3d.html"><span class="tag">3D</span><span class="name">Gem Garden</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./physics3d.html"><span class="tag">3D</span><span class="name">3D Physics</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./cinematic.html"><span class="tag">3D</span><span class="name">Cinematic</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./toolbox.html"><span class="tag">3D</span><span class="name">3D Toolbox</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./motion.html"><span class="tag">Animation</span><span class="name">Roar Motion</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./rig.html"><span class="tag">Characters</span><span class="name">Roar Rig</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li><a href="./create.html"><span class="tag">Characters</span><span class="name">Roar Create</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li></ul>
+      </div>
+    </section>
+
+    <section class="teach" id="teachers" aria-labelledby="h-teach">
+      <div class="wrap">
+        <h2 id="h-teach" class="reveal">Made in a classroom, for classrooms.</h2>
+        <p class="lede reveal">Roar Engine is built by a college programming teacher, for Level 2, Level 3, T Level and adult learners.</p>
+        <div class="cols">
+          <div class="reveal">
+            <h3>Safe to use in class</h3>
+            <ul>
+              <li>No sign-up, no adverts, no tracking. Projects stay on the computer they were made on.</li>
+              <li>Only two optional tools send anything out (the AI helper and Roar Create), and only when pressed. <a href="./privacy.html">Read the privacy page</a>.</li>
+              <li>Shared games play inside a locked box that cannot reach the editor, saved work or the internet.</li>
+            </ul>
+          </div>
+          <div class="reveal">
+            <h3>From blocks to real code</h3>
+            <ul>
+              <li>Start with event sheets, move on to Roar.js scripts, then carry on in Unity: the Unity starter turns 2D events into C#.</li>
+              <li>The Moodle export sends scores and completion to the gradebook.</li>
+              <li>Free and open source under the MIT licence, for your college and your students.</li>
+            </ul>
+          </div>
+        </div>
+        <p class="proof reveal"><b>Tested, and honest about it.</b> More than 150 unit tests and 139 browser checks run on every change, in Chromium, Firefox and WebKit. Real phones and Safari have not been tested by us yet. <a href="https://github.com/sukrudurak/roar-engine/blob/main/docs/FEATURES.md" target="_blank" rel="noopener">See exactly what is verified</a>.</p>
+      </div>
+    </section>
+
+    <section class="last" aria-labelledby="h-last">
+      <div class="wrap">
+        <h2 id="h-last" class="reveal">Your first game is one click away.</h2>
+        <p class="lede reveal">No download. No account. Close the tab, and your work is still there tomorrow.</p>
+        <div class="cta reveal"><a class="btn go" href="./editor/">Open the editor <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span class="fam">Roar Engine · part of the <a href="https://classroar.com" target="_blank" rel="noopener">ClassRoar</a> family · Build once. Roar everywhere.</span>
       <a href="https://github.com/sukrudurak/roar-engine" target="_blank" rel="noopener">GitHub</a>
       <a href="https://www.npmjs.com/package/roar-engine" target="_blank" rel="noopener">npm</a>
       <a href="https://github.com/sukrudurak/roar-engine/blob/main/CHANGELOG.md" target="_blank" rel="noopener">What's new</a>
@@ -207,7 +373,8 @@
       <a href="./privacy.html">Privacy</a>
       <a href="./check.html">Device check</a>
       <span>MIT licence</span>
-    </footer>
-  </div>
+    </div>
+  </footer>
+  <script type="module" src="./home.ts"></script>
 </body>
 </html>

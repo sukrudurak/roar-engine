@@ -66,7 +66,7 @@ export function Hierarchy({ ed }: { ed: Editor }) {
   };
 
   return (
-    <aside className="hierarchy">
+    <aside className="hierarchy" aria-label="Scenes and objects">
       <div className="panel-title"><span>Scenes</span><button className="small" onClick={addScene} title="New scene"><Plus size={14} /></button></div>
       <ul className="list scenes">
         {project.scenes.map((s) => (

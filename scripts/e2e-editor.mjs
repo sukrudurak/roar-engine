@@ -222,12 +222,46 @@ async function storageFull() {
   await browser.close();
 }
 
-const wanted = (process.env.BROWSERS ?? 'chromium,firefox,webkit,phone,touch,storage').split(',');
+/** Windows behave: Esc closes them and gives focus back; on a phone the welcome card fits and can be closed. */
+async function dialogs() {
+  console.log('\nWindows and focus (Chromium)');
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await (await browser.newContext({ viewport: { width: 1300, height: 820 } })).newPage();
+  await page.goto(`${base}/editor/`);
+  await page.waitForSelector('[data-testid="welcome"]', { timeout: 30000 });
+  check(await page.evaluate(() => document.querySelector('[data-testid="welcome"]').contains(document.activeElement)), 'focus moves into the welcome card');
+  await page.keyboard.press('Escape');
+  check(!!(await until(page, () => !document.querySelector('[data-testid="welcome"]'))), 'Esc closes the welcome card');
+  for (const [button, dialog, name] of [['export', 'export-dialog', 'Export'], ['new', 'new-dialog', 'New'], ['help-btn', 'help', 'Help']]) {
+    await page.click(`[data-testid="${button}"]`);
+    await page.waitForSelector(`[data-testid="${dialog}"]`);
+    for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');
+    const inside = await page.evaluate((d) => document.querySelector(`[data-testid="${d}"]`).contains(document.activeElement), dialog);
+    await page.keyboard.press('Escape');
+    const closed = await until(page, (d) => !document.querySelector(`[data-testid="${d}"]`), dialog);
+    const back = await page.evaluate((b) => document.activeElement === document.querySelector(`[data-testid="${b}"]`), button);
+    check(inside && !!closed && back, `${name}: Tab stays inside, Esc closes it, focus returns to its button`);
+  }
+  await browser.close();
+
+  const b2 = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const phonePage = await (await b2.newContext({ ...devices['Pixel 7'] })).newPage();
+  await phonePage.goto(`${base}/editor/`);
+  await phonePage.waitForSelector('[data-testid="welcome"]', { timeout: 30000 });
+  const fits = await phonePage.evaluate(() => { const r = document.querySelector('[data-testid="welcome"]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; });
+  check(fits, 'phone: the welcome card fits the screen');
+  const tapped = await phonePage.tap('[data-testid="welcome-close"]', { timeout: 5000 }).then(() => true).catch(() => false);
+  check(tapped && !!(await until(phonePage, () => !document.querySelector('[data-testid="welcome"]'))), 'phone: the welcome card can be closed with a tap');
+  await b2.close();
+}
+
+const wanted = (process.env.BROWSERS ?? 'chromium,firefox,webkit,phone,touch,storage,dialogs').split(',');
 for (const n of wanted) {
   try {
     if (n === 'phone') await phone();
     else if (n === 'touch') await touch();
     else if (n === 'storage') await storageFull();
+    else if (n === 'dialogs') await dialogs();
     else await desktop(n, { chromium, firefox, webkit }[n]);
   } catch (e) { check(false, `${n} stopped: ${e.message.split('\n')[0]}`); }
 }

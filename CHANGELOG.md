@@ -3,6 +3,14 @@
 Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
 [docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
 
+## Next (on GitHub, not yet on npm)
+
+- **New front page:** a live 3D scene drawn by Roar's own renderer (drag it, click the shapes, change the time of day), feature tabs, clearer words and one main button: Open the editor
+- **Editor on phones:** the welcome card and every window now fit the screen and can be closed; the top bar scrolls sideways instead of hiding Export and Help
+- **Editor for keyboards and screen readers:** Esc closes New, Export and Help; focus stays inside an open window and returns afterwards; a clear focus ring; named regions, headings and dropdowns
+- **Easier to read:** dark text on the orange buttons (6.9:1 instead of 3.4:1), no text under 12 px in the editor, bigger small buttons, lighter secondary text
+- New `npm run ui:audit`: pictures of the main screens on desktop and phone, with accessibility, target-size and focus checks
+
 ## 0.3.2 — 12 December 2026 · Safe, tested and measured
 
 ### Stabilisation and production readiness (findings ROAR-001 to ROAR-043)
