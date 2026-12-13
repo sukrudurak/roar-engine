@@ -9,6 +9,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 - **Editor on phones:** the welcome card and every window now fit the screen and can be closed; the top bar scrolls sideways instead of hiding Export and Help
 - **Editor for keyboards and screen readers:** Esc closes New, Export and Help; focus stays inside an open window and returns afterwards; a clear focus ring; named regions, headings and dropdowns
 - **Easier to read:** dark text on the orange buttons (6.9:1 instead of 3.4:1), no text under 12 px in the editor, bigger small buttons, lighter secondary text
+- **Featherfall**, a new flight game made with Roar.js: glide down Amber Vale, collect 24 feathers and reach the beacon. Mouse, keyboard, touch and controller, with invert settings that are remembered. Inspired by Aerie by gokayfem (a Three.js game); Featherfall's code, world and bird are new, written for Roar's own renderer
 - New `npm run ui:audit`: pictures of the main screens on desktop and phone, with accessibility, target-size and focus checks
 
 ## 0.3.2 — 12 December 2026 · Safe, tested and measured

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Featherfall — a flight game made with Roar.js</title>
+  <meta name="description" content="Glide down Amber Vale, collect the feathers and reach the beacon. A flight game made with Roar.js." />
+  <meta name="theme-color" content="#1a1410" />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <style>
+    @font-face { font-family: 'Bricolage Grotesque'; src: url('./fonts/bricolage-grotesque.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+    :root { --ink: #1d0a00; --text: #fff6ea; --orange: #F65602; --peach: #FE9C53; --focus: #fff; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; color: var(--text); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; overscroll-behavior: none; }
+    #game { position: fixed; inset: 0; touch-action: none; outline: none; cursor: grab; }
+    #game:active { cursor: grabbing; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    .shade { text-shadow: 0 1px 8px #000a; }
+
+    /* HUD */
+    .hud { position: fixed; inset: 0; pointer-events: none; padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); display: none; }
+    .playing .hud { display: block; }
+    .hud > * { position: absolute; }
+    .feathers { left: 22px; top: 18px; font: 700 28px 'Bricolage Grotesque', system-ui; font-variant-numeric: tabular-nums; }
+    .feathers small { display: block; font: 600 12px system-ui; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; }
+    .route { left: 50%; top: 20px; transform: translateX(-50%); width: min(360px, 44vw); text-align: center; }
+    .route b { font: 600 13px system-ui; letter-spacing: 0.2em; text-transform: uppercase; }
+    .bar { height: 3px; margin: 8px 0 6px; background: #ffffff40; border-radius: 3px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--text); transform-origin: left; transform: scaleX(0); }
+    .route span { font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.9; }
+    .tools { right: 20px; top: 16px; display: flex; gap: 8px; pointer-events: auto; }
+    .tools button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #ffffff66; background: #1a141066; display: grid; place-items: center; }
+    .tools button:hover { background: #1a1410b3; }
+    .tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .speed { left: 22px; bottom: 22px; width: 190px; }
+    .speed .n { font: 700 34px 'Bricolage Grotesque', system-ui; font-variant-numeric: tabular-nums; }
+    .speed .u { font-size: 12px; letter-spacing: 0.12em; opacity: 0.85; margin-left: 4px; }
+    .speed #state { float: right; margin-top: 18px; font: 600 12px system-ui; letter-spacing: 0.16em; text-transform: uppercase; }
+    .speed .bar i { background: #9EDCAF; transform: scaleX(1); }
+    .keys { left: 50%; bottom: 22px; transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
+    kbd { font: 600 12px ui-monospace, Consolas, monospace; border: 1px solid #ffffff80; border-radius: 5px; padding: 2px 7px; margin: 0 3px; background: #1a141059; }
+    .touch { right: 20px; bottom: 26px; display: none; gap: 12px; pointer-events: auto; }
+    .touch button { width: 76px; height: 76px; border-radius: 50%; border: 2px solid #ffffff99; background: #1a141066; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .touch button.held { background: var(--orange); color: var(--ink); border-color: var(--orange); }
+    @media (pointer: coarse) { .touch { display: flex; } .keys { display: none; } }
+    @media (max-width: 640px) { .keys { display: none; } .feathers { font-size: 22px; } .route { top: 70px; width: 70vw; } }
+
+    /* Windows */
+    .veil { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: linear-gradient(#1a141080, #1a1410d9); }
+    .veil[hidden] { display: none; }
+    .card { width: min(560px, 100%); max-height: 100%; overflow: auto; text-align: center; }
+    h1 { font: 800 clamp(48px, 11vw, 104px)/0.95 'Bricolage Grotesque', system-ui; letter-spacing: -0.03em; margin: 0; }
+    h2 { font: 700 34px/1.1 'Bricolage Grotesque', system-ui; margin: 0 0 6px; }
+    .card p { margin: 14px auto 0; max-width: 44ch; color: #f1e4d3; }
+    .go { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 30px; margin-top: 26px; border-radius: 999px; border: 0; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 18px; }
+    .go:hover { background: #ff7a33; }
+    .plain { min-height: 48px; padding: 0 22px; border-radius: 999px; border: 1px solid #ffffff73; background: transparent; margin: 10px 4px 0; }
+    .plain:hover { background: #ffffff1a; }
+    .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 52px; padding: 0 16px; margin-top: 8px; border-radius: 12px; border: 1px solid #ffffff4d; background: #1a141080; text-align: left; }
+    .switch::after { content: 'Off'; font-weight: 700; opacity: 0.8; }
+    .switch[aria-pressed='true'] { border-color: var(--peach); }
+    .switch[aria-pressed='true']::after { content: 'On'; color: var(--peach); opacity: 1; }
+    .how { list-style: none; padding: 0; margin: 20px auto 0; max-width: 440px; text-align: left; font-size: 15px; color: #f1e4d3; }
+    .how li { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-top: 1px solid #ffffff26; }
+    .credit { font-size: 13px; margin-top: 22px !important; opacity: 0.9; }
+    .credit a { color: inherit; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #1a1410; font: 600 15px system-ui; letter-spacing: 0.14em; text-transform: uppercase; padding: 24px; text-align: center; }
+    #loading[hidden] { display: none; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  </style>
+</head>
+<body>
+  <div id="game" tabindex="-1" role="application" aria-label="Featherfall: the flight view. Drag to steer."></div>
+
+  <div class="hud shade" id="hud">
+    <div class="feathers"><span id="count">0 / 24</span><small>Feathers</small></div>
+    <div class="route"><b>Amber Vale</b><div class="bar"><i id="progress"></i></div><span id="distance">0.00 / 0.84 km</span></div>
+    <div class="tools">
+      <button type="button" id="pause-btn" aria-label="Pause and controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+      <button type="button" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="speed"><span class="n" id="speed">54</span><span class="u">KM/H</span><span id="state" role="status">Glide</span><div class="bar"><i id="stamina"></i></div></div>
+    <div class="keys">Drag or <kbd>W A S D</kbd> to steer <kbd>Space</kbd> flap <kbd>Shift</kbd> fast <kbd>Esc</kbd> pause</div>
+    <div class="touch"><button type="button" id="touch-fast">Fast</button><button type="button" id="touch-flap">Flap</button></div>
+  </div>
+
+  <div class="veil" id="title" hidden>
+    <div class="card shade">
+      <h1>Featherfall</h1>
+      <p>Glide down Amber Vale on warm evening air. Collect the feathers and reach the beacon at the end of the river.</p>
+      <button type="button" class="go" id="begin">Begin the flight</button>
+      <div><button type="button" class="plain" id="controls">Controls</button></div>
+      <p class="credit">Made with Roar.js. Inspired by <a href="https://github.com/gokayfem" target="_blank" rel="noopener">Aerie by gokayfem</a>.</p>
+    </div>
+  </div>
+
+  <div class="veil" id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-h" hidden>
+    <div class="card">
+      <h2 id="pause-h">Paused</h2>
+      <button type="button" class="go" id="resume">Carry on flying</button>
+      <ul class="how">
+        <li><span>Steer</span><span>Drag, arrow keys or W A S D, left stick</span></li>
+        <li><span>Flap</span><span>Space, or A on a controller</span></li>
+        <li><span>Fast flight</span><span>Shift, or the right trigger</span></li>
+        <li><span>Pause</span><span>Esc, or Start</span></li>
+      </ul>
+      <button type="button" class="switch" id="invert-mouse" aria-pressed="false">Invert mouse Y (drag down to climb)</button>
+      <button type="button" class="switch" id="invert-stick" aria-pressed="false">Invert touch and controller Y</button>
+      <div><button type="button" class="plain" id="restart">Start again</button></div>
+    </div>
+  </div>
+
+  <div class="veil" id="finish" role="dialog" aria-modal="true" aria-labelledby="finish-h" hidden>
+    <div class="card shade">
+      <h2 id="finish-h">You reached the beacon</h2>
+      <p id="result" role="status"></p>
+      <button type="button" class="go" id="again">Fly again</button>
+      <div><a class="plain" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit" href="./">Back to Roar Engine</a></div>
+    </div>
+  </div>
+
+  <div id="loading" role="status">Waking the valley…</div>
+  <script type="module" src="./featherfall.ts"></script>
+</body>
+</html>

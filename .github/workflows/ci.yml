@@ -77,6 +77,8 @@ jobs:
         run: xvfb-run -a node scripts/e2e-editor.mjs
       - name: Clean consumer (npm pack, install in a new project, imports, strict types, tree shaking, Vite build, three browsers)
         run: xvfb-run -a npm run consumer
+      - name: Featherfall plays (keyboard, mouse, touch, controller, settings, pause)
+        run: node scripts/featherfall.mjs
       - name: Every export from the editor (web, PWA offline, one HTML, game sites, SCORM, phone and desktop projects, Unity), and the desktop app run with Electron
         run: RUN_DESKTOP=1 xvfb-run -a node scripts/exports.mjs
       - name: Keep the export report
