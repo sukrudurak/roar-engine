@@ -17,6 +17,7 @@ import { DesktopExport } from './DesktopExport';
 import { UnityExport } from './UnityExport';
 import { hasCode, usesPhysics } from './Play';
 import { SitesExport } from './SitesExport';
+import { useDialog } from './dialog';
 
 type Kind = 'zip' | 'html' | 'sites' | 'mobile' | 'desktop' | 'scorm' | 'unity' | 'embed';
 
@@ -111,6 +112,7 @@ FILES
 }
 
 export function ExportDialog({ project, onClose }: { project: RoarProject; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   const [kind, setKind] = useState<Kind>('zip');
   const [pwa, setPwa] = useState(true);
   const [player, setPlayer] = useState<string | null>(null);
@@ -183,8 +185,8 @@ export function ExportDialog({ project, onClose }: { project: RoarProject; onClo
 
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="export-dialog">
-        <div className="modal-head"><b>Export “{project.name}”</b><button className="icon" onClick={onClose} title="Close"><X size={16} /></button></div>
+      <div className="modal" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="export-title" onClick={(e) => e.stopPropagation()} data-testid="export-dialog">
+        <div className="modal-head"><h2 id="export-title">Export “{project.name}”</h2><button className="icon" onClick={onClose} title="Close" aria-label="Close"><X size={16} /></button></div>
         <div className="export-kinds">
           <button className={kind === 'zip' ? 'on' : ''} onClick={() => setKind('zip')} data-testid="kind-zip"><Package size={18} /> Web game (.zip)<small>itch.io, any website, offline</small></button>
           <button className={kind === 'html' ? 'on' : ''} onClick={() => setKind('html')} data-testid="kind-html"><FileCode2 size={18} /> One HTML file<small>easy to email or share</small></button>

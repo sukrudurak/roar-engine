@@ -97,7 +97,8 @@
     "bench": "node scripts/bench.mjs",
     "coverage:check": "node scripts/coverage-gate.mjs",
     "consumer": "node scripts/consumer.mjs",
-    "e2e:editor": "node scripts/e2e-editor.mjs"
+    "e2e:editor": "node scripts/e2e-editor.mjs",
+    "ui:audit": "node scripts/ui-audit.mjs"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",

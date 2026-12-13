@@ -45,8 +45,8 @@ function update(dt) {
 
 export function Inspector({ ed }: { ed: Editor }) {
   const o = ed.object;
-  if (ed.project!.game.mode === '3d') return <aside className="inspector">{o ? <ObjectInspector3D ed={ed} o={o} /> : <SceneInspector3D ed={ed} />}</aside>;
-  return <aside className="inspector">{o ? <ObjectInspector ed={ed} o={o} /> : <SceneInspector ed={ed} />}</aside>;
+  if (ed.project!.game.mode === '3d') return <aside className="inspector" aria-label="Properties">{o ? <ObjectInspector3D ed={ed} o={o} /> : <SceneInspector3D ed={ed} />}</aside>;
+  return <aside className="inspector" aria-label="Properties">{o ? <ObjectInspector ed={ed} o={o} /> : <SceneInspector ed={ed} />}</aside>;
 }
 
 function ObjectInspector({ ed, o }: { ed: Editor; o: ProjectObject }) {
@@ -60,7 +60,7 @@ function ObjectInspector({ ed, o }: { ed: Editor; o: ProjectObject }) {
       <div className="panel-title"><span>{o.kind === 'rect' ? 'Box' : o.kind === 'circle' ? 'Ball' : o.kind === 'text' ? 'Text' : 'Sprite'}</span></div>
       <label className="field wide"><span>Name</span><input value={o.name} onChange={(e) => set((x) => { x.name = e.target.value; }, 'name')} /></label>
 
-      <h4>Position</h4>
+      <h3>Position</h3>
       <div className="grid2">
         <Num label="x" keyName="x" value={o.x} onChange={(v) => set((x) => { x.x = v; }, 'x')} />
         <Num label="y" keyName="y" value={o.y} onChange={(v) => set((x) => { x.y = v; }, 'y')} />
@@ -68,7 +68,7 @@ function ObjectInspector({ ed, o }: { ed: Editor; o: ProjectObject }) {
         <Num label="Scale" keyName="scale" step={0.1} value={o.scale ?? 1} onChange={(v) => set((x) => { x.scale = v; }, 'scale')} />
       </div>
 
-      <h4>Look</h4>
+      <h3>Look</h3>
       <div className="grid2">
         {o.kind === 'rect' && <>
           <Num label="Width" keyName="width" value={o.width} onChange={(v) => set((x) => { x.width = v; }, 'w')} />
@@ -102,12 +102,12 @@ function ObjectInspector({ ed, o }: { ed: Editor; o: ProjectObject }) {
       <label className="check"><input type="checkbox" checked={o.visible !== false} onChange={(e) => set((x) => { x.visible = e.target.checked; }, 'vis')} /> Visible</label>
       <label className="check" title="Stays still on screen when the camera moves (scores, buttons)"><input type="checkbox" checked={!!o.fixed} onChange={(e) => set((x) => { x.fixed = e.target.checked; }, 'fixed')} /> Fixed to screen</label>
 
-      <h4>Tags</h4>
+      <h3>Tags</h3>
       <label className="field wide" title="Words separated by spaces. 'solid' blocks behaviours.">
         <input placeholder="e.g. coin  enemy  solid" value={(o.tags ?? []).join(' ')} onChange={(e) => set((x) => { x.tags = e.target.value.split(/\s+/).filter(Boolean); }, 'tags')} />
       </label>
 
-      <h4>Behaviours</h4>
+      <h3>Behaviours</h3>
       {(o.behaviours ?? []).map((b, i) => (
         <div className="card" key={b.name}>
           <div className="card-title">{BEHAVIOURS[b.name]?.label ?? b.name}
@@ -125,13 +125,13 @@ function ObjectInspector({ ed, o }: { ed: Editor; o: ProjectObject }) {
         </div>
       ))}
       {unused.length > 0 && (
-        <select className="add-select" value="" onChange={(e) => { const n = e.target.value as BehaviourName; if (n) set((x) => { (x.behaviours ??= []).push({ name: n, options: { ...BEHAVIOURS[n].options } }); }, `beh-add-${n}`); }}>
+        <select className="add-select" aria-label="Add a behaviour" value="" onChange={(e) => { const n = e.target.value as BehaviourName; if (n) set((x) => { (x.behaviours ??= []).push({ name: n, options: { ...BEHAVIOURS[n].options } }); }, `beh-add-${n}`); }}>
           <option value="">+ Add a behaviour…</option>
           {unused.map((n) => <option key={n} value={n}>{BEHAVIOURS[n].label}</option>)}
         </select>
       )}
 
-      <h4>Physics</h4>
+      <h3>Physics</h3>
       <label className="check"><input type="checkbox" checked={!!o.physics} onChange={(e) => set((x) => { x.physics = e.target.checked ? { type: 'dynamic', bounce: 0.2, friction: 0.5 } : null; }, 'phys')} /> Real physics (falls, bounces, stacks)</label>
       {o.physics && (
         <div className="card">
@@ -152,7 +152,7 @@ function ObjectInspector({ ed, o }: { ed: Editor; o: ProjectObject }) {
         </div>
       )}
 
-      <h4>Script <span className="muted">Roar.js</span></h4>
+      <h3>Script <span className="muted">Roar.js</span></h3>
       <CodeBox value={o.script ?? ''} placeholder={OBJECT_SCRIPT} onChange={(v) => set((x) => { x.script = v; }, 'script')} onInsertExample={() => set((x) => { x.script = OBJECT_SCRIPT; }, 'script-ex')} />
     </div>
   );
@@ -185,7 +185,7 @@ function SceneInspector({ ed }: { ed: Editor }) {
 
       {s.tiles && <TilesSection ed={ed} />}
 
-      <h4>Scene script <span className="muted">Roar.js</span></h4>
+      <h3>Scene script <span className="muted">Roar.js</span></h3>
       <CodeBox value={s.script ?? ''} placeholder={SCENE_SCRIPT} onChange={(v) => setScene((x) => { x.script = v; }, 'sscript')} onInsertExample={() => setScene((x) => { x.script = SCENE_SCRIPT; }, 'sscript-ex')} />
 
       <div className="panel-title" style={{ marginTop: 18 }}><span>Game</span></div>
@@ -214,7 +214,7 @@ function TilesSection({ ed }: { ed: Editor }) {
   const count = t.rows.reduce((n, r) => n + r.replace(/[. ]/g, '').length, 0);
   return (
     <div data-testid="tiles-panel">
-      <h4>Tile map <span className="muted">{count} tile{count === 1 ? '' : 's'}</span></h4>
+      <h3>Tile map <span className="muted">{count} tile{count === 1 ? '' : 's'}</span></h3>
       <div className="grid2">
         <Num label="Tile size (px)" keyName="tsize" step={8} min={8} value={t.size ?? 32} onChange={(v) => set((x) => { x.size = Math.max(8, Math.round(v)); }, 'tsize')} />
       </div>

@@ -140,6 +140,7 @@ function usePicture(blob: Blob) {
   const img = $<HTMLImageElement>('thumb');
   if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); // free the previous picture
   img.src = URL.createObjectURL(blob);
+  img.hidden = false;
   img.style.display = 'block';
   ($('make') as HTMLButtonElement).disabled = false;
   done(1);

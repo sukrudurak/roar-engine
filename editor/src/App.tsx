@@ -114,22 +114,22 @@ export function App() {
     <div className="app">
       <header className="toolbar">
         <img src="./roar-icon.png" alt="" className="logo" />
-        <b className="brand">Roar Engine</b>
+        <h1 className="brand">Roar Engine</h1>
         <input className="project-name" value={project.name} onChange={(e) => ed.update((p) => { p.name = e.target.value; }, 'pname')} aria-label="Project name" />
         <button onClick={() => setCreating(true)} title="Start a new game from a template" data-testid="new"><FilePlus size={16} /> New</button>
         <button onClick={() => fileInput.current?.click()} title="Open a .roar.json file"><FolderOpen size={16} /> Open</button>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} />
         <button onClick={save} title="Download the project file (Ctrl+S)"><Save size={16} /> Save</button>
         <span className="sep" />
-        <button onClick={ed.undo} disabled={!ed.canUndo} title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
-        <button onClick={ed.redo} disabled={!ed.canRedo} title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
+        <button onClick={ed.undo} disabled={!ed.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Undo2 size={16} /></button>
+        <button onClick={ed.redo} disabled={!ed.canRedo} title="Redo (Ctrl+Y)" aria-label="Redo"><Redo2 size={16} /></button>
         <span className="sep" />
         <button className="play-btn" onClick={() => setPlaying(true)} title="Play this scene (Ctrl+Enter)" data-testid="play"><Play size={16} /> Play</button>
         <button onClick={() => setExporting(true)} title="Make a playable web game, app or HTML file" data-testid="export"><Share2 size={16} /> Export</button>
         <span className="grow" />
         {ed.saveFailed
           ? <span className="saved not-saved" data-testid="not-saved" title="This browser's storage is full or blocked. Press Save to download a copy of your project.">Not saved in this browser: press Save</span>
-          : <span className="saved">{ed.savedAt ? 'Saved in this browser ✓' : ''}</span>}
+          : <span className="saved" role="status">{ed.savedAt ? 'Saved in this browser ✓' : ''}</span>}
         <a className="docs" href="../privacy.html" target="_blank" rel="noreferrer" title="What Roar keeps and sends (nothing, unless you use the AI helper or Roar Create)">Privacy</a>
         <a className="docs" href="https://github.com/sukrudurak/roar-engine#readme" target="_blank" rel="noreferrer"><BookOpen size={16} /> Docs</a>
         <button onClick={() => setHelp('help')} title="Help: where to start, guides and keyboard shortcuts (?)" data-testid="help-btn"><CircleHelp size={16} /> Help</button>

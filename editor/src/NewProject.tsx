@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import type { RoarProject } from 'roar-engine';
 import { TEMPLATES, type Template } from './templates';
+import { useDialog } from './dialog';
 
 /** A tiny drawing of the first scene (shapes and text only). */
 function Thumb({ t }: { t: Template }) {
@@ -26,10 +27,11 @@ function Thumb({ t }: { t: Template }) {
 }
 
 export function NewProjectDialog({ onPick, onClose }: { onPick: (p: RoarProject) => void; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="new-dialog">
-        <div className="modal-head"><b>Start a new game</b><button className="icon" onClick={onClose} title="Close"><X size={16} /></button></div>
+      <div className="modal" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-title" onClick={(e) => e.stopPropagation()} data-testid="new-dialog">
+        <div className="modal-head"><h2 id="new-title">Start a new game</h2><button className="icon" onClick={onClose} title="Close" aria-label="Close"><X size={16} /></button></div>
         <p className="hint">Pick a ready game to change, or start empty. Your current project is replaced, so press Save first if you want to keep it.</p>
         <div className="tpl-grid">
           {TEMPLATES.map((t) => (

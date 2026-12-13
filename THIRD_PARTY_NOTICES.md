@@ -521,3 +521,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 https://github.com/microsoft/TRELLIS and https://github.com/microsoft/TRELLIS.2 — Microsoft, MIT licence. Roar Create calls
 their public demos on Hugging Face (`trellis-community/TRELLIS`, `microsoft/TRELLIS.2`); no TRELLIS code is included.
+
+## Bricolage Grotesque (font on the website's front page only)
+
+The front page of the website uses the Bricolage Grotesque typeface for headings. It is **not** part of the `roar-engine` npm package or of exported games.
+
+Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage). Licensed under the SIL Open Font License, Version 1.1. The full licence text is in `demo/public/fonts/OFL.txt`.
