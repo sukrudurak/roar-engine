@@ -74,7 +74,7 @@ export class Path3D {
   }
 }
 
-/** Two, three or four control points give a line, a quadratic or a cubic Bézier path. */
+/** Use 2 points for a line, 3 for a quadratic or 4 for a cubic Bézier path. */
 export function bezier(points: readonly ControlPoint[]) {
   if (points.length < 2 || points.length > 4) throw RangeError('Expected two to four control points');
   const controls = points.map(vector);
