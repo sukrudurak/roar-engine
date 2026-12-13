@@ -83,3 +83,48 @@ test('Extended native solids match reference triangle counts and bounds',async()
   }else for(const key of ['min','max'])assert.ok(native[key].distanceTo(ref[key])<1e-5,name+' '+key);
  }
 });
+
+test('Native weighted curves, patches and volumes match reference samples', async()=>{
+ const {Scene3D}=await import('roar-engine/3d');
+ const scene=new Scene3D();
+ const {nurbsCurve,nurbsSurface,nurbsVolume,bezier,spline}=await scene.curves();
+ const {NURBSCurve}=await scene.tool('compatibility/curves/NURBSCurve');
+ const {NURBSSurface}=await scene.tool('compatibility/curves/NURBSSurface');
+ const {NURBSVolume}=await scene.tool('compatibility/curves/NURBSVolume');
+ const {Vector3,CubicBezierCurve3,CatmullRomCurve3}=await import('../graphics/index.js');
+ const u={degree:2,knots:[0,0,0,.35,1,1,1]},v={degree:1,knots:[0,0,1,1]};
+ const grid=[0,1,2,3].map(x=>[0,1].map(y=>[0,1].map(z=>({x,y:y+x*x*.2,z:z-.3*x,w:1+.2*x+.5*y+.1*z}))));
+ const patch=grid.map(row=>row.map(col=>col[1])),points=patch.map(row=>row[0]);
+ const curve=nurbsCurve(u,points),surface=nurbsSurface(u,v,patch),volume=nurbsVolume(u,v,v,grid);
+ const reference=new NURBSCurve(2,u.knots,points);
+ const surfaceRef=new NURBSSurface(2,1,u.knots,v.knots,patch);
+ const volumeRef=new NURBSVolume(2,1,1,u.knots,v.knots,v.knots,grid);
+ const vectors=points.map(p=>new Vector3(p.x,p.y,p.z));
+ const bez=bezier(points),bezRef=new CubicBezierCurve3(...vectors),cat=spline(points),catRef=new CatmullRomCurve3(vectors);
+ const target=new Vector3();
+ for(const t of [0,.1,.35,.5,.77,1]){
+  assert.ok(curve.getPoint(t).distanceTo(reference.getPoint(t))<1e-9);
+  assert.ok(bez.getPoint(t).distanceTo(bezRef.getPoint(t))<1e-9);
+  assert.ok(cat.getPoint(t).distanceTo(catRef.getPoint(t))<1e-9);
+  for(const q of [0,.23,.7,1]){
+   surfaceRef.getPoint(t,q,target);
+   assert.ok(surface(t,q).distanceTo(target)<1e-9);
+   for(const r of [0,.5,1]){
+    volumeRef.getPoint(t,q,r,target);
+    assert.ok(volume(t,q,r).distanceTo(target)<1e-9);
+   }
+  }
+ }
+});
+
+test('Every catalogued Roar operation resolves alongside its optional source',async()=>{
+ const {routes}=await import('../scripts/native-routes.mjs');
+ const {tools}=await import('../graphics/tools.js');
+ const {Scene3D}=await import('roar-engine/3d');
+ const scene=new Scene3D(),curves=await scene.curves();
+ assert.equal(Object.keys(tools).length,506);
+ for(const [key,[method]] of Object.entries(routes)){
+  assert.equal(typeof tools[key],'function',key);
+  assert.equal(typeof (method.startsWith('curves().')?curves[method.slice(9)]:scene[method]),'function',method);
+ }
+});

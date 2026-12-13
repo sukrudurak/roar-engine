@@ -43,7 +43,7 @@ try {
   if(!process.env.CORE_ONLY)await page.waitForFunction(() => document.querySelector('output').textContent === 'Parabolic flight');
   await page.click('#spin');
   await page.waitForTimeout(400);
-  for (const i of [7, 8, 9]) {
+  for (const i of [7, 8, 9, 10, 11, 12]) {
     await page.selectOption('select[aria-label=Model]', { index: i });
     await page.waitForFunction(
       (i) => document.querySelector('output').textContent === (i === 9 ? 'Live stage' : 'Drag to orbit'),
@@ -52,7 +52,13 @@ try {
     );
     await page.waitForTimeout(200);
   }
-  console.log('Gallery, five downloads and stage ready');
+  const exported = page.waitForEvent('download', {timeout:10000});
+  await page.selectOption('#format','GLB');
+  await page.click('#save');
+  const sail = await exported;
+  assert.equal(sail.suggestedFilename(),'Roar-NURBS-sail.glb');
+  assert.equal(await sail.failure(),null);
+  console.log('Gallery, five formats, swept profiles, NURBS export and stage ready');
   assert.deepEqual(
     requests.filter((s) => s.includes('/graphics/')),
     [],

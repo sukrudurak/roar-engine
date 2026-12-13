@@ -6,7 +6,7 @@ From the repository root with Node 22 run `npm ci` then `npm run build`. Serve t
 
 - [Shape studio](http://127.0.0.1:8080/studio.html) runs without optional assets. Drag to orbit, pause motion or toggle wireframe. Use Export mesh to save a shape as GLB, OBJ, STL, VTK or PLY. The experiment and live stage are animated displays so their mesh export controls are disabled.
 - After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](http://127.0.0.1:8080/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
-- Preparing the optional graphics modules generates TOOLS.md with 506 registered modules.
+- Preparing the optional graphics modules generates TOOLS.md with 506 registered modules. The catalogue identifies related Roar operations for 30 modules. These are partial mappings. The other 476 entries still need individual assessment.
 
 Use a current WebGL 2 browser. Opening the HTML directly from a file manager can block module and shader loading. Stop the server with Ctrl+C.
 
@@ -72,6 +72,41 @@ Use a number from 1 to 50 or the shader filename without its numeric prefix or e
 - `await this.adopt(tree, clips)` directly converts supported scene trees, interleaved buffers, normalised vertex colours, skin weights, inverse bind matrices and position, quaternion or scale tracks. Roar supports linear, stepped and glTF cubic spline interpolation. Mesh instances retain their transforms and RGB colours. Ambient, hemisphere, directional, spot and point lights are recognised. Light falloff, shadow settings and colours can differ between renderers. More complex inputs such as material arrays, texture maps and morph targets can require the optional exporter. No full material or morph fidelity is guaranteed.
 - `await this.tool('roar')` opens Roar's own low-level scene, geometry, math, loader and control classes. The stage API accepts native nodes. Use `view.effects('sepia', {name:'vignette', strength:.3})` to select effects or `view.effects()` to clear them. Each call replaces the previous set. The renderer controls pass order.
 - `this.advancedSolid()` uses native geometry for supported numeric arguments and for basic convex, lathe, parametric and tube inputs. Other constructors may require the optional pack.
+
+### Paths, swept shapes and weighted surfaces
+
+Choose **Bézier sweep**, **Spline loop** or **NURBS sail** in Shape Studio. Each example works with the native package alone. Try this inside an async scene to create a curved beam.
+
+```js
+const curves = await this.curves();
+const rail = curves.bezier([
+  { x: -2, y: 0 }, { x: -1, y: 2 },
+  { x:  1, y: 2 }, { x:  2, y: 0 }
+]);
+const section = [[-.15, -.1], [.15, -.1], [.15, .1], [-.15, .1]];
+await this.sweep(section, rail, { color: '#ff8046' }, 96);
+```
+
+- Use `bezier` with two to four points or `spline(points, true)` for a closed centripetal Catmull–Rom path. Omit the repeated final point on closed splines.
+- `rail.getPoint(t)` uses the curve parameter. `rail.getPointAt(t)` follows approximate distance. Both take values from 0 to 1. `getTangentAt(t)` gives the direction of travel. Use `getSpacedPoints(32)` for 33 samples including both ends.
+- `await this.polygon(x, y, z, section, look)` fills a simple outline. `await this.sweep(section, rail, look, segments, true)` closes a loop with matching ends. Open sweeps have caps. Avoid holes, reversing paths and sections large enough to intersect at bends.
+- A NURBS axis has a degree and a non-decreasing knot list. Each axis needs one control point per knot minus the degree minus one. Weights default to 1 and must be positive. Use degrees 1–16. Native sampling uses the active knot interval. It does not implement all optional utilities, derivatives or trimmed surfaces.
+
+```js
+const axis = { degree: 2, knots: [0, 0, 0, 1, 1, 1] };
+const arc = curves.nurbsCurve(axis, [
+  { x: 1, y: 0 }, { x: 1, y: 1, w: Math.SQRT1_2 }, { x: 0, y: 1 }
+]);
+this.tube(t => arc.getPointAt(t), .08, { color: '#bfe3cf' });
+```
+
+| Optional module | Native operation | What was compared |
+|---|---|---|
+| curves/NURBSCurve | `curves.nurbsCurve(axis, points)` | Six weighted points including an internal knot |
+| curves/NURBSSurface | `curves.nurbsSurface(u, v, grid)` | 24 weighted samples. Pass the returned function to `this.surface` |
+| curves/NURBSVolume | `curves.nurbsVolume(u, v, w, grid)` | 72 weighted samples inside a three-dimensional control grid |
+| curves/NURBSUtils | Internal basis evaluation | Public utility API remains optional |
+| curves/CurveExtras | Custom paths with `new curves.Path3D(fn)` | Named presets remain optional |
 
 ### Native geometry, materials and effects
 

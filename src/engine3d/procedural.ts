@@ -140,16 +140,14 @@ export function vase(profile:Pair[],segments=48,start=0,span=tau){
 }
 
 // Ear clipping for a simple polygon. Duplicate cap and side vertices for sharp edges.
-export function extrude(input:Pair[],depth:number){
-  positive(depth);
+export function triangulate(input:Pair[]){
   const pts=input.slice();
   if(pts.length>1&&pts[0][0]===pts[pts.length-1][0]&&pts[0][1]===pts[pts.length-1][1])pts.pop();
   const count=pts.length;
   if(count<3||count>1024)throw RangeError('Invalid polygon size');
   const turn=([x,y]:Pair,[a,b]:Pair,[c,e]:Pair)=>(a-x)*(e-y)-(b-y)*(c-x);
   if(pts.reduce((sum,p,i)=>sum+turn([0,0],p,pts[(i+1)%count]),0)<0)pts.reverse();
-  const d=new Draft();
-  for(const z of [0,depth])for(const [x,y] of pts)d.add(new Vec3(x,y,z),x,y);
+  const triangles:number[]=[];
   const ring=pts.map((_,i)=>i);
   while(ring.length>2){
     const i=ring.findIndex((b,j)=>{
@@ -159,8 +157,19 @@ export function extrude(input:Pair[],depth:number){
     });
     if(i<0)throw Error('Use a simple outline without repeated points');
     const a=ring[(i+ring.length-1)%ring.length],b=ring[i],c=ring[(i+1)%ring.length];
-    d.indices.push(c,b,a,a+count,b+count,c+count);
+    triangles.push(a,b,c);
     ring.splice(i,1);
+  }
+  return {pts,triangles};
+}
+
+export function extrude(input:Pair[],depth:number){
+  positive(depth);
+  const {pts,triangles}=triangulate(input),count=pts.length,d=new Draft();
+  for(const z of [0,depth])for(const [x,y] of pts)d.add(new Vec3(x,y,z),x,y);
+  for(let i=0;i<triangles.length;i+=3){
+    const a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+    d.indices.push(c,b,a,a+count,b+count,c+count);
   }
   pts.forEach(([x,y],i)=>{
     const [a,b]=pts[(i+1)%count];

@@ -77,7 +77,14 @@ console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
 import { Game3D, Scene3D, type LoadBudget } from 'roar-engine/3d';
 class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } update(dt: number) { this.input.axisX() * dt; } }
-class World extends Scene3D { create() { this.box(0, 1, 0, 1); } }
+class World extends Scene3D {
+  async create() {
+    this.box(0, 1, 0, 1);
+    const { bezier } = await this.curves();
+    const path = bezier([{x:0,y:0},{x:1,y:1}]);
+    await this.sweep([[0,0],[1,0],[0,1]], path);
+  }
+}
 const issues: Issue[] = validateProject({});
 const r = explainExpr('1 / 0', {});
 const budget: Partial<LoadBudget> = { vertices: 10 };

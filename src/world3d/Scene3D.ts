@@ -700,6 +700,23 @@ export class Scene3D {
     return (await graphics()).tool(name.replace(/^compatibility\//,''));
   }
 
+  /** Load native Bézier, Catmull–Rom and NURBS tools only when needed. */
+  curves() { return import('../engine3d/curves'); }
+
+  /** Fill a simple 2D outline in the XY plane. */
+  async polygon(x:number,y:number,z:number,outline:[number,number][],look:Look={}):Promise<Actor3D>{
+    const {fill}=await import('../engine3d/profiles');
+    this.signal.throwIfAborted();
+    return this.shape(fill(outline),x,y,z,look);
+  }
+
+  /** Sweep an outline along an open or closed path, with caps on open paths. */
+  async sweep(outline:[number,number][],path:{getPointAt(t:number):Vec3Like},look:Look={},segments=64,closed=false):Promise<Actor3D>{
+    const {sweepProfile}=await import('../engine3d/profiles');
+    this.signal.throwIfAborted();
+    return this.shape(sweepProfile(outline,path,segments,closed),0,0,0,look);
+  }
+
   /** Join consecutive cross-sections to build a shell. */
   loft(sections:Vec3Like[][],look:Look={},closed=true):Actor3D {
     return this.shape(native.loft(sections,closed),0,0,0,look);

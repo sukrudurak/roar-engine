@@ -76,6 +76,13 @@ test('Native runtime operates with only dist present', async () => {
     } finally {
       URL.revokeObjectURL(url);
     }
+    const {bezier,nurbsCurve}=await s.curves();
+    const line=bezier([{x:0,y:0,z:0},{x:0,y:0,z:3}]);
+    const shape=[[0,0],[1,0],[0,1]];
+    assert.equal((await s.polygon(0,0,0,shape)).obj.geometry.index.length,3);
+    assert.equal((await s.sweep(shape,line,{},8)).obj.geometry.max.z,3);
+    const arc=nurbsCurve({degree:2,knots:[0,0,0,1,1,1]},[{x:1,y:0},{x:1,y:1,w:Math.SQRT1_2},{x:0,y:1}]);
+    assert.ok((await s.advancedSolid('tube',0,0,0,[arc,48,.1,8,false])).radius>0);
     await assert.rejects(s.tool('graphics'), /optional graphics/);
     await assert.rejects(s.experiment(1), /optional atlas/);
     assert.ok(s.knot(0, 0, 0).radius > 0);

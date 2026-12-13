@@ -197,3 +197,67 @@ test('Ending a scene closes its VR session even during initialisation',async()=>
   ['window','navigator'].forEach((key,i)=>{if(previous[i])Object.defineProperty(globalThis,key,previous[i]!);else Reflect.deleteProperty(globalThis,key);});
  }
 });
+
+import { bezier, spline, nurbsCurve, nurbsSurface, nurbsVolume } from '../src/engine3d/curves';
+import { fill, sweepProfile } from '../src/engine3d/profiles';
+
+test('Rational splines preserve a quarter circle and copy the source controls',()=>{
+ const q={degree:2,knots:[0,0,0,1,1,1]},controls=[{x:1,y:0},{x:1,y:1,w:Math.SQRT1_2},{x:0,y:1}];
+ const arc=nurbsCurve(q,controls);
+ controls[0].x=11;q.knots[3]=.5;
+ for(const p of arc.getSpacedPoints(20))assert.ok(Math.abs(p.length()-1)<1e-10);
+ assert.ok(Math.abs(arc.getLength()-Math.PI/2)<1e-5);
+ assert.ok(Math.abs(arc.getTangentAt(.25).dot(arc.getPointAt(.25)))<1e-6);
+ assert.throws(()=>arc.getPoint(NaN));assert.throws(()=>arc.getPointAt(-1));
+ assert.throws(()=>arc.getSpacedPoints(0));
+ const line=bezier([{x:0,y:0},{x:0,y:0},{x:4,y:0}]);
+ assert.ok(Math.abs(line.getPointAt(.5).x-2)<1e-5);
+ assert.equal(line.getPoint(.5).x,1);
+ assert.throws(()=>spline([{x:0,y:0},{x:0,y:0}]));
+ assert.throws(()=>bezier([]));
+});
+
+test('Tensor-product grids, repeated knots and invalid spline input',()=>{
+ const a={degree:1,knots:[2,2,4,4]};
+ const rows=[0,1].map(x=>[0,1].map(y=>[0,1].map(z=>({x,y,z}))));
+ const volume=nurbsVolume(a,a,a,rows),patch=nurbsSurface(a,a,rows.map(r=>r.map(c=>c[0])));
+ assert.deepEqual(volume(.25,.5,.75),new Vec3(.25,.5,.75));
+ assert.deepEqual(patch(.25,.5),new Vec3(.25,.5,0));
+ const kink=nurbsCurve({degree:2,knots:[0,0,0,.5,.5,1,1,1]},[0,1,2,3,4].map(x=>({x,y:x*x})));
+ assert.deepEqual(kink.getPoint(.5),new Vec3(2,4,0));
+ assert.throws(()=>nurbsCurve(a,[{x:0,y:1}]));
+ assert.throws(()=>nurbsCurve(a,[{x:0,y:0},{x:1,y:0,w:0}]));
+ assert.throws(()=>nurbsCurve({...a,knots:[0,0,1,0]},[]));
+ assert.throws(()=>nurbsCurve({...a,knots:[0,0,0,1,1]},[]));
+ assert.throws(()=>nurbsCurve({...a,degree:30},[]));
+ assert.throws(()=>nurbsCurve({...a,knots:new Array(10000).fill(0)},[]));
+ assert.throws(()=>nurbsVolume(...([1,2,3].map(()=>({degree:1,knots:Array.from({length:100},(_,i)=>i)})) as [typeof a,typeof a,typeof a]),[]));
+});
+
+test('Flat polygons and straight sweeps have correct area, volume and cap orientation',()=>{
+ const outline:[number,number][]=[[0,0],[0,2],[1,1],[2,2],[2,0],[0,0]];
+ const path=bezier([{x:0,y:0,z:0},{x:0,y:0,z:4}]);
+ for(const g of [fill(outline),sweepProfile(outline,path,8)]){
+  let area=0,volume=0;
+  const point=(i:number)=>new Vec3(...g.position.slice(3*i,3*i+3));
+  for(let i=0;i<g.index!.length;i+=3){
+   const [a,b,c]=Array.from(g.index!.slice(i,i+3),point);
+   const n=b.sub(a).cross(c.sub(a));
+   area+=n.length()/2;volume+=a.dot(n)/6;
+  }
+  if(g.max.z===0){assert.equal(area,3);assert.equal(g.normal![2],1);}
+  else assert.ok(Math.abs(volume-12)<1e-6);
+ }
+ assert.throws(()=>sweepProfile(outline,path,8,true));
+ assert.throws(()=>sweepProfile(outline,bezier([{x:1,y:1},{x:1,y:1}])));
+});
+
+test('Closed sweeps reconnect both positions and normals along the seam',()=>{
+ const curve=spline([0,1,2,3,4,5].map(i=>({x:Math.cos(i*Math.PI/3),y:Math.sin(i*Math.PI/3),z:i%2*.4})),true);
+ const mesh=sweepProfile([[-.1,-.1],[.1,-.1],[.1,.1],[-.1,.1]],curve,80,true);
+ for(const data of [mesh.position,mesh.normal!])for(let side=0;side<4;side++){
+  const offset=side*81*6;
+  for(let i=0;i<6;i++)assert.ok(Math.abs(data[offset+i]-data[offset+80*6+i])<1e-5);
+ }
+ assert.equal(mesh.index!.length,4*80*6);
+});
