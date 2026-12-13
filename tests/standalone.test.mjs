@@ -31,6 +31,13 @@ test('Native runtime operates with only dist present', async () => {
     writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
     const { Scene3D } = await import(pathToFileURL(join(tmp, 'dist/3d.js')));
     const s = new Scene3D();
+    const glass = s.sphere(0, 0, 0, 1, { transmission: 0.8 });
+    const twin = await s.copy(glass);
+    assert.equal(twin.finish({ clearcoat: 1 }), twin);
+    assert.equal(twin.obj.material.finish.transmission, 0.8);
+    assert.equal(glass.obj.material.finish.clearcoat, 0);
+    assert.equal(s.sun(1, 2, 3, { softness: 2 }).obj.shadow.softness, 2);
+    assert.throws(() => s.sun(1, 2, 3, { softness: -1 }), RangeError);
     for (const kind of kinds) assert.ok(s.solid(kind, 0, 0, 0).radius > 0);
     for (const [kind, args] of [
       ['box', [1, 2, 3, 2, 3, 4]],

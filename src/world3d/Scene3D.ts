@@ -1,3 +1,4 @@
+import { finish, type Finish } from '../engine3d/finish';
 import * as native from '../engine3d/procedural';
 import { graphics, lab, type StageOptions, type Stage, type Experiment } from './extensions';
 import { copyTriangles, type TriangleBuffer } from '../engine3d/buffer';
@@ -37,7 +38,9 @@ import { fetchBytes } from '../engine3d/fetchfile';
 const quietAudio = () => undefined;
 
 /** How a shape looks. */
-export interface Look {
+export interface Look extends Finish {
+  /** Tangent-space normal texture URL. Uses the same UV scale as the colour map. */
+  normalMap?: string;
   /** Main colour, e.g. '#3ee6b0' or 0x3ee6b0. */
   color?: number | string;
   /** A picture to wrap on the shape (png/jpg URL). */
@@ -844,12 +847,16 @@ export class Scene3D {
   }
 
   /** Sunlight from a direction, with shadows. */
-  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number } = {}): Actor3D {
+  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number; softness?: number } = {}): Actor3D {
     const light = new DirectionalLight(opts.color ?? '#ffffff', opts.strength ?? 2);
     light.position.set(x, y, z);
     if (opts.shadows !== false) {
       light.castShadow = true;
       light.shadow.area = opts.area ?? 25;
+      if (opts.softness !== undefined) {
+        if (!Number.isFinite(opts.softness) || opts.softness < 0 || opts.softness > 4) throw RangeError('Invalid shadow softness');
+        light.shadow.softness = opts.softness;
+      }
     }
     this.world.add(light.target);
     return this.add(new Actor3D(light));
@@ -1845,6 +1852,8 @@ export class Scene3D {
   private material(look: Look): StandardMaterial {
     const m = new StandardMaterial();
     m.setColor(look.color ?? '#ffffff');
+    m.finish = finish(look);
+    if (look.normalMap) m.normalMap = this.texture(look.normalMap, look.repeat ?? 1, false);
     if (look.texture) m.map = this.texture(look.texture, look.repeat ?? 1);
     m.depthTest = look.depthTest ?? true;
     m.depthWrite = look.depthWrite ?? true;
@@ -1868,11 +1877,12 @@ export class Scene3D {
     return m;
   }
 
-  private texture(url: string, repeat: number): Texture {
-    const key = `${url}|${repeat}`;
+  private texture(url: string, repeat: number, srgb = true): Texture {
+    const key = `${url}|${repeat}|${srgb}`;
     let t = this.textures.get(key);
     if (!t) {
       t = Texture.fromUrl(url);
+      t.srgb = srgb;
       t.wrap = 'repeat';
       t.repeat = [repeat, repeat];
       this.textures.set(key, t);

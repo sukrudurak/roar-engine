@@ -51,6 +51,9 @@ struct Draw {
   pbr: vec4f,           // x metal, y rough, z alpha cut-off
   emissive: vec4f,      // w: sway
   extra: vec4f,         // xy picture repeat, z wear, w rust
+  coat: vec4f,
+  film: vec4f,
+  surface: vec4f,
 };
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -62,6 +65,7 @@ struct Draw {
 @group(1) @binding(1) var map: texture_2d<f32>;
 @group(1) @binding(2) var mapSampler: sampler;
 @group(1) @binding(3) var<storage, read> bones: array<mat4x4f>;
+@group(1) @binding(4) var normalMap: texture_2d<f32>;
 `;
 
 const VERTEX_IN = /* wgsl */ `
@@ -215,9 +219,16 @@ fn cloudShade(wp: vec3f, L: vec3f) -> f32 {
   return 1.0 - c * F.counts.z;
 }
 #endif
-fn surfaceLight(N: vec3f, V: vec3f, L: vec3f, radiance: vec3f, diffuse: vec3f, f0: vec3f, a: f32) -> vec3f {
+fn surfaceLight(N: vec3f, V: vec3f, L: vec3f, radiance: vec3f, diffuse: vec3f, f0: vec3f, a: f32, T: vec3f) -> vec3f {
   let NoL = max(dot(N, L), 0.0);
+#if PHYSICAL
+  var wrap = D.surface.x * 0.5;
+  var soft = max(0.0,(dot(N,L) + wrap) / ((1.0 + wrap) * (1.0 + wrap)));
+  var scattered = radiance * diffuse * (soft - NoL) / PI;
+  if (NoL <= 0.0) { return scattered; }
+#else
   if (NoL <= 0.0) { return vec3f(0.0); }
+#endif
   let H = normalize(L + V);
   let NoV = max(dot(N, V), 1e-4);
   let NoH = max(dot(N, H), 0.0);
@@ -227,7 +238,26 @@ fn surfaceLight(N: vec3f, V: vec3f, L: vec3f, radiance: vec3f, diffuse: vec3f, f
   let Dd = a2 / (PI * d * d);
   let vis = 0.5 / (NoL * sqrt(NoV * NoV * (1.0 - a2) + a2) + NoV * sqrt(NoL * NoL * (1.0 - a2) + a2));
   let Fr = f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
+#if PHYSICAL
+  // Anisotropic GGX distribution in the local brushing frame.
+  var distribution = Dd;
+  if (D.film.z > 0.0) {
+    var aspect = sqrt(1.0 - 0.9 * D.film.z);
+    var hx = dot(H,T) * aspect / a;
+    var hy = dot(H,cross(N,T)) / (a * aspect);
+    var h2 = hx*hx + hy*hy + NoH*NoH;
+    distribution = 1.0 / max(PI*a2*h2*h2,1e-9);
+  }
+  var lit = radiance * NoL * (diffuse / PI + distribution * vis * Fr) + scattered;
+  // A second dielectric lobe attenuates the base layer.
+  var cf = D.coat.x * (0.04 + 0.96 * pow(clamp(1.0 - VoH,0.0,1.0),5.0));
+  var ca = max(0.0016,D.coat.y*D.coat.y);
+  var cd = NoH*NoH*(ca*ca-1.0)+1.0;
+  var coatD = ca*ca / max(PI*cd*cd,1e-10);
+  return lit * (1.0-cf) + radiance * (cf * coatD * NoL / (4.0 * max(NoV,NoL)));
+#else
   return radiance * NoL * (diffuse / PI + Dd * vis * Fr);
+#endif
 }
 #if WEATHER
 fn wHash(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -244,6 +274,15 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
 #if USE_MAP
   base *= textureSample(map, mapSampler, o.uv);
 #endif
+#if PHYSICAL
+  var px = dpdx(o.worldPos);
+  var py = dpdy(o.worldPos);
+  var tx = dpdx(o.uv);
+  var ty = dpdy(o.uv);
+#if NORMAL_MAP
+  var detail = textureSample(normalMap, mapSampler, o.uv).rgb * 2.0 - 1.0;
+#endif
+#endif
   // Shadow look-up before any early exit (texture sampling must stay in uniform control flow).
   let shadow = shadowAmount(o.shadowPos);
   if (base.a < D.pbr.z) { discard; }
@@ -252,6 +291,25 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
 #else
   var N = normalize(o.normal);
   if (!front) { N = -N; }
+  var T = vec3f(0.0);
+#if PHYSICAL
+  var hand = sign(tx.x * ty.y - ty.x * tx.y);
+  T = (px * ty.y - py * tx.y) * hand;
+  T -= N * dot(N, T);
+  if (dot(T,T) < 1e-18) {
+    T = cross(N,vec3f(0.0,1.0,0.0));
+    if (abs(N.y) > 0.98) { T = cross(N,vec3f(1.0,0.0,0.0)); }
+  }
+  T = normalize(T);
+  var B = cross(N,T);
+#if NORMAL_MAP
+  var perturbed = N * detail.z + (T * detail.x + B * (hand * sign(dot(cross(px,py),N))) * detail.y) * D.surface.z;
+  if (dot(perturbed,perturbed) > 1e-10) { N = normalize(perturbed); }
+#endif
+  T = T * cos(D.film.w) + B * sin(D.film.w);
+  T -= N * dot(N,T);
+  if (dot(T,T) > 1e-10) { T = normalize(T); }
+#endif
   let V = normalize(F.cameraPos.xyz - o.worldPos);
   var rough = clamp(D.pbr.y, 0.04, 1.0);
   var metal = D.pbr.x;
@@ -269,18 +327,35 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   rough = clamp(mix(rough, rough + 0.35, wear * grime), max(rough, 0.3 * wear), 1.0);
 #endif
   let a = rough * rough;
+#if PHYSICAL
+  var ratio = (D.coat.z-1.0)/(D.coat.z+1.0);
+  var nv = clamp(dot(N,V),0.0,1.0);
+  var transmit = D.coat.w*(1.0-metal);
+  var diffuse = base.rgb * (1.0-metal)*(1.0-D.coat.w);
+  var f0 = mix(vec3f(ratio*ratio),base.rgb,metal);
+  if (D.film.x > 0.0) {
+    // Approximate thin-film interference at red, green and blue wavelengths.
+    var phase = 4.0*PI*D.film.y*sqrt(1.69-1.0+nv*nv);
+    var tint = vec3f(0.5)+0.5*cos(vec3f(phase)/vec3f(650.0,510.0,475.0));
+    f0 = mix(f0, f0+(vec3f(1.0)-f0)*tint*0.45, D.film.x);
+  }
+  var edge = pow(1.0-nv,5.0);
+  var through = transmit*(1.0-edge)*(1.0-ratio*ratio);
+  base.a *= 1.0-0.85*through;
+#else
   let diffuse = base.rgb * (1.0 - metal);
   let f0 = mix(vec3f(0.04), base.rgb, metal);
+#endif
   var color = vec3f(0.0);
   let nDir = i32(F.shadowInfo.z);
   for (var i = 0; i < ${MAX_DIR}; i++) {
     if (i >= nDir) { break; }
     var rad = F.dirColor[i].rgb;
-    if (f32(i) == F.ambient.w) { rad *= shadow; }
+    if (D.pbr.w > 0.5 && f32(i) == F.ambient.w) { rad *= shadow; }
 #if CLOUD_SHADOW
     rad *= cloudShade(o.worldPos, F.dirDir[i].xyz);
 #endif
-    color += surfaceLight(N, V, F.dirDir[i].xyz, rad, diffuse, f0, a);
+    color += surfaceLight(N, V, F.dirDir[i].xyz, rad, diffuse, f0, a, T);
   }
   let nPoint = i32(F.shadowInfo.w);
   for (var i = 0; i < ${MAX_POINT}; i++) {
@@ -288,8 +363,8 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     let toL = F.pointPos[i].xyz - o.worldPos;
     let d = length(toL);
     var rad = F.pointColor[i].rgb * distanceFade(d, F.pointPos[i].w) / max(d * d, 0.01);
-    if (f32(i) == F.bulbShadow.x) { rad *= bulbShadowAt(o.worldPos, F.pointPos[i].xyz); }
-    color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a);
+    if (D.pbr.w > 0.5 && f32(i) == F.bulbShadow.x) { rad *= bulbShadowAt(o.worldPos, F.pointPos[i].xyz); }
+    color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a, T);
   }
   let nSpot = i32(F.counts.x);
   for (var i = 0; i < ${MAX_SPOT}; i++) {
@@ -299,7 +374,7 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     let L = toL / d;
     let cone = smoothstep(F.spotDir[i].w, F.spotColor[i].w, dot(-L, F.spotDir[i].xyz));
     let rad = F.spotColor[i].rgb * cone * distanceFade(d, F.spotPos[i].w) / max(d * d, 0.01);
-    color += surfaceLight(N, V, L, rad, diffuse, f0, a);
+    color += surfaceLight(N, V, L, rad, diffuse, f0, a, T);
   }
   let irradiance = mix(F.hemiGround.rgb, F.hemiSky.rgb, N.y * 0.5 + 0.5) + F.ambient.rgb;
   color += irradiance * diffuse / PI;
@@ -318,7 +393,24 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     let r = rough * c0 + c1;
     let a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
     let ab = vec2f(-1.04, 1.04) * a004 + r.zw;
+#if PHYSICAL
+    var coatF = D.coat.x*(0.04+0.96*edge);
+    var coatEnv = env;
+#if ENV_MAP
+    if (D.coat.x > 0.0) {
+      coatEnv = textureSampleLevel(envMap, envSampler, equirectUv(R), D.coat.y*F.counts.y).rgb * envStrength;
+    }
+    if (through > 0.0) {
+      var ray = refract(-V,N,1.0/D.coat.z);
+      var behind = textureSampleLevel(envMap, envSampler, equirectUv(ray), rough*F.counts.y).rgb;
+      color += behind * base.rgb * through * envStrength;
+      base.a *= 1.0/(1.0-0.85*through) * (1.0-0.5*through);
+    }
+#endif
+    color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*D.surface.y + envDiffuse*diffuse*(1.0-coatF);
+#else
     color += env * (f0 * ab.x + ab.y) + envDiffuse * diffuse;
+#endif
   }
 #endif
   color += D.emissive.rgb;

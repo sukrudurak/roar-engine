@@ -78,6 +78,23 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
       out.emissiveFactor = peak > 1 ? e.map((v) => v / peak) : e;
       if (peak > 1) { out.extensions = { KHR_materials_emissive_strength: { emissiveStrength: peak } }; extensionsUsed.add('KHR_materials_emissive_strength'); }
     }
+    const v = m.finish;
+    if (m.normalMap) {
+      const index = await addTexture(m.normalMap);
+      if (index !== undefined) out.normalTexture = { index, scale: v?.normalScale ?? 1 };
+    }
+    if (v && !m.unlit) {
+      const put = (suffix: string, values: Json) => {
+        const name = 'KHR_materials_' + suffix;
+        extensionsUsed.add(name);
+        out.extensions = { ...(out.extensions as Json), [name]: values };
+      };
+      if (v.ior !== 1.5) put('ior', { ior: v.ior });
+      if (v.transmission) put('transmission', { transmissionFactor: v.transmission });
+      if (v.clearcoat) put('clearcoat', { clearcoatFactor: v.clearcoat, clearcoatRoughnessFactor: v.coatRoughness });
+      if (v.iridescence) put('iridescence', { iridescenceFactor: v.iridescence, iridescenceThicknessMinimum: v.filmThickness, iridescenceThicknessMaximum: v.filmThickness });
+      if (v.anisotropy) put('anisotropy', { anisotropyStrength: v.anisotropy, anisotropyRotation: v.anisotropyRotation });
+    }
     if (m.transparent || m.opacity < 1) out.alphaMode = 'BLEND';
     else if (m.alphaCutoff > 0) { out.alphaMode = 'MASK'; out.alphaCutoff = m.alphaCutoff; }
     if (m.doubleSided || m.kind !== 'standard') out.doubleSided = true;
@@ -96,7 +113,7 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
     if (g.normal) attributes.NORMAL = addAccessor(g.normal, 'VEC3');
     if (g.uv) {
       // Roar's pictures start at the bottom-left; glTF pictures start at the top-left.
-      const flip = m.material.map?.flipY ?? true;
+      const flip = m.material.map?.flipY ?? m.material.normalMap?.flipY ?? true;
       const uv = flip ? g.uv.map((v, i) => (i % 2 ? 1 - v : v)) : g.uv;
       attributes.TEXCOORD_0 = addAccessor(uv, 'VEC2');
     }

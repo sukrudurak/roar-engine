@@ -1,7 +1,8 @@
+import { finish } from './finish';
 import type { Stage, StageOptions } from '../world3d/extensions';
 import type { Scene3D, Look } from '../world3d/Scene3D';
 import { Renderer } from './Renderer';
-import { Camera, DirectionalLight, Geometry, Mesh, Node3D, Scene, StandardMaterial, shapes } from './scene';
+import { Camera, DirectionalLight, Geometry, Mesh, Node3D, Scene, StandardMaterial, Texture, shapes } from './scene';
 import { colorToLinear } from './math';
 import { copyTriangles, type TriangleBuffer } from './buffer';
 import { ORDER, type PostName, type PostOptions } from './postinfo';
@@ -16,6 +17,7 @@ export class FilmPass {
 
 function material(look: Look) {
   const m = new StandardMaterial().setColor(look.color ?? 0xffffff);
+  m.finish = finish(look);
   m.depthTest = look.depthTest ?? true;
   m.depthWrite = look.depthWrite ?? true;
   m.doubleSided = look.doubleSided ?? false;
@@ -100,6 +102,13 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
       mesh(data, px = 0, py = 0, pz = 0, look = {}) {
         const geo = data instanceof Geometry ? data : copyTriangles(data as TriangleBuffer);
         const mat = look instanceof StandardMaterial ? look : material(look as Look);
+        if (!(look instanceof StandardMaterial) && (look as Look).normalMap) {
+          const map = Texture.fromUrl((look as Look).normalMap!);
+          map.srgb = false;
+          map.repeat = [(look as Look).repeat ?? 1, (look as Look).repeat ?? 1];
+          mat.normalMap = map;
+          resources.add({ dispose: () => renderer.disposeTexture(map) });
+        }
         if (geo.color) mat.vertexColors = true;
         const mesh = new Mesh(geo, mat);
         mesh.castShadow = mesh.receiveShadow = !!(look as Look).shadows;

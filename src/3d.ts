@@ -41,3 +41,4 @@ export type { TriangleBuffer } from './engine3d/buffer';
 export type { Stage, StageOptions, Experiment } from './world3d/extensions';
 export type { MeshFormat } from './engine3d/meshExport';
 export type { ControlPoint, SplineAxis, Path3D } from './engine3d/curves';
+export type { Finish } from './engine3d/finish';

@@ -261,3 +261,35 @@ test('Closed sweeps reconnect both positions and normals along the seam',()=>{
  }
  assert.equal(mesh.index!.length,4*80*6);
 });
+
+import { baseFinish, finish } from '../src/engine3d/finish';
+
+test('Surface edits preserve defaults, validate ranges and leave shared settings intact', () => {
+  assert.equal(finish(baseFinish), undefined);
+  const glass = finish({ transmission: 0.7, ior: 1.52 });
+  assert.equal(finish({ ior: 1.52 }, glass), glass);
+  const edited = finish({ transmission: 0 }, glass);
+  assert.equal(glass?.transmission, 0.7);
+  assert.equal(edited?.transmission, 0);
+  assert.equal(edited?.ior, 1.52);
+  for (const invalid of [{ clearcoat: 2 }, { ior: 0 }, { scatter: NaN }, { normalScale: Infinity }])
+    assert.throws(() => finish(invalid), RangeError);
+});
+
+test('Physical surface factors survive native GLB export and loading', async () => {
+  const mat = new StandardMaterial();
+  assert.equal(mat.blended, false);
+  mat.finish = finish({ clearcoat: 0.8, coatRoughness: 0.1, transmission: 0.6, ior: 1.52,
+    iridescence: 0.35, filmThickness: 340, anisotropy: 0.5, anisotropyRotation: -1 });
+  assert.equal(mat.blended, true);
+  mat.unlit = true;
+  assert.equal(mat.blended, false);
+  mat.unlit = false;
+  const blob = await exportMesh(new Mesh(shapes.box(), mat), 'glb');
+  const model = await parseGLTF(await blob.arrayBuffer());
+  const loaded: StandardMaterial[] = [];
+  model.scene.traverse(node => { if (node instanceof Mesh) loaded.push(node.material); });
+  assert.equal(loaded.length, 1);
+  assert.deepEqual(loaded[0].finish, mat.finish);
+  assert.equal(loaded[0].transparent, false);
+});

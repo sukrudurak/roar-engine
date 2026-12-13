@@ -1,5 +1,6 @@
+import { finish, type Finish } from '../engine3d/finish';
 import { Vec3, DEG, colorToLinear } from '../engine3d/math';
-import { Mesh, Node3D } from '../engine3d/scene';
+import { Mesh, Node3D, StandardMaterial } from '../engine3d/scene';
 import { AnimationPlayer, type Clip } from '../engine3d/animation';
 import type { Scene3D } from './Scene3D';
 
@@ -131,6 +132,15 @@ export class Actor3D {
   /** See-through amount: 1 = solid, 0 = invisible. */
   set opacity(v: number) {
     this.eachMesh((m) => { m.material.opacity = v; m.material.transparent = v < 1; });
+  }
+
+  /** Adjust just this actor, even if another actor shares its original material. */
+  finish(settings: Finish): this {
+    this.eachMesh(mesh => {
+      const value = finish(settings, mesh.material.finish);
+      if (value !== mesh.material.finish) mesh.material = Object.assign(new StandardMaterial(), mesh.material, { finish: value });
+    });
+    return this;
   }
 
   /** Make the actor glow (looks great with scene.bloom()). */

@@ -1,3 +1,4 @@
+import { finish } from './finish';
 /**
  * Roar's own glTF 2.0 / GLB loader (downloaded only when a game loads a model).
  * Reads meshes, materials, pictures, vertex colours, node trees, skins and animations.
@@ -209,6 +210,18 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
     mat.metalness = pbr.metallicFactor ?? 1;
     mat.roughness = pbr.roughnessFactor ?? 1;
     mat.map = await textureFor(pbr.baseColorTexture, true);
+    if (m.normalTexture && !m.normalTexture.texCoord) mat.normalMap = await textureFor(m.normalTexture, false);
+    const ext = m.extensions ?? {}, coat = ext.KHR_materials_clearcoat, film = ext.KHR_materials_iridescence;
+    mat.finish = finish({
+      // Keep imported models within the range supported by the shader.
+      ior: Math.max(1, Math.min(10, ext.KHR_materials_ior?.ior ?? 1.5)),
+      transmission: ext.KHR_materials_transmission?.transmissionFactor,
+      clearcoat: coat?.clearcoatFactor, coatRoughness: coat?.clearcoatRoughnessFactor,
+      iridescence: film?.iridescenceFactor, filmThickness: Math.min(10000, film?.iridescenceThicknessMaximum ?? 400),
+      anisotropy: ext.KHR_materials_anisotropy?.anisotropyStrength,
+      anisotropyRotation: ext.KHR_materials_anisotropy?.anisotropyRotation,
+      normalScale: Math.max(-16, Math.min(16, m.normalTexture?.scale ?? 1))
+    });
     const e = m.emissiveFactor ?? [0, 0, 0];
     const strength = m.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
     mat.emissive = [e[0] * strength, e[1] * strength, e[2] * strength];

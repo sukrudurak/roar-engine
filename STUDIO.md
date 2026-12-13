@@ -10,6 +10,37 @@ From the repository root with Node 22 run `npm ci` then `npm run build`. Serve t
 
 Use a current WebGL 2 browser. Opening the HTML directly from a file manager can block module and shader loading. Stop the server with Ctrl+C.
 
+## Edit a material
+
+Open **Materials** in Shape Studio. Choose glazed ceramic, brushed copper, opal film, tinted glass or warm wax. Drag the sphere to inspect the highlights. Change a slider and use **Reset preset** to undo your edits. Choose **GLB** to export the sphere with supported material properties. Select **Materials** again to return to the previous model.
+
+In a scene's async `create()` method you can apply the same settings to any lit standard mesh.
+
+```js
+this.sun(4, 6, 3, { softness: 1.5 });
+await this.reflections(0.6);
+const cup = this.sphere(0, 0, 0, 1, {
+  color: '#2468a1', rough: 0.38, clearcoat: 1, coatRoughness: 0.17
+});
+cup.finish({ iridescence: 0.6, filmThickness: 330 });
+```
+
+The initial options also accept a tangent-space normal texture such as `normalMap: './clay.png'`. Roar reads it as linear data. Calling `actor.finish()` with a settings object updates only the supplied properties. Other actors sharing the original material keep their appearance.
+
+| Control | Range and meaning |
+| --- | --- |
+| `clearcoat`, `coatRoughness` | 0 to 1 for the strength and roughness of the glossy top layer |
+| `transmission`, `ior` | 0 to 1 for transparency and 1 to 10 for the refractive index |
+| `iridescence`, `filmThickness` | 0 to 1 for the strength of the colour shift and 0 to 10,000 nanometres for thickness |
+| `anisotropy`, `anisotropyRotation` | 0 to 1 for stretched highlights and an angle in radians |
+| `scatter`, `reflection` | 0 to 1 for soft diffuse light and 0 to 16 for the environment reflection multiplier |
+| `normalScale` | −16 to 16 for normal detail, with 1 as the default |
+| Sun `softness` | 0 to 4 for shadow filter spacing, with 1 as the default |
+
+Glass refracts the environment map. Nearby objects show through by alpha blending and their outlines stay straight. The film and scattering effects are approximations. Roar does not simulate light travelling through the volume of a solid.
+
+The native GLB path reads and writes scalar clearcoat, transmission, refractive index, iridescence and anisotropy factors. It uses one film thickness (the maximum on import) and supports loaded normal textures on the first UV set. Extra extension textures, Roar's scatter and reflection controls and the preview lighting are outside this exchange format.
+
 ## Write your first scene
 
 Put this in a new HTML file beside studio.html and open it through the same server. In an installed local build you can also import these names from `roar-engine/3d`.

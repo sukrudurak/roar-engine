@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
 import assert from 'node:assert/strict';
 const browser = process.env.WEBKIT
@@ -58,6 +59,23 @@ try {
   const sail = await exported;
   assert.equal(sail.suggestedFilename(),'Roar-NURBS-sail.glb');
   assert.equal(await sail.failure(),null);
+  await page.click('#edit');
+  await page.waitForFunction(() => document.querySelector('output').textContent === 'Drag to orbit');
+  await page.selectOption('#preset', 'Tinted glass');
+  const transmission = page.getByRole('slider', { name: 'Transmission' });
+  await transmission.fill('0.3');
+  assert.equal(await transmission.inputValue(), '0.3');
+  await page.click('#reset');
+  assert.equal(await transmission.inputValue(), '0.87');
+  const glassDownload = page.waitForEvent('download');
+  await page.click('#save');
+  const bytes = await readFile(await (await glassDownload).path());
+  const glb = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+  const extensions = glb.materials[0].extensions;
+  assert.equal(extensions.KHR_materials_transmission.transmissionFactor, 0.87);
+  assert.equal(extensions.KHR_materials_ior.ior, 1.52);
+  await page.click('#edit');
+  assert.equal(await page.locator('#surface').isVisible(), false);
   console.log('Gallery, five formats, swept profiles, NURBS export and stage ready');
   assert.deepEqual(
     requests.filter((s) => s.includes('/graphics/')),

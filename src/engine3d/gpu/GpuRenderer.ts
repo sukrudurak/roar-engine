@@ -1,3 +1,4 @@
+import { baseFinish } from '../finish';
 /**
  * Roar's WebGPU renderer (stage 1): draws shapes, models, skinned characters, many copies, lights, sun shadows, fog,
  * see-through things, wireframes, lines and swaying plants — with the same look as the WebGL 2 renderer.
@@ -17,7 +18,7 @@ import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_D
 
 const FRAME_SIZE = 880;
 const DRAW_STRIDE = 256;
-const DRAW_SIZE = 192;
+const DRAW_SIZE = 240;
 const SAMPLES = 4;
 
 /** WebGL clip space is -1..1 in depth; WebGPU uses 0..1. */
@@ -140,6 +141,7 @@ export class GpuRenderer {
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
         { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       ] }),
       mip: d.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
@@ -311,11 +313,11 @@ export class GpuRenderer {
   /** Everything after the sky: solid things, lines, then see-through things back to front (and the surfaces and fire). */
   private drawLists(pass: GPURenderPassEncoder, L: Lists, camera: Camera, slot: Map<Node3D, number>, useEnv: boolean, withReflectors: boolean, scene: Scene): void {
     const viewZ = (n: Node3D) => { const m = n.worldMatrix, v = camera.view; return v[2] * m[12] + v[6] * m[13] + v[10] * m[14] + v[14]; };
-    for (const m of L.meshes) if (!m.material.transparent) this.drawMesh(pass, m, slot.get(m)!, useEnv);
+    for (const m of L.meshes) if (!m.material.blended) this.drawMesh(pass, m, slot.get(m)!, useEnv);
     for (const l of L.lines) if (!l.material.transparent) this.drawLine(pass, l, slot.get(l)!);
     if (withReflectors) for (const r of L.reflectors) if (!r.material.transparent) this.drawReflector(pass, r, scene);
     const later: Node3D[] = [
-      ...L.meshes.filter((m) => m.material.transparent), ...L.lines.filter((l) => l.material.transparent), ...L.points, ...L.sprites, ...L.flames,
+      ...L.meshes.filter((m) => m.material.blended), ...L.lines.filter((l) => l.material.transparent), ...L.points, ...L.sprites, ...L.flames,
       ...(withReflectors ? L.reflectors.filter((r) => r.material.transparent) : []),
     ].sort((a, b) => viewZ(a) - viewZ(b));
     for (const n of later) {
@@ -351,7 +353,8 @@ export class GpuRenderer {
     fd.set([...(scene.fog?.color ?? [0, 0, 0]), scene.fog ? 1 : 0], 64);
     const size = shadowLight?.shadow.mapSize ?? 1;
     fd.set([scene.fog?.near ?? 0, scene.fog?.far ?? 1, shadowLight?.shadow.bias ?? 0, shadowLight?.shadow.normalBias ?? 0], 68);
-    fd.set([1 / size, 1 / size, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
+    const filter = (shadowLight?.shadow.softness ?? 1) / size;
+    fd.set([filter, filter, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
     const sk = scene.sky;
     fd.set([Math.min(L.spots.length, MAX_SPOT), envLod, this.cloudShadow ? sk!.shadows! : 0, sk ? Math.min(1, sk.clouds + sk.storm * 0.85) : 0], 76);
     let o = 80;
@@ -630,10 +633,15 @@ export class GpuRenderer {
       f.set([nm[0], nm[1], nm[2], 0, nm[3], nm[4], nm[5], 0, nm[6], nm[7], nm[8], 0, 0, 0, 0, 1], o + 16);
       const m = n.material;
       f.set([m.color[0], m.color[1], m.color[2], m.opacity], o + 32);
-      f.set([m.metalness, m.roughness, m.alphaCutoff, 0], o + 36);
+      f.set([m.metalness, m.roughness, m.alphaCutoff, n.receiveShadow ? 1 : 0], o + 36);
       f.set([m.emissive[0] * m.emissiveIntensity, m.emissive[1] * m.emissiveIntensity, m.emissive[2] * m.emissiveIntensity, m.sway], o + 40);
-      const rep = m.map?.repeat ?? [1, 1];
+      const rep = m.map?.repeat ?? m.normalMap?.repeat ?? [1, 1];
       f.set([rep[0], rep[1], m.wear, m.rust], o + 44);
+      if (m.finish || m.normalMap) {
+        const v = m.finish ?? baseFinish;
+        f.set([v.clearcoat, v.coatRoughness, v.ior, v.transmission, v.iridescence, v.filmThickness,
+          v.anisotropy, v.anisotropyRotation, v.scatter, v.reflection, v.normalScale, 0], o + 48);
+      }
     } else if (n instanceof Line) {
       f.set([n.material.color[0], n.material.color[1], n.material.color[2], n.material.opacity], o + 32);
     } else if (n instanceof Points) {
@@ -964,8 +972,9 @@ export class GpuRenderer {
     const smap = n instanceof Sprite ? n.material.map : null;
     const tex = m?.material.map ? this.texture(m.material.map) : smap ? this.texture(smap) : this.white;
     const bonesBuf = m instanceof SkinnedMesh && m.skeleton && m.geometry.joints ? this.boneBuffer(m) : this.defaults.bones;
-    const wrap = m?.material.map?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
-    const key = `${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}`;
+    const normal = m?.material.normalMap?.source ? this.texture(m.material.normalMap) : this.white;
+    const wrap = (m?.material.map ?? m?.material.normalMap)?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
+    const key = `${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}|${(normal as any).__id ??= Math.random()}`;
     let g = this.drawGroups.get(key);
     if (!g) {
       g = this.device.createBindGroup({ layout: this.layouts.draw, entries: [
@@ -973,6 +982,7 @@ export class GpuRenderer {
         { binding: 1, resource: tex.view },
         { binding: 2, resource: this.sampler(wrap) },
         { binding: 3, resource: { buffer: bonesBuf } },
+        { binding: 4, resource: normal.view },
       ] });
       this.drawGroups.set(key, g);
     }
@@ -1007,6 +1017,8 @@ export class GpuRenderer {
     if (m instanceof SkinnedMesh && m.skeleton && m.geometry.joints) s.add('SKINNED');
     if (m instanceof InstancedMesh) s.add('INSTANCED');
     if (mat.map) s.add('USE_MAP');
+    if (mat.finish || mat.normalMap) s.add('PHYSICAL');
+    if (mat.normalMap?.source) s.add('NORMAL_MAP');
     if (mat.vertexColors && m.geometry.color) s.add('VERTEX_COLORS');
     if (mat.unlit) s.add('UNLIT');
     if (mat.sway > 0) s.add('SWAY');
@@ -1057,7 +1069,7 @@ export class GpuRenderer {
     const missing = layout.map((b) => (b.arrayStride === 0 ? 0 : 1)).join('');
     const key = depthOnly
       ? `depth|${[...defs].filter((d) => d === 'SKINNED' || d === 'INSTANCED' || d === 'SWAY').sort()}|${missing}|${geo.colorSize}`
-      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.transparent}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}|${this.samples}|${this.mirrored}`;
+      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.blended}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}|${this.samples}|${this.mirrored}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const d = this.device;
@@ -1075,9 +1087,9 @@ export class GpuRenderer {
       p = d.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs', buffers: layout },
-        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.blended ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
         primitive: { topology: wire ? 'line-list' : 'triangle-list', cullMode: mat.doubleSided || wire ? 'none' : 'back', frontFace: this.mirrored ? 'cw' : 'ccw' },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: mat.transparent ? false : mat.depthWrite, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: mat.blended ? false : mat.depthWrite, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
         multisample: { count: this.samples },
       });
     }

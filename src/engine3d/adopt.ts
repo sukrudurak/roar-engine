@@ -1,3 +1,4 @@
+import { finish } from './finish';
 import {
   Node3D,
   AmbientLight,
@@ -63,6 +64,14 @@ interface Source {
     emissiveIntensity?: number;
     roughness?: number;
     metalness?: number;
+    clearcoat?: number;
+    clearcoatRoughness?: number;
+    ior?: number;
+    transmission?: number;
+    iridescence?: number;
+    iridescenceThicknessRange?: number[];
+    anisotropy?: number;
+    anisotropyRotation?: number;
     opacity?: number;
     alphaTest?: number;
     depthTest?: boolean;
@@ -166,6 +175,12 @@ export function convertObject(input: unknown, animations?: unknown[]): LoadedMod
       mat.emissiveIntensity = m?.emissiveIntensity ?? 1;
       mat.roughness = m?.roughness ?? 0.6;
       mat.metalness = m?.metalness ?? 0;
+      mat.finish = finish({
+        clearcoat: m?.clearcoat, coatRoughness: m?.clearcoatRoughness,
+        ior: m?.ior, transmission: m?.transmission, iridescence: m?.iridescence,
+        filmThickness: m?.iridescenceThicknessRange?.[1], anisotropy: m?.anisotropy,
+        anisotropyRotation: m?.anisotropyRotation
+      });
       mat.opacity = m?.opacity ?? 1;
       mat.transparent = m?.transparent ?? mat.opacity < 1;
       mat.vertexColors = !!geo.color && (m?.vertexColors ?? true);

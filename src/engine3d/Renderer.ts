@@ -1,3 +1,4 @@
+import { baseFinish } from './finish';
 /**
  * Roar's own WebGL 2 renderer.
  * Draws a Scene through a Camera: shadows → main pass → (optional glow) → screen.
@@ -219,8 +220,8 @@ export class Renderer {
     };
     // In a mirror's own picture, mirrors and water are left out (no endless mirror-in-mirror).
     const meshes = reflection ? lists.meshes.filter((m) => m.material.kind !== 'mirror' && m.material.kind !== 'water') : lists.meshes;
-    const opaque = meshes.filter((m) => !m.material.transparent);
-    const transparent = meshes.filter((m) => m.material.transparent);
+    const opaque = meshes.filter((m) => !m.material.blended);
+    const transparent = meshes.filter((m) => m.material.blended);
 
     gl.disable(gl.BLEND);
     for (const m of opaque) this.drawMesh(m, scene, camera, camPos, lights, hdr);
@@ -615,6 +616,8 @@ export class Renderer {
     const psIndex = ps ? L.pts.slice(0, S.MAX_POINT).indexOf(ps.light) : -1;
     if (psIndex >= 0) defs.push('POINT_SHADOW');
     if (mat.wear > 0 || mat.rust > 0) defs.push('WEATHER');
+    if (mat.finish || mat.normalMap) defs.push('PHYSICAL');
+    if (mat.normalMap?.source) defs.push('NORMAL_MAP');
     const sky = scene.sky;
     const cloudShadow = sky && (sky.shadows ?? 0) > 0 && (sky.clouds > 0 || sky.storm > 0) && m.receiveShadow;
     if (cloudShadow) defs.push('CLOUD_SHADOW');
@@ -661,13 +664,24 @@ export class Renderer {
     // This object
     this.uMat4(p, 'uModel', m.worldMatrix);
     gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(this.normalScratch, m.worldMatrix));
-    const rep = mat.map?.repeat ?? [1, 1];
+    const rep = mat.map?.repeat ?? mat.normalMap?.repeat ?? [1, 1];
     gl.uniform2f(this.loc(p, 'uUvRepeat'), rep[0], rep[1]);
     if (mat.sway > 0) { gl.uniform1f(this.loc(p, 'uSway'), mat.sway); gl.uniform1f(this.loc(p, 'uSwayTime'), this.time); }
 
     // Material
     gl.uniform3fv(this.loc(p, 'uColor'), mat.color);
     gl.uniform1f(this.loc(p, 'uOpacity'), mat.opacity);
+    if (mat.finish || mat.normalMap) {
+      const v = mat.finish ?? baseFinish;
+      gl.uniform4f(this.loc(p,'uCoat'), v.clearcoat, v.coatRoughness, v.ior, v.transmission);
+      gl.uniform4f(this.loc(p,'uFilm'), v.iridescence, v.filmThickness, v.anisotropy, v.anisotropyRotation);
+      gl.uniform3f(this.loc(p,'uSurface'), v.scatter, v.reflection, v.normalScale);
+      if (mat.normalMap?.source) {
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, this.texture(mat.normalMap));
+        gl.uniform1i(this.loc(p,'uNormalMap'), 5);
+      }
+    }
     gl.uniform1f(this.loc(p, 'uMetalness'), mat.metalness);
     gl.uniform1f(this.loc(p, 'uRoughness'), mat.roughness);
     gl.uniform3f(this.loc(p, 'uEmissive'), mat.emissive[0] * mat.emissiveIntensity, mat.emissive[1] * mat.emissiveIntensity, mat.emissive[2] * mat.emissiveIntensity);
@@ -684,7 +698,7 @@ export class Renderer {
       p.shadowPass = this.passId;
       const sl = L.shadowLight as DirectionalLight;
       this.uMat4(p, 'uShadowMat', this.shadowMat);
-      gl.uniform2f(this.loc(p, 'uShadowTexel'), 1 / this.shadowSize, 1 / this.shadowSize);
+      gl.uniform2f(this.loc(p, 'uShadowTexel'), sl.shadow.softness / this.shadowSize, sl.shadow.softness / this.shadowSize);
       gl.uniform1f(this.loc(p, 'uShadowBias'), sl.shadow.bias);
       gl.uniform1f(this.loc(p, 'uShadowNormalBias'), sl.shadow.normalBias);
     }
@@ -711,8 +725,8 @@ export class Renderer {
     // State
     if (mat.doubleSided) gl.disable(gl.CULL_FACE);
     else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
-    gl.depthMask(mat.transparent ? false : mat.depthWrite);
-    if (mat.transparent) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(mat.blended ? false : mat.depthWrite);
+    if (mat.blended) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     if (!mat.depthTest) gl.disable(gl.DEPTH_TEST);
     this.drawGeometry(m.geometry, m instanceof InstancedMesh ? m : undefined, mat.wireframe);

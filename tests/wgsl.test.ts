@@ -50,3 +50,12 @@ test('the sky has a 3D cloud variant, and cloud shadows only appear when asked f
   assert.ok(variant(STANDARD, new Set(['CLOUD_SHADOW'])).includes('rad *= cloudShade('));
   assert.ok(!/sin\(/.test(variant(STANDARD, new Set(['CLOUD_SHADOW'])).split('fn cloudShade')[0].split('fn csHash')[1] ?? ''), 'cloud shadow noise has no sin()');
 });
+
+test('Standard shading respects shadow receivers and selects normal sampling on demand', () => {
+  const plain = variant(STANDARD, new Set());
+  assert.equal(plain.match(/D\.pbr\.w > 0\.5/g)?.length, 2);
+  assert.doesNotMatch(plain, /textureSample\(normalMap/);
+  const mapped = variant(STANDARD, new Set(['PHYSICAL', 'NORMAL_MAP', 'ENV_MAP']));
+  assert.match(mapped, /textureSample\(normalMap/);
+  assert.doesNotMatch(mapped, /^\s*#(if|endif|else)/m);
+});

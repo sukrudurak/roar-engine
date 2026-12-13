@@ -6,9 +6,9 @@ import {readFile} from 'node:fs/promises';
 import {extname,resolve,sep} from 'node:path';
 const mode=process.argv[2]??'core';
 const checks={
-  core:[['verify-studio','--native']],
+  core:[['verify-studio','--native'],['verify-materials']],
   lab:[['verify-atlas'],['verify-studio','--native']],
-  full:[['verify-atlas'],['verify-studio'],['verify-tools'],['check-assets']]
+  full:[['verify-atlas'],['verify-studio'],['verify-tools'],['check-assets'],['verify-materials']]
 };
 if(!Object.hasOwn(checks,mode))throw Error('Choose core, lab or full');
 const root=process.cwd();
