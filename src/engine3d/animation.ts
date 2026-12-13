@@ -67,7 +67,8 @@ export class AnimationPlayer {
   private actions: Action[] = [];
   private tmp = new Float32Array(4);
   paused = false;
-  onPose?: (actions: readonly Action[], seeking: boolean) => void;
+  beforePose?: () => void;
+  onPose?: (actions: readonly Action[], seeking: boolean, dt: number) => void;
   onFinish?: () => void;
   get current(): Action | undefined { return this.actions.find(a => a.target === 1); }
 
@@ -79,12 +80,13 @@ export class AnimationPlayer {
     action.weight = 1;
     this.actions = [action];
     this.pose();
-    this.onPose?.(this.actions, true);
+    this.onPose?.(this.actions, true, 0);
   }
 
   play(clip: Clip, opts: { loop?: boolean; fade?: number; speed?: number } = {}): void {
     this.paused = false;
-    this.onFinish = this.onPose = undefined;
+    this.beforePose?.();
+    this.beforePose = this.onFinish = this.onPose = undefined;
     const fade = opts.fade ?? 0.2;
     for (const a of this.actions) { a.target = 0; a.fadeSpeed = fade > 0 ? 1 / fade : Infinity; }
     const existing = this.actions.find((a) => a.clip === clip);
@@ -102,7 +104,8 @@ export class AnimationPlayer {
   stop(): void {
     this.actions = [];
     this.paused = false;
-    this.onFinish = this.onPose = undefined;
+    this.beforePose?.();
+    this.beforePose = this.onFinish = this.onPose = undefined;
   }
 
   update(dt: number): void {
@@ -125,11 +128,12 @@ export class AnimationPlayer {
 
     this.pose();
     const finish = this.onFinish;
-    this.onPose?.(this.actions, false);
+    this.onPose?.(this.actions, false, dt);
     if (completed && finish === this.onFinish) finish?.();
   }
 
   private pose(): void {
+    this.beforePose?.();
     // Blend every action into the nodes, by weight.
     const total = this.actions.reduce((s, a) => s + a.weight, 0) || 1;
     const seen = new Map<string, { node: Node3D; path: TrackPath; sum: Float32Array; w: number }>();

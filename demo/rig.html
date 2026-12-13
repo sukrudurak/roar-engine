@@ -12,6 +12,8 @@
     #panel p { margin: 4px 0; font-size: 12px; opacity: 0.85; }
     #panel button { font: 600 12px system-ui, sans-serif; margin: 3px 3px 0 0; padding: 6px 10px; border-radius: 999px; border: 1px solid #3a3e55; background: #1e2130; color: #e8e8f0; cursor: pointer; }
     #panel button.on { background: #3ee6b0; color: #0e0e18; border-color: #3ee6b0; }
+    #panel label { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-top: 5px; }
+    #panel input { flex: 1; accent-color: #3ee6b0; }
     #timeline { width: 100%; accent-color: #3ee6b0; margin: 8px 0; }
     @media (max-width: 600px), (max-height: 520px) {
       #panel { right: 12px; max-height: 32vh; overflow: auto; }
@@ -24,8 +26,9 @@
 <body>
   <div id="panel">
     <h1>🦴 Roar Rig — automatic rigging</h1>
-    <p>Compare Wave with Transfer wave to see the left character’s animation on the right. Select Reach to follow the orange balls. Stride moves each character forwards by 1.2 units. Pause and drag the slider to inspect a pose.</p>
+    <p>Select Walk and turn on Arm wave. Adjust the wave strength or use Reach to follow the orange balls with the other hand. Stride travels 1.2 units.</p>
     <div id="buttons"></div>
+    <label>Wave strength <input id="wave-weight" type="range" min="0" max="1" step="0.01" value="1" disabled /></label>
     <input id="timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation progress" />
     <div id="report"></div>
     <a href="./toolbox.html">3D Toolbox</a><a href="./index.html">Home</a>

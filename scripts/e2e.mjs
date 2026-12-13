@@ -104,6 +104,7 @@ async function run(name, launcher, contextOpts, base) {
           right.actor.player.current.clip.name === 'Transferred Wave';
       });
       await page.click('[data-feature="Walk"]');
+      await page.click('[data-feature="Arm wave"]');
       await page.click('[data-feature="Reach"]');
       await page.click('[data-feature="Pause"]');
       await page.locator('#timeline').fill('0.5');
@@ -111,11 +112,22 @@ async function run(name, launcher, contextOpts, base) {
         const heroes = window.roarGame.scene.heroes;
         return heroes.length === 2 && heroes.every(({ controller, marker, rig }) => {
           const p = rig.position('mixamorig:LeftHand');
-          return controller.state === 'Walk' && controller.paused && marker.visible &&
+          return controller.layerTime('arm') !== undefined && controller.state === 'Walk' && controller.paused && marker.visible &&
             Math.abs(controller.time / controller.duration - 0.5) < 0.001 &&
             Math.hypot(p.x - marker.x, p.y - marker.y, p.z - marker.z) < 0.0001;
         });
       });
+      const joints = () => page.evaluate(() => window.roarGame.scene.heroes.map(({ rig }) => {
+        const { x, y, z } = rig.position('mixamorig:RightHand');
+        const foot = rig.position('mixamorig:RightFoot');
+        return [x, y, z, foot.x, foot.y, foot.z];
+      }));
+      const waving = await joints();
+      await page.locator('#wave-weight').fill('0');
+      const walking = await joints();
+      check(walking.every((pose, i) => Math.hypot(...pose.slice(0, 3).map((v, j) => v - waving[i][j])) > 0.01 &&
+        pose.slice(3).every((v, j) => v === waving[i][j + 3])), 'arm blend changes both hands and preserves walking feet');
+      await page.click('[data-feature="Arm wave"]');
       await page.click('[data-feature="Reach"]');
       await page.click('[data-feature="Pause"]');
       check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ marker, controller }) =>

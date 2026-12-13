@@ -1,3 +1,4 @@
+import { AnimationLayers, type AnimationLayerOptions } from './animationLayers';
 import { rootMotion, type RootMotionOptions } from './rootMotion';
 import type { Actor3D } from './Actor3D';
 
@@ -21,6 +22,8 @@ export interface AnimationState {
 export class AnimationController {
   private readonly states = new Map<string, AnimationState>();
   private active?: string;
+  private layers?: AnimationLayers;
+  private readonly motionBone?: string;
   private readonly motion?: ReturnType<typeof rootMotion>;
 
   constructor(
@@ -28,6 +31,7 @@ export class AnimationController {
     states: Record<string, AnimationState>,
     motion?: RootMotionOptions,
   ) {
+    this.motionBone = motion?.bone;
     if (motion) this.motion = rootMotion(actor, motion);
     for (const [name, state] of Object.entries(states)) {
       if (!name || !actor.clips.some((clip) => clip.name === state.clip))
@@ -67,11 +71,52 @@ export class AnimationController {
     const state = this.states.get(name);
     if (!state) throw RangeError('Unknown animation state ' + name);
     if (this.state === name && !restart) return this;
+    if (!this.state) this.layers = undefined;
     this.actor.play(state.clip, state);
     this.active = name;
     this.actor.player!.onFinish = this.advance;
-    this.actor.player!.onPose = this.motion;
+    this.bindPose();
+    this.layers?.draw();
     return this;
+  }
+
+  private bindPose() {
+    const player = this.actor.player!;
+    const layers = this.layers;
+    player.beforePose = layers?.restore;
+    player.onPose = layers
+      ? (actions, seeking, dt) => {
+          this.motion?.(actions, seeking);
+          if (this.state) layers.draw(dt, seeking ? this.time : undefined);
+        }
+      : this.motion;
+  }
+
+  /** Start or replace a named override after starting the base state. Later layers take priority. */
+  playLayer(name: string, options: AnimationLayerOptions): this {
+    if (!this.state) throw RangeError('Play a base state before adding a layer');
+    this.layers ??= new AnimationLayers(this.actor, this.motionBone);
+    this.layers.play(name, options);
+    this.bindPose();
+    return this;
+  }
+
+  /** Change the blend immediately, including when paused. */
+  setLayerWeight(name: string, weight: number): this {
+    if (!this.state || !this.layers) throw RangeError('Unknown layer: ' + name);
+    this.layers.weight(name, weight);
+    return this;
+  }
+
+  /** Remove an override and reveal the pose underneath. */
+  stopLayer(name: string): this {
+    if (this.state) this.layers?.stop(name);
+    return this;
+  }
+
+  /** Playback time in seconds, or undefined for an inactive layer. */
+  layerTime(name: string): number | undefined {
+    return this.state ? this.layers?.time(name) : undefined;
   }
 
   pause(): this {

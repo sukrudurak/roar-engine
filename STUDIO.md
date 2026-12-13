@@ -343,3 +343,29 @@ Roar measures the change in the selected local channels each frame and returns t
 Loop boundaries preserve the distance travelled. During crossfades Roar blends each clip's displacement by its current weight. A clip without the selected track contributes zero. Pausing and seeking change no actor coordinates. Direct calls to `actor.play()` or `actor.stop()` release the controller and its root motion.
 
 For a physics-driven actor, supply an `apply(delta)` callback in the same options object. It receives a displacement in the actor parent's coordinates each playback step. Pass that displacement to your movement or collision system. The callback takes responsibility for movement. Avoid applying a second velocity or gravity along a channel already driven by the clip.
+
+### Walk and wave with a bone mask
+
+In the Rig demo, select **Walk** and turn on **Arm wave**. Pause and move **Wave strength** to compare the two poses. The right arm follows the wave while the legs keep walking. Turn on **Reach** to guide the left hand towards its target at the same time.
+
+Start the base state before adding a layer. The layer name is yours to choose. The clip and joint names must match the model. Inspect `actor.animations` and `new CharacterRig(actor).bones` to find them.
+
+```ts
+const movement = new AnimationController(actor, { walk: { clip: 'Walk' } });
+movement.play('walk');
+movement.playLayer('greeting', {
+  clip: 'Wave',
+  bones: ['mixamorig:RightShoulder'],
+  weight: 1,
+  speed: 1,
+  loop: true
+});
+```
+
+The mask includes the shoulder and its descendants, so the elbow and hand follow it. Set `descendants: false` to select only the named joints. A mask can include several branches. The layer blends the clip's local rotations, translations and scales with the underlying pose. Root motion keeps control of its designated translation track.
+
+- Call `movement.setLayerWeight('greeting', 0.5)` to blend halfway. A weight of zero reveals the underlying pose while the layer clock continues.
+- Read `movement.layerTime('greeting')` for the elapsed seconds within the layer clip. An inactive layer returns `undefined`.
+- Use `loop: false` to hold the final pose. Call `movement.stopLayer('greeting')` to remove it immediately.
+
+Layers run in the order you add them. Later layers override earlier ones where their masks overlap. Reusing a layer name restarts that layer in its existing position. Changing the base state keeps the layers running. Pausing freezes all clocks. Seeking sets each layer to the base time multiplied by its own speed, wrapping or clamping to its clip duration. Stopping the controller or playing directly on the actor releases the layers.

@@ -85,12 +85,21 @@ class RigShow extends Scene3D {
       box.appendChild(b);
       return b;
     };
+    let waving = false;
+    const blend = document.querySelector<HTMLInputElement>('#wave-weight')!;
+    const wave = (controller: AnimationController) =>
+      controller.playLayer('arm', {
+        clip: 'Wave',
+        bones: ['mixamorig:RightShoulder'],
+        weight: blend.valueAsNumber,
+      });
     for (const name of ['Idle', 'Walk', 'Wave', 'Transfer wave', 'Stride']) {
       const b = add(name, () => {
         this.heroes.forEach(({ actor, controller }) => {
           if (controller.state === 'Stride') controller.stop();
           actor.z = 0;
           controller.play(name, true);
+          if (waving && controller.layerTime('arm') === undefined) wave(controller);
           if (paused) controller.pause().seek(0);
         });
         anims.forEach((x) => x.classList.toggle('on', x === b));
@@ -98,6 +107,17 @@ class RigShow extends Scene3D {
       anims.push(b);
       if (name === 'Idle') b.classList.add('on');
     }
+    const toggle = add('Arm wave', (button) => {
+      waving = !waving;
+      button.classList.toggle('on', waving);
+      button.setAttribute('aria-pressed', String(waving));
+      blend.disabled = !waving;
+      this.heroes.forEach(({ controller }) => (waving ? wave(controller) : controller.stopLayer('arm')));
+    });
+    toggle.setAttribute('aria-pressed', 'false');
+    blend.oninput = () => {
+      this.heroes.forEach(({ controller }) => controller.setLayerWeight('arm', blend.valueAsNumber));
+    };
     let paused = false;
     add('Pause', (b) => {
       paused = !paused;

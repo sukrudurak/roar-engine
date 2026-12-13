@@ -687,3 +687,112 @@ test('Root motion supports custom physics handling and rejects invalid roots', (
   other.name = 'Hips';
   assert.throws(() => new AnimationController(actor, states, { bone: 'Hips' }), /movable/);
 });
+
+function layeredActor() {
+  const { actor, bone, tick, controller } = rootFixture();
+  const arm = new Node3D(), hand = new Node3D();
+  arm.name = 'Arm';
+  hand.name = 'Hand';
+  arm.position.x = 2;
+  bone.add(arm);
+  arm.add(hand);
+  const keys = (node: Node3D, path: 'translation' | 'rotation' | 'scale', values: number[]) => ({
+    node, path, interpolation: 'LINEAR' as const, times: new Float32Array([0, 1]), values: new Float32Array(values),
+  });
+  actor.clips.push(new Clip('Gesture', [
+    keys(bone, 'translation', [100,100,100, 200,200,200]),
+    keys(arm, 'translation', [10,0,0, 14,0,0]),
+    keys(hand, 'rotation', [0,0,0,1, 0,0,1,0]),
+    keys(hand, 'scale', [1,1,1, 3,3,3]),
+  ]));
+  return { actor, bone, tick, controller, arm, hand };
+}
+
+test('Layers respect masks and independent clocks without replacing root travel', () => {
+  const { actor, bone, tick, controller, arm, hand } = layeredActor();
+  controller.play('run').playLayer('wave', { clip: 'Gesture', bones: ['Hips'], speed: 0.5 });
+  tick(0.5);
+  assert.equal(controller.layerTime('wave'), 0.25);
+  assert.equal(actor.x, 10);
+  assert.equal(bone.position.y, 2);
+  assert.equal(arm.position.x, 11);
+  assert.equal(hand.scale.x, 1.5);
+  controller.pause().seek(1);
+  tick(0.2);
+  assert.equal(controller.layerTime('wave'), 0.5);
+  assert.equal(actor.x, 10);
+  assert.ok(Math.abs(hand.quaternion[2] - Math.SQRT1_2) < 1e-6);
+  controller.setLayerWeight('wave', 0.5);
+  assert.equal(arm.position.x, 7);
+  assert.ok(Math.abs(hand.quaternion[2] - Math.sin(Math.PI / 8)) < 1e-6);
+  controller.stopLayer('wave');
+  assert.equal(hand.useQuaternion, false);
+  assert.equal(hand.scale.x, 1);
+  assert.equal(arm.position.x, 2);
+});
+
+test('Sparse and overlapping layers restore without drift, including during state transitions', () => {
+  const { actor, tick, controller, arm, hand } = layeredActor();
+  const mask = { clip: 'Gesture', bones: ['Arm'], descendants: false, loop: false };
+  controller.play('jump').playLayer('first', { ...mask, weight: 0.5 });
+  for (let i = 0; i < 120; i++) tick(1 / 60);
+  assert.equal(controller.state, 'idle');
+  assert.equal(controller.layerTime('first'), 1);
+  assert.equal(arm.position.x, 8);
+  assert.equal(hand.scale.x, 1);
+  controller.playLayer('second', { ...mask, weight: 0.5 });
+  assert.equal(arm.position.x, 9);
+  controller.stopLayer('first');
+  assert.equal(arm.position.x, 6);
+  controller.setLayerWeight('second', 0);
+  assert.equal(arm.position.x, 2);
+  controller.setLayerWeight('second', 1);
+  actor.play('Idle');
+  assert.equal(arm.position.x, 2);
+  assert.equal(controller.layerTime('second'), undefined);
+  controller.play('run');
+  tick(0.5);
+  assert.equal(arm.position.x, 2);
+  controller.playLayer('wave', mask).stop();
+  assert.equal(arm.position.x, 2);
+});
+
+test('Invalid masks and weights do not disturb an active layer', () => {
+  const { actor, controller, arm } = layeredActor();
+  const options = { clip: 'Gesture', bones: ['Arm'] };
+  assert.throws(() => controller.playLayer('a', options));
+  controller.play('idle').playLayer('a', options);
+  for (const patch of [{ bones: [] }, { bones: ['missing'] }, { speed: 0 }, { weight: NaN }, { clip: 'missing' }])
+    assert.throws(() => controller.playLayer('a', { ...options, ...patch }));
+  assert.throws(() => controller.setLayerWeight('a', 2));
+  const other = new Node3D();
+  other.name = 'Arm';
+  actor.obj.add(other);
+  assert.throws(() => controller.playLayer('a', options));
+  assert.equal(arm.position.x, 10);
+  assert.equal(controller.layerTime('a'), 0);
+});
+
+for (const pose of ['t-pose', 'a-pose']) {
+  test(pose + ' walks with a wave on the right arm only', async () => {
+    const bytes = readFileSync('demo/public/models/rig/' + pose + '-hero-rigged.glb');
+    const { scene, clips } = await parseGLTF(Uint8Array.from(bytes).buffer);
+    const copy = cloneTree(scene, clips);
+    const actor = new Actor3D(scene, clips), reference = new Actor3D(copy.scene, copy.clips);
+    const rig = new CharacterRig(actor), base = new CharacterRig(reference);
+    const controller = new AnimationController(actor, { walk: { clip: 'Walk' } }).play('walk');
+    reference.play('Walk');
+    controller.playLayer('arm', { clip: 'Wave', bones: ['mixamorig:RightShoulder'] });
+    let distance = 0;
+    for (let i = 0; i < 60; i++) {
+      actor.step(1 / 30, 0, null);
+      reference.step(1 / 30, 0, null);
+      for (const name of ['mixamorig:LeftHand', 'mixamorig:LeftFoot', 'mixamorig:RightFoot', 'mixamorig:Hips'])
+        assert.deepEqual(rig.position(name), base.position(name));
+      distance = Math.max(distance, new Vec3().copy(rig.position('mixamorig:RightHand')).distanceTo(base.position('mixamorig:RightHand')));
+    }
+    assert.ok(distance > 0.05);
+    controller.stopLayer('arm');
+    assert.deepEqual(rig.position('mixamorig:RightHand'), base.position('mixamorig:RightHand'));
+  });
+}
