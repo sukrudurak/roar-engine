@@ -290,3 +290,33 @@ The target and optional pole are world positions. The pole guides the elbow or k
 Use a direct parent, child and grandchild chain with non-zero offsets. The two rotating joints need positive uniform scales. Missing or ambiguous names and invalid chains raise a `RangeError`.
 
 For manual posing, `rig.setRotation(name, x, y, z)` sets local XYZ angles in degrees. Use `rig.reset(name)` to restore a single rotation or `rig.reset()` to restore all rotations captured at construction. A playing clip can overwrite those rotations on its next update.
+
+### Transfer an animation between characters
+
+In the Rig demo, select **Wave** to play each character's own clip. Choose **Transfer wave** to play the left character's wave on both models. Pause and drag the slider to compare their poses.
+
+Create a `CharacterRig` for each actor before starting any animations. This captures each skeleton's rest pose. The receiving actor can start with no animations.
+
+```ts
+import { CharacterRig } from 'roar-engine/3d';
+
+const source = new CharacterRig(firstActor);
+const target = new CharacterRig(secondActor);
+const wave = target.retargetFrom(source, 'Wave', { name: 'Transferred Wave' });
+secondActor.play(wave);
+```
+
+Roar copies the change in each joint's local rotation from its rest pose. The receiving skeleton keeps its own limb lengths and scales. Key times, clip duration and stepped, linear or cubic interpolation carry over. You can use the returned name with `AnimationController` too.
+
+By default, Roar matches unique bone names exactly and skips unmatched bones. For different names, map the source names to the receiving names. Set a mapping to `null` to leave a bone out. To copy hip movement, choose the source hip bone and scale its displacement from rest. For example, if the receiving character's legs are 80% as long in local units, try the following.
+
+```ts
+const walk = target.retargetFrom(source, 'Walk', {
+  name: 'Shorter walk',
+  bones: { 'mixamorig:Hips': 'Pelvis', 'mixamorig:LeftHand': null },
+  translation: { bone: 'mixamorig:Hips', scale: 0.8 }
+});
+secondActor.play(walk);
+```
+
+The optional translation needs a matching position track. It moves the specified joint inside the model. It does not move the actor through the scene. Use rigs with compatible local axes and corresponding joint roles. Name mapping alone cannot correct reversed axes or guarantee foot contact. Missing clips, duplicate destination clip names, conflicting mappings and transfers with no usable tracks raise a `RangeError` before changing the receiving actor.

@@ -1,6 +1,46 @@
+import { AnimationPlayer, Clip, type Track } from '../engine3d/animation';
 import { DEG, Vec3, mat4, quat, type Quat } from '../engine3d/math';
 import { Node3D, SkinnedMesh } from '../engine3d/scene';
 import type { Actor3D, Vec3Like } from './Actor3D';
+
+export interface RetargetOptions {
+  /** New clip name. Defaults to the source name. */
+  name?: string;
+  /** Source bone names to target names. Use null to skip a bone. */
+  bones?: Readonly<Record<string, string | null>>;
+  /** Also transfer local translation deltas for this source joint, typically the hips. */
+  translation?: { bone: string; scale?: number };
+}
+
+// Left multiplication is linear, so the same transform applies to cubic tangents.
+function product(a: Quat, b: Quat) {
+  const [x, y, z, w] = a;
+  const [i, j, k, r] = b;
+  return new Float32Array([
+    w * i + x * r + y * k - z * j,
+    w * j + y * r + z * i - x * k,
+    w * k + z * r + x * j - y * i,
+    w * r - x * i - y * j - z * k,
+  ]);
+}
+
+function transferRotation(track: Track, from: Quat, to: Quat) {
+  const inverse = new Float32Array([-from[0], -from[1], -from[2], from[3]]);
+  const change = quat.normalize(quat.create(), product(to, inverse));
+  const values = track.values.slice();
+  for (let i = 0; i < values.length; i += 4) values.set(product(change, values.subarray(i, i + 4)), i);
+  return values;
+}
+
+function transferTranslation(track: Track, from: Vec3, to: Vec3, scale: number) {
+  const values = track.values.slice();
+  const offset = [to.x - from.x * scale, to.y - from.y * scale, to.z - from.z * scale];
+  for (let i = 0; i < values.length; i++) {
+    const tangent = track.interpolation === 'CUBICSPLINE' && Math.floor(i / 3) % 3 !== 1;
+    values[i] = values[i] * scale + (tangent ? 0 : offset[i % 3]);
+  }
+  return values;
+}
 
 export interface ReachOptions {
   /** World point towards which the elbow or knee should bend. */
@@ -53,16 +93,7 @@ function aim(q: Quat, offset: Vec3, desired: Vec3) {
     sin < 1e-10 ? perpendicular(from) : axis.normalize(),
     Math.atan2(sin, cos),
   );
-  const [a, b, c, d] = q;
-  return quat.normalize(
-    quat.create(),
-    new Float32Array([
-      w * a + x * d + y * c - z * b,
-      w * b + y * d + z * a - x * c,
-      w * c + z * d + x * b - y * a,
-      w * d - x * a - y * b - z * c,
-    ]),
-  );
+  return quat.normalize(quat.create(), product(new Float32Array([x, y, z, w]), q));
 }
 
 function uniformScale(node: Node3D) {
@@ -80,14 +111,18 @@ function uniformScale(node: Node3D) {
 /** Named bone controls for a skinned model. Create once and reuse after animation playback. */
 export class CharacterRig {
   private readonly joints = new Map<string, Node3D | null>();
-  private readonly initial = new Map<Node3D, { rotation: Quat; useQuaternion: boolean; euler: Vec3 }>();
+  private readonly initial = new Map<
+    Node3D,
+    { rotation: Quat; useQuaternion: boolean; position: Vec3; euler: Vec3 }
+  >();
 
-  constructor(actor: Actor3D) {
+  constructor(private readonly actor: Actor3D) {
     actor.obj.traverse((mesh) => {
       if (!(mesh instanceof SkinnedMesh) || !mesh.skeleton) return;
       for (const bone of mesh.skeleton.bones) {
         if (!bone.name || this.initial.has(bone)) continue;
         this.initial.set(bone, {
+          position: bone.position.clone(),
           euler: new Vec3().copy(bone.rotation),
           rotation: bone.currentQuat().slice(),
           useQuaternion: bone.useQuaternion,
@@ -95,6 +130,56 @@ export class CharacterRig {
         this.joints.set(bone.name, this.joints.has(bone.name) ? null : bone);
       }
     });
+  }
+
+  /**
+   * Copy a clip between rigs with compatible local joint axes. Construct both rigs
+   * in their rest poses. Returns the new clip name for actor.play().
+   */
+  retargetFrom(source: CharacterRig, clip: string, options: RetargetOptions = {}): string {
+    const matches = source.actor.clips.filter((c) => c.name === clip);
+    if (matches.length !== 1) throw RangeError('Expected one source clip: ' + clip);
+    const name = options.name ?? clip;
+    if (!name.trim() || this.actor.clips.some((c) => c.name === name))
+      throw RangeError('Empty or duplicate animation name: ' + name);
+    const mapping = options.bones ?? {};
+    for (const [key, value] of Object.entries(mapping)) {
+      source.joint(key);
+      if (value !== null) this.joint(value);
+    }
+    const scale = options.translation?.scale ?? 1;
+    if (!Number.isFinite(scale) || scale < 0) throw RangeError('Invalid translation scale');
+    const translated = options.translation && source.joint(options.translation.bone);
+    const tracks: Track[] = [];
+    const owners = new Map<Node3D, Node3D>();
+    for (const track of matches[0].tracks) {
+      const bone = track.node;
+      const from = source.initial.get(bone);
+      if (!from || (track.path !== 'rotation' && !(track.path === 'translation' && bone === translated)))
+        continue;
+      source.joint(bone.name);
+      const key = Object.prototype.hasOwnProperty.call(mapping, bone.name) ? mapping[bone.name] : bone.name;
+      if (key === null || !this.joints.has(key)) continue;
+      const node = this.joint(key);
+      if (!node.matrixAuto) throw RangeError('Fixed target joint: ' + key);
+      if (owners.has(node) && owners.get(node) !== bone) throw RangeError('Multiple bones mapped to ' + key);
+      owners.set(node, bone);
+      const to = this.initial.get(node)!;
+      const values =
+        track.path === 'rotation'
+          ? transferRotation(track, from.rotation, to.rotation)
+          : transferTranslation(track, from.position, to.position, scale);
+      if (!values.every(Number.isFinite)) throw RangeError('Invalid animation values');
+      tracks.push({ ...track, node, times: track.times.slice(), values });
+    }
+    if (!tracks.length) throw RangeError('No matching animation tracks');
+    if (translated && !tracks.some((t) => t.path === 'translation'))
+      throw RangeError('Missing mapped translation track');
+    const result = new Clip(name, tracks, matches[0].duration);
+    this.actor.clips = [...this.actor.clips, result];
+    this.actor.animations = [...this.actor.animations, name];
+    this.actor.player ??= new AnimationPlayer();
+    return name;
   }
 
   /** Unique bone names available on this actor, including any model prefix. */

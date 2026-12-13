@@ -71,7 +71,7 @@ export class Actor3D {
   /** @internal */
   clips: Clip[] = [];
   /** @internal */
-  readonly player?: AnimationPlayer;
+  player?: AnimationPlayer;
   private _radius?: number;
   private _foot?: number;
 

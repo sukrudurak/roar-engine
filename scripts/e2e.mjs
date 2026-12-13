@@ -91,6 +91,13 @@ async function run(name, launcher, contextOpts, base) {
 
     if (launcher === chromium) {
       await page.goto(base + '/rig.html?renderer=webgl');
+      await page.click('[data-feature="Transfer wave"]');
+      await page.waitForFunction(() => {
+        const [left, right] = window.roarGame.scene.heroes;
+        return left.controller.time > 0 && right.controller.time > 0 &&
+          left.actor.player.current.clip.name === 'Wave' &&
+          right.actor.player.current.clip.name === 'Transferred Wave';
+      });
       await page.click('[data-feature="Walk"]');
       await page.click('[data-feature="Reach"]');
       await page.click('[data-feature="Pause"]');

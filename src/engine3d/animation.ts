@@ -17,8 +17,8 @@ export interface Track {
 
 export class Clip {
   readonly duration: number;
-  constructor(public name: string, public tracks: Track[]) {
-    this.duration = tracks.reduce((m, t) => Math.max(m, t.times[t.times.length - 1] ?? 0), 0);
+  constructor(public name: string, public tracks: Track[], minimumDuration = 0) {
+    this.duration = tracks.reduce((m, t) => Math.max(m, t.times[t.times.length - 1] ?? 0), minimumDuration);
   }
 }
 

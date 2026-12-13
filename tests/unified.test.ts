@@ -495,3 +495,99 @@ for (const pose of ['t-pose', 'a-pose']) {
     assert.equal(frames, 60);
   });
 }
+
+test('Retargeting preserves rest offsets, stepped keys and duration on a clipless actor', () => {
+  const source = limb(), target = limb();
+  source.upper.rotation.z = Math.PI / 2;
+  target.upper.name = 'arm';
+  target.upper.rotation.z = -Math.PI / 2;
+  target.mid.position.x = 3;
+  const from = new CharacterRig(source.actor), to = new CharacterRig(target.actor);
+  const h = Math.SQRT1_2;
+  const clip = new Clip('Lift', [
+    { node: source.upper, path: 'rotation', interpolation: 'STEP',
+      times: new Float32Array([0, 1]), values: new Float32Array([0,0,h,h, 0,0,1,0]) },
+    { node: source.mid, path: 'scale', interpolation: 'LINEAR',
+      times: new Float32Array([0, 2]), values: new Float32Array([1,1,1, 2,2,2]) }
+  ]);
+  source.actor.clips.push(clip);
+  from.setRotation('upper', 30, 0, 0);
+  const name = to.retargetFrom(from, 'Lift', { bones: { upper: 'arm' } });
+  assert.deepEqual(target.actor.animations, ['Lift']);
+  const transferred = target.actor.clips[0];
+  assert.equal(transferred.duration, 2);
+  assert.equal(transferred.tracks.length, 1);
+  assert.notEqual(transferred.tracks[0].times, clip.tracks[0].times);
+  assert.notEqual(transferred.tracks[0].values, clip.tracks[0].values);
+  const play = new AnimationController(target.actor, { lift: { clip: name } }).play('lift').pause();
+  play.seek(0.8);
+  assert.ok(Math.abs(to.position('hand').y + 4) < 1e-5);
+  play.seek(1.5);
+  assert.ok(Math.abs(to.position('hand').x - 4) < 1e-5);
+  assert.equal(target.mid.scale.x, 1);
+  assert.equal(cloneTree(target.parent, [transferred]).clips[0].duration, 2);
+});
+
+test('Cubic transfer scales translation tangents without adding rest offsets', () => {
+  const a = limb(), b = limb();
+  a.upper.position.x = 2;
+  b.upper.position.x = 10;
+  b.upper.rotation.z = Math.PI;
+  const from = new CharacterRig(a.actor), to = new CharacterRig(b.actor);
+  a.actor.clips.push(new Clip('Move', [
+    { node: a.upper, path: 'translation', interpolation: 'CUBICSPLINE', times: new Float32Array([0, 1]),
+      values: new Float32Array([0,0,0, 2,0,0, 2,0,0, 0,0,0, 3,0,0, 0,0,0]) },
+    { node: a.upper, path: 'rotation', interpolation: 'CUBICSPLINE', times: new Float32Array([0, 1]),
+      values: new Float32Array([0,0,0,0, 0,0,0,1, 2,0,0,0, 0,0,0,0, 0,0,0,1, 0,0,0,0]) }
+  ]));
+  to.retargetFrom(from, 'Move', { translation: { bone: 'upper', scale: 2 } });
+  b.actor.play('Move');
+  b.actor.player!.seek(0.5);
+  assert.equal(b.upper.position.x, 11.5);
+  assert.ok(Math.abs(b.upper.quaternion[1] - 0.25 / Math.hypot(1, 0.25)) < 1e-5);
+});
+
+test('Invalid retarget mappings fail without installing partial clips', () => {
+  const a = limb(), b = limb();
+  a.actor.clips.push(new Clip('Bend', [a.upper, a.mid].map(node => ({
+    node, path: 'rotation', interpolation: 'LINEAR', times: new Float32Array([0]),
+    values: new Float32Array([0,0,0,1])
+  }))));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Missing'));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { bones: { mid: 'upper' } }));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { bones: { mid: null, upper: null } }));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { bones: { mid: 'typo' } }));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { translation: { bone: 'upper' } }));
+  assert.equal(b.actor.player, undefined);
+  assert.equal(b.actor.clips.length, 0);
+  b.rig.retargetFrom(a.rig, 'Bend');
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend'));
+  assert.deepEqual(b.actor.animations, ['Bend']);
+});
+
+test('A-pose hero plays the T-pose wave without changing either skeleton or original clips', async () => {
+  const [source, target] = await Promise.all(['t-pose', 'a-pose'].map(async pose => {
+    const bytes = readFileSync('demo/public/models/rig/' + pose + '-hero-rigged.glb');
+    const { scene, clips } = await parseGLTF(Uint8Array.from(bytes).buffer);
+    return new Actor3D(scene, clips);
+  }));
+  const from = new CharacterRig(source), to = new CharacterRig(target);
+  const hand = 'mixamorig:RightHand', elbow = 'mixamorig:RightForeArm';
+  const original = target.clips.slice();
+  const start = new Vec3().copy(to.position(hand));
+  const length = start.distanceTo(to.position(elbow));
+  const sourceStart = new Vec3().copy(from.position(hand));
+  const name = to.retargetFrom(from, 'Wave', { name: 'Transferred Wave' });
+  assert.deepEqual(target.clips.slice(0, 3), original);
+  assert.equal(target.clips[3].tracks.length, 22);
+  target.play(name);
+  let moved = false;
+  for (let i = 0; i < 60; i++) {
+    target.step(1 / 30, 0, null);
+    const point = new Vec3().copy(to.position(hand));
+    if (point.distanceTo(start) > 0.05) moved = true;
+    assert.ok(Math.abs(point.distanceTo(to.position(elbow)) - length) < 1e-5);
+  }
+  assert.ok(moved);
+  assert.equal(sourceStart.distanceTo(from.position(hand)), 0);
+});

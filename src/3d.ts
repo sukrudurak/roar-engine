@@ -43,4 +43,4 @@ export type { Stage, StageOptions, Experiment } from './world3d/extensions';
 export type { MeshFormat } from './engine3d/meshExport';
 export type { ControlPoint, SplineAxis, Path3D } from './engine3d/curves';
 export type { Finish } from './engine3d/finish';
-export { CharacterRig, type ReachOptions } from './world3d/CharacterRig';
+export { CharacterRig, type ReachOptions, type RetargetOptions } from './world3d/CharacterRig';

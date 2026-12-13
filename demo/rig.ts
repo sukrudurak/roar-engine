@@ -25,7 +25,12 @@ class RigShow extends Scene3D {
     ] as const) {
       const h = await this.model(`./models/rig/${file}-hero-rigged.glb`, x, 0, 0);
       const rig = new CharacterRig(h);
+      const first = this.heroes[0];
+      const sharedWave = first
+        ? rig.retargetFrom(first.rig, 'Wave', { name: 'Transferred Wave' })
+        : 'Wave';
       const controller = new AnimationController(h, {
+        'Transfer wave': { clip: sharedWave },
         Idle: { clip: 'Idle' },
         Walk: { clip: 'Walk' },
         Wave: { clip: 'Wave' },
@@ -68,7 +73,7 @@ class RigShow extends Scene3D {
       box.appendChild(b);
       return b;
     };
-    for (const name of ['Idle', 'Walk', 'Wave']) {
+    for (const name of ['Idle', 'Walk', 'Wave', 'Transfer wave']) {
       const b = add(name, () => {
         this.heroes.forEach(({ controller }) => {
           controller.play(name, true);

@@ -400,7 +400,7 @@ export function cloneTree(root: Node3D, clips: Clip[]): LoadedModel {
     if ((c instanceof DirectionalLight || c instanceof SpotLight) && (orig instanceof DirectionalLight || orig instanceof SpotLight))
       c.target = map.get(orig.target) ?? copy(orig.target);
   }
-  const newClips = clips.map((cl) => new Clip(cl.name, cl.tracks.map((t) => ({ ...t, node: map.get(t.node) ?? t.node }))));
+  const newClips = clips.map((cl) => new Clip(cl.name, cl.tracks.map((t) => ({ ...t, node: map.get(t.node) ?? t.node })), cl.duration));
   return { scene: out, clips: newClips };
 }
 
