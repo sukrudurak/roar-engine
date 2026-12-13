@@ -207,8 +207,16 @@ class Vale extends Scene3D {
     return { steer: clamp(steer, -1, 1), climb: clamp(climb, -1, 1), flap, fast };
   }
 
-  update(dt: number) {
-    if (this.done) { this.aimCamera(dt); return; }
+  update(frame: number) {
+    // On a slow computer a frame can last a long time. The flight is worked out in small steps (1/30 s at most,
+    // up to 4 a frame), so a dive never jumps through the ground and the game simply runs slower instead.
+    const span = Math.min(frame, 4 / 30);
+    const steps = Math.max(1, Math.ceil(span * 30));
+    for (let i = 0; i < steps && !this.done; i++) this.fly(span / steps);
+    this.aimCamera(span);
+  }
+
+  private fly(dt: number) {
     const want = this.read();
     this.elapsed += dt;
     this.flapClock += dt;
@@ -270,7 +278,6 @@ class Vale extends Scene3D {
     const st: FlightState = fast ? 'Boost' : this.flapClock < 0.4 ? 'Flap' : this.pitch > 8 ? 'Climb' : this.pitch < -8 ? 'Dive' : 'Glide';
     if (st !== this.state) { this.state = st; hud.state(st); }
     hud.frame(this.speed, this.stamina, clamp((START_Z - z) / ROUTE, 0, 1));
-    this.aimCamera(dt);
   }
 
   /** A chase camera: behind and above the bird, wider when fast. */

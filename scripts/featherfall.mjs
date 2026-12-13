@@ -29,7 +29,7 @@ await page.addInitScript(() => {
   window.testPad = pad;
   Object.defineProperty(navigator, 'getGamepads', { value: () => [null, pad] });
 });
-const state = (v, ms = 20000) => page.waitForFunction((x) => document.getElementById('state').textContent === x, v, { timeout: ms }).then(() => true).catch(() => false);
+const state = (v, ms = 45000) => page.waitForFunction((x) => document.getElementById('state').textContent === x, v, { timeout: ms }).then(() => true).catch(() => false);
 const pressed = (id) => page.getAttribute(`#${id}`, 'aria-pressed');
 const load = async () => { await page.goto(url); await page.waitForSelector('#title:not([hidden])', { timeout: 120000 }); };
 const dragDown = async (expect) => {
@@ -38,6 +38,8 @@ const dragDown = async (expect) => {
   return ok && await state('Glide');
 };
 const cdp = await ctx.newCDPSession(page);
+// SLOW=6 makes the browser six times slower, to check the game on a weak computer (as CI machines are).
+if (process.env.SLOW) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
 const touch = (kind, y) => cdp.send('Input.dispatchTouchEvent', { type: kind, touchPoints: y ? [{ x: 640, y }] : [] });
 
 console.log('Featherfall');
@@ -48,7 +50,7 @@ if (pics) await page.screenshot({ path: join(pics, 'title.png') });
 await page.click('#begin');
 check(await state('Glide'), 'the flight starts in a glide');
 
-// Keyboard
+// Keyboard (each check starts from level flight, well above the ground)
 await page.keyboard.down('s'); check(await state('Dive'), 'S dives'); await page.keyboard.up('s');
 await page.keyboard.down('w'); check(await state('Climb'), 'W climbs'); await page.keyboard.up('w');
 await page.keyboard.down('Shift'); check(await state('Boost'), 'Shift is fast flight'); await page.keyboard.up('Shift');
@@ -96,7 +98,7 @@ await button(0, true); check(await state('Flap'), 'controller: A flaps'); await 
 // The flight goes somewhere: start again and glide straight down the valley.
 await page.keyboard.press('Escape'); await page.click('#restart');
 const km = () => page.textContent('#distance').then((t) => parseFloat(t));
-const far = await page.waitForFunction(() => parseFloat(document.getElementById('distance').textContent) >= 0.06, null, { timeout: 90000 }).then(() => true).catch(() => false);
+const far = await page.waitForFunction(() => parseFloat(document.getElementById('distance').textContent) >= 0.06, null, { timeout: 240000 }).then(() => true).catch(() => false);
 check(far, `the bird travels down the valley (${(await km()).toFixed(2)} km so far)`);
 if (pics) await page.screenshot({ path: join(pics, 'valley.png') });
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors[0]}` : ''}`);
