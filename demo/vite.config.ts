@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { wasmBytesVite } from '../scripts/wasm-bytes.mjs';
@@ -8,7 +9,19 @@ import { cspPlugin } from '../scripts/csp.mjs';
 export default defineConfig({
   base: './',
   // Roar Create (create.html) talks to Hugging Face; every other page only to this site.
-  plugins: [wasmBytesVite(), cspPlugin((file: string) => (file.endsWith('create.html')
+  plugins: [{
+    name: 'roar-shape-studio',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, ctx) {
+        if (!ctx.filename.endsWith('/studio.html')) return html;
+        // Serve the same native gallery as the source checkout. Optional lesson files stay local.
+        return readFileSync(new URL('../studio.html', import.meta.url), 'utf8')
+          .replace("'./dist/3d.js'", "'roar-engine/3d'")
+          .replace("!new URLSearchParams(location.search).has('lab')", 'true');
+      },
+    },
+  }, wasmBytesVite(), cspPlugin((file: string) => (file.endsWith('create.html')
     ? { 'connect-src': ['https://huggingface.co', 'https://*.hf.space', 'wss://*.hf.space'], 'img-src': ['https://huggingface.co', 'https://*.hf.space'] }
     : {}))],
   resolve: {
@@ -25,6 +38,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        studio: fileURLToPath(new URL('./studio.html', import.meta.url)),
         coin: fileURLToPath(new URL('./coin.html', import.meta.url)),
         game3d: fileURLToPath(new URL('./3d.html', import.meta.url)),
         toolbox: fileURLToPath(new URL('./toolbox.html', import.meta.url)),

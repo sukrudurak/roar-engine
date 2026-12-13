@@ -280,7 +280,12 @@ export function convertObject(input: unknown, animations?: unknown[]): LoadedMod
       const tracks = clip.tracks.map((track): Track => {
         const match = /^(.*)\.(position|scale|quaternion)$/.exec(track.name);
         if (!match) throw new NeedsAdapter();
-        const target = match[1].replace(/^.*\.bones\[([^\]]+)\]$/, '$1');
+        // Read the final bone selector without backtracking over repeated malformed prefixes.
+        const binding = match[1];
+        const start = binding.lastIndexOf('.bones[');
+        const target = start >= 0 && start + 7 < binding.length - 1 && binding.endsWith(']') &&
+          binding.indexOf(']', start + 7) === binding.length - 1
+          ? binding.slice(start + 7, -1) : binding;
         const node = target ? names.get(target) : root;
         const cubic = track.createInterpolant?.isInterpolantFactoryMethodGLTFCubicSpline;
         const mode = cubic ? 2301 : (track.getInterpolation?.() ?? 2301);

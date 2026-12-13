@@ -89,6 +89,14 @@ async function run(name, launcher, contextOpts, base) {
       check(r.ok() && title.test(await page.title()), `page ${path} opens`);
     }
 
+    if (launcher === chromium) {
+      await page.goto(base + '/studio.html');
+      await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
+      await page.click('#edit');
+      await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
+      check(await page.locator('#surface').isVisible(), 'built Shape Studio opens the native material editor');
+    }
+
     // The device check: 2D and 3D with WebGL 2 must draw correctly in every browser.
     await page.goto(`${base}/check.html`);
     const dc = await page.waitForFunction(() => window.roarCheck, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);

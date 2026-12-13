@@ -53,9 +53,11 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
     timers = new Set<(dt: number) => void>();
   let disposed = false,
     effectRequest = 0;
+  const stageEnded = () => disposed;
   function dispose() {
     if (disposed) return;
     disposed = true;
+    effectRequest++;
     timers.clear();
     for (const resource of resources)
       try {
@@ -149,8 +151,10 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
         const request = ++effectRequest;
         if (renderer instanceof Renderer && next.size && !renderer.postChain) {
           const { PostChain } = await import('./post');
-          if (disposed) throw Error('The stage has ended');
-          if (request !== effectRequest) return api;
+          if (request !== effectRequest) {
+            if (owner.signal.aborted || stageEnded()) throw Error('The stage has ended');
+            return api;
+          }
           renderer.postChain ??= new PostChain(renderer.postHost());
         }
         renderer.glow = glow;

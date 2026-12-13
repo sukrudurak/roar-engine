@@ -3,7 +3,7 @@
 Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
 [docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
 
-## Next (on GitHub, not yet on npm)
+## 0.4.0 — 13 December 2026 · Native 3D and Shape Studio
 
 - Preview screen-space reflections and refraction in two new Shape Studio rooms. Lit glass supports optical thickness in both renderers and GLB transfer. Cinematic mode can combine ambient occlusion and reflections and restore earlier settings on exit.
 - Edit physical materials in Shape Studio and use them in native WebGL and WebGPU scenes. GLB files carry supported surface factors and normal maps. Sun shadows have adjustable softness and WebGPU respects the shadow receiver setting.

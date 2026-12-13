@@ -57,6 +57,12 @@ test('Mesh adoption preserves colours, transforms, bones and stepped animation',
   const clip={name:'rise',tracks:[{name:'joint.position',times:[0,1],values:[0,0,0,0,1,0],getInterpolation:()=>2300}]};
   const model=convertObject({children:[bone,mesh]},[clip])!;
   assert.equal(model.clips[0].tracks[0].node,model.scene.children[0].children[0]);
+  const binding = (name:string) => convertObject({children:[bone]}, [
+    { ...clip, tracks:[{ ...clip.tracks[0], name }] }
+  ]);
+  const named = binding('body.bones[joint].position')!;
+  assert.equal(named.clips[0].tracks[0].node, named.scene.children[0].children[0]);
+  assert.equal(binding('.bones['.repeat(20000) + '.position'), null);
   assert.equal(model.clips[0].tracks[0].interpolation,'STEP');
   assert.equal(convertObject({children:[mesh]}),null);
   assert.throws(()=>convertObject({children:[bone,bone]}));
@@ -148,7 +154,7 @@ test('A copied scene keeps light targets, instance buffers, surface flags and st
  const lights=['Directional','Spot','Ambient','Point','Hemisphere'].map(type=>({isLight:true,['is'+type+'Light']:true,color,groundColor:color,intensity:3,castShadow:true,distance:9,target,angle:.4,penumbra:.2}));
  const source=convertObject({children:[instance,target,...lights]})!.scene;
  const [batch,goal,sun,spot,ambient,point,sky]=cloneTree(source,[]).scene.children[0].children;
- assert.ok(batch instanceof InstancedMesh&&sun instanceof DirectionalLight&&spot instanceof SpotLight&&ambient instanceof AmbientLight&&point instanceof PointLight&&sky instanceof HemisphereLight);
+ assert.ok(batch instanceof InstancedMesh && sun instanceof DirectionalLight && spot instanceof SpotLight && ambient instanceof AmbientLight && point instanceof PointLight && sky instanceof HemisphereLight);
  assert.equal(sun.target,goal);assert.equal(spot.target,goal);assert.equal(point.range,9);assert.equal(spot.angle,.4);
  assert.deepEqual(sky.groundColor,[.2,.3,.7]);assert.equal(sun.castShadow,true);
  assert.equal(batch.matrixAuto,false);assert.equal(batch.instanceColor![3],1);assert.equal(batch.instanceMatrix[28],7);

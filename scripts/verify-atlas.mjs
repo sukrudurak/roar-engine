@@ -35,4 +35,4 @@ try {
    console.log(id,await page.title(), result[1]);
  }
  assert.deepEqual(errors,[]);
-} finally { await browser.close() }
+} finally { await browser.close(); }
