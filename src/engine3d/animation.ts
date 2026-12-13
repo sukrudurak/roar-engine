@@ -66,8 +66,23 @@ interface Action { clip: Clip; time: number; weight: number; target: number; fad
 export class AnimationPlayer {
   private actions: Action[] = [];
   private tmp = new Float32Array(4);
+  paused = false;
+  onFinish?: () => void;
+  get current(): Action | undefined { return this.actions.find(a => a.target === 1); }
+
+  seek(seconds: number): void {
+    const action = this.current;
+    if (!action) return;
+    action.time = Math.max(0, Math.min(seconds, action.clip.duration));
+    action.done = false;
+    action.weight = 1;
+    this.actions = [action];
+    this.pose();
+  }
 
   play(clip: Clip, opts: { loop?: boolean; fade?: number; speed?: number } = {}): void {
+    this.paused = false;
+    this.onFinish = undefined;
     const fade = opts.fade ?? 0.2;
     for (const a of this.actions) { a.target = 0; a.fadeSpeed = fade > 0 ? 1 / fade : Infinity; }
     const existing = this.actions.find((a) => a.clip === clip);
@@ -84,20 +99,28 @@ export class AnimationPlayer {
 
   stop(): void {
     this.actions = [];
+    this.paused = false;
+    this.onFinish = undefined;
   }
 
   update(dt: number): void {
-    if (!this.actions.length) return;
+    if (!this.actions.length || this.paused) return;
+    let completed = false;
     for (const a of this.actions) {
       a.weight += Math.sign(a.target - a.weight) * Math.min(Math.abs(a.target - a.weight), (isFinite(a.fadeSpeed) ? dt * a.fadeSpeed : 1));
       if (!a.done) {
         a.time += dt * a.speed;
         if (a.loop && a.clip.duration > 0) a.time %= a.clip.duration;
-        else if (a.time >= a.clip.duration) { a.time = a.clip.duration; a.done = true; }
+        else if (a.time >= a.clip.duration) { a.time = a.clip.duration; a.done = true; if (a.target === 1) completed = true; }
       }
     }
     this.actions = this.actions.filter((a) => a.weight > 0 || a.target > 0);
 
+    this.pose();
+    if (completed) this.onFinish?.();
+  }
+
+  private pose(): void {
     // Blend every action into the nodes, by weight.
     const total = this.actions.reduce((s, a) => s + a.weight, 0) || 1;
     const seen = new Map<string, { node: Node3D; path: TrackPath; sum: Float32Array; w: number }>();

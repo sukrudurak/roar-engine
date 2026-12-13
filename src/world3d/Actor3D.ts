@@ -70,7 +70,8 @@ export class Actor3D {
   readonly obj: Node3D;
   /** @internal */
   clips: Clip[] = [];
-  private player?: AnimationPlayer;
+  /** @internal */
+  readonly player?: AnimationPlayer;
   private _radius?: number;
   private _foot?: number;
 

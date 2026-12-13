@@ -136,7 +136,7 @@ try {
   );
   if (!process.argv.includes('--native') && !process.env.NATIVE_ONLY) {
     const result = await page.evaluate(async () => {
-      const { Scene3D, Actor3D } = await import('/dist/3d.js');
+      const { Scene3D, Actor3D, AnimationController } = await import('/dist/3d.js');
       const { Group, Mesh, BoxGeometry, MeshStandardMaterial, AnimationClip, VectorKeyframeTrack } = await import(
         '/graphics/index.js'
       );
@@ -153,6 +153,17 @@ try {
       actor.step(0.25, 0, null);
       if (actor.obj.children[0].children[0].position.y !== 0.25)
         throw Error('Imported clip did not move its target');
+      const controller = new AnimationController(actor, {
+        rise: { clip: 'Rise', next: 'rest' },
+        rest: { clip: 'Rise', loop: false, fade: 0 },
+      });
+      controller.play('rise').pause().seek(0.75);
+      actor.step(0.5, 0, null);
+      if (actor.obj.children[0].children[0].position.y !== 0.75)
+        throw Error('The controller did not hold the selected pose');
+      controller.resume();
+      actor.step(0.25, 0, null);
+      if (controller.state !== 'rest') throw Error('The controller did not advance to the next state');
       let meshes = 0;
       actor.obj.traverse((n) => {
         if (n.geometry) meshes++;

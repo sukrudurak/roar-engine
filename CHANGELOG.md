@@ -3,6 +3,10 @@
 Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
 [docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
 
+## Next
+
+- Control imported animation clips with named states, automatic transitions, crossfades, pause, resume and immediate pose selection. See [STUDIO.md](STUDIO.md).
+
 ## 0.4.0 — 13 December 2026 · Native 3D and Shape Studio
 
 - Preview screen-space reflections and refraction in two new Shape Studio rooms. Lit glass supports optical thickness in both renderers and GLB transfer. Cinematic mode can combine ambient occlusion and reflections and restore earlier settings on exit.

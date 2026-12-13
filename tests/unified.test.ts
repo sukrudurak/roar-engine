@@ -314,3 +314,84 @@ test('Screen-space reflections use valid distances and run before focus and grad
   assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('focus'));
   assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('grade'));
 });
+
+import { Actor3D } from '../src/world3d/Actor3D';
+import { AnimationController } from '../src/world3d/AnimationController';
+
+function animatedActor() {
+  const bone = new Node3D();
+  const clips = ['Idle', 'Run', 'Jump'].map((name, i) => new Clip(name, [{
+    node: bone, path: 'translation', interpolation: 'LINEAR',
+    times: new Float32Array([0, 1]), values: new Float32Array([0, 0, 0, i * 10, 0, 0]),
+  }]));
+  const actor = new Actor3D(new Node3D(), clips);
+  const controller = new AnimationController(actor, {
+    idle: { clip: 'Idle', fade: 0 },
+    run: { clip: 'Run', speed: 2, fade: 0.5 },
+    jump: { clip: 'Jump', next: 'idle', fade: 0 },
+    hold: { clip: 'Jump', loop: false, fade: 0 },
+  });
+  return { actor, bone, controller, tick: (dt: number) => actor.step(dt, 0, null) };
+}
+
+test('Character states crossfade and repeated input preserves playback time', () => {
+  const { controller: c, tick, bone } = animatedActor();
+  assert.equal(c.state, null);
+  c.play('idle');
+  tick(0.1);
+  c.play('run');
+  tick(0.25);
+  assert.equal(bone.position.x, 2.5);
+  assert.equal(c.play('run').time, 0.5);
+  assert.equal(c.duration, 1);
+  tick(0.25);
+  assert.equal(c.time, 0);
+  c.pause().seek(0.7);
+  tick(0.8);
+  assert.equal(c.paused, true);
+  assert.equal(bone.position.x, 7);
+  c.resume();
+  tick(0.05);
+  assert.equal(bone.position.x, 8);
+  assert.equal(c.play('run', true).time, 0);
+  assert.equal(c.stop().state, null);
+});
+
+test('Single plays finish once and direct calls cancel automatic transitions', () => {
+  const { controller: c, tick, actor, bone } = animatedActor();
+  actor.physicsDriven = true;
+  c.play('jump');
+  tick(1);
+  assert.equal(c.state, 'idle');
+  tick(0.1);
+  assert.equal(bone.position.x, 0);
+  c.play('hold');
+  tick(2);
+  assert.equal(c.finished, true);
+  assert.equal(bone.position.x, 20);
+  assert.equal(c.seek(-1).time, 0);
+  assert.equal(c.seek(2).time, 1);
+  c.play('jump').pause();
+  actor.play('Run', { fade: 0 });
+  c.stop();
+  tick(1.5);
+  assert.equal(c.state, null);
+  assert.equal(bone.position.x, 5);
+  c.play('jump');
+  tick(0.95);
+  c.play('run');
+  tick(0.1);
+  assert.equal(c.state, 'run');
+});
+
+test('Invalid character states fail before changing the active clip', () => {
+  const { controller: c, actor } = animatedActor();
+  c.play('idle');
+  for (const state of [{ clip: 'Missing' }, { clip: 'Idle', speed: NaN }, { clip: 'Idle', fade: -1 },
+    { clip: 'Idle', next: 'missing' }, { clip: 'Idle', next: 'idle', loop: true }]) {
+    assert.throws(() => new AnimationController(actor, { idle: state }), RangeError);
+  }
+  assert.throws(() => c.play('missing'), RangeError);
+  assert.throws(() => c.seek(Infinity), RangeError);
+  assert.equal(c.state, 'idle');
+});

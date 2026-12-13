@@ -248,3 +248,22 @@ node scripts/optional/prepare.mjs
 After building, run `npm run check`, `npm run coverage`, `npm run coverage:check` and `npm run check:native`. The last command inspects the npm payload and runs the engine with only dist available.
 
 Install Chromium with `npx playwright install chromium`. Run `npm run test:native:browser` for the gallery. With both sets of optional files prepared, run `npm run test:studio` and `npm run test:studio:browser`. The browser scripts start and stop their own local server. A successful module import does not establish native feature parity.
+
+## Character animation states
+
+Import `AnimationController` from `roar-engine/3d`. Check `actor.animations` for the exact clip names in your model. This example assumes it has Idle, Run and Jump clips.
+
+```js
+const movement = new AnimationController(actor, {
+  idle: { clip: 'Idle' },
+  run: { clip: 'Run', fade: 0.15, speed: 1.2 },
+  jump: { clip: 'Jump', next: 'idle' }
+});
+movement.play('idle');
+```
+
+Call `movement.play('run')` when movement begins. Repeating the same state keeps its current time. Use `movement.play('run', true)` for an explicit restart. A jump with a next state plays once and then returns to idle. Calling another state interrupts the jump. If you check movement on every frame, skip that check during a jump you want to finish.
+
+The actor already advances playback. For a pose preview use `movement.pause().seek(0.4)` to show the pose at 0.4 seconds. Seeking ends any current crossfade and clamps the time to the clip length. Call `movement.resume()` to continue. A state with `loop: false` and no next state holds the final pose. Inspect `state`, `time`, `duration`, `paused` and `finished` to update your interface.
+
+Calling `actor.play()` or `actor.stop()` directly releases the controller. A controller that has lost control cannot pause or stop another controller's playback.
