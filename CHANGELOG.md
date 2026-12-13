@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Trigger sounds, effects and gameplay callbacks at named animation markers. Try Stride in the Rig demo to see footstep events.
 - Blend looping animations by speed and heading while preserving stride timing, root motion and masked layers. Try Speed in the Rig demo.
 - Blend independent animation clips on selected bones. Try Walk with Arm wave in the Rig demo.
 - Drive character movement from animation translation tracks with optional root motion. Try Stride in the Rig demo.

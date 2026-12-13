@@ -7,6 +7,7 @@ import { AnimationController, CharacterRig, Game3D, Scene3D, type Actor3D } from
 class RigShow extends Scene3D {
   heroes: { actor: Actor3D; controller: AnimationController; rig: CharacterRig; marker: Actor3D }[] = [];
   reaching = false;
+  private steps = 0;
   scrubber = document.querySelector<HTMLInputElement>('#timeline')!;
 
   update() {
@@ -53,6 +54,31 @@ class RigShow extends Scene3D {
           { clip: 'Walk', speed: 2, rate: 1.6 },
         ])
         .play('Idle');
+      for (const [side, phase] of [
+        ['Left', 0.1],
+        ['Right', 0.6],
+      ] as const) {
+        const pulse = this.sphere(0, 0, 0, 1, { color: '#3ee6b0', unlit: true, shadows: false });
+        pulse.visible = false;
+        let remaining = 0;
+        pulse.onUpdate = (dt) => {
+          remaining = Math.max(0, remaining - dt);
+          pulse.visible = remaining > 0;
+          const radius = 0.09 + (0.24 - remaining) * 0.38;
+          pulse.obj.scale.set(radius, 0.008, radius);
+        };
+        for (const state of ['Walk', 'Stride', 'Locomotion']) {
+          controller.onMarker(state, side, phase, (event) => {
+            if (state === 'Locomotion' && !controller.blendWeights.Walk) return;
+            const foot = rig.position('mixamorig:' + side + 'Foot');
+            pulse.moveTo(foot.x, 0.01, foot.z);
+            remaining = 0.24;
+            if (!first) {
+              document.getElementById('steps')!.textContent = event.name + ' foot · ' + ++this.steps;
+            }
+          });
+        }
+      }
       const marker = this.sphere(0, 0, 0, 0.05, { color: '#ff8046', unlit: true, shadows: false });
       marker.visible = false;
       h.onUpdate = () => {

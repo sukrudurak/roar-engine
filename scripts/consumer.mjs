@@ -75,7 +75,7 @@ check(v.out.trim() === 'same', `VERSION matches the package version (${v.out.tri
 
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
-import { AnimationController, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
+import { AnimationController, type AnimationMarker, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
 class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } update(dt: number) { this.input.axisX() * dt; } }
 class World extends Scene3D {
   async create() {
@@ -94,6 +94,11 @@ class World extends Scene3D {
       movement.stopLayer('arm');
       movement.defineBlend('move', [{ clip, speed: 0 }, { clip, speed: 2, direction: 90, rate: 1.5 }]);
       const weights: Readonly<Record<string, number>> = movement.blend('move', 1, 45).blendWeights;
+      const unsubscribe = movement.onMarker('move', 'step', 0.5, (event: AnimationMarker) => {
+        const seconds: number = event.time;
+        void seconds;
+      });
+      unsubscribe();
       void weights;
       void elapsed;
     }

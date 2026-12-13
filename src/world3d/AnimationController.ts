@@ -1,3 +1,4 @@
+import { AnimationMarkers, type AnimationMarker } from './animationMarkers';
 import { BlendTree, type BlendPoint } from './blendTree';
 import { AnimationLayers, type AnimationLayerOptions } from './animationLayers';
 import { rootMotion, type RootMotionOptions } from './rootMotion';
@@ -23,6 +24,7 @@ export interface AnimationState {
 export class AnimationController {
   private readonly states = new Map<string, AnimationState>();
   private active?: string;
+  private readonly markers = new AnimationMarkers();
   private readonly trees = new Map<string, BlendTree>();
   private mix?: ReturnType<BlendTree['evaluate']>;
   private layers?: AnimationLayers;
@@ -53,6 +55,20 @@ export class AnimationController {
     return this.actor.player?.onFinish === this.advance ? (this.active ?? null) : null;
   }
 
+  /**
+   * Trigger a callback when playback crosses a fraction of a state or blend cycle.
+   * Returns an unsubscribe function. Seeking never emits markers.
+   */
+  onMarker(
+    state: string,
+    name: string,
+    phase: number,
+    callback: (event: AnimationMarker) => void,
+  ): () => void {
+    if (!this.states.has(state) && !this.trees.has(state)) throw RangeError('Unknown marker state: ' + state);
+    return this.markers.add(state, name, phase, callback);
+  }
+
   /** Register a speed or directional blend tree. The name must be unique on this controller. */
   defineBlend(name: string, points: readonly BlendPoint[]): this {
     if (!name.trim() || this.states.has(name) || this.trees.has(name))
@@ -73,6 +89,7 @@ export class AnimationController {
       this.layers = undefined;
       player.stop();
     }
+    if (!same) this.markers.reset(true);
     this.active = name;
     this.mix = mix;
     player.onFinish = this.advance;
@@ -123,6 +140,7 @@ export class AnimationController {
     if (!state) throw RangeError('Unknown animation state ' + name);
     if (this.state === name && !restart) return this;
     if (!this.state) this.layers = undefined;
+    this.markers.reset(true);
     this.mix = undefined;
     this.actor.play(state.clip, state);
     this.active = name;
@@ -136,12 +154,21 @@ export class AnimationController {
     const player = this.actor.player!;
     const layers = this.layers;
     player.beforePose = layers?.restore;
-    player.onPose = layers
-      ? (actions, seeking, dt) => {
-          this.motion?.(actions, seeking);
-          if (this.state) layers.draw(dt, seeking ? this.time : undefined);
-        }
-      : this.motion;
+    player.onPose = (actions, seeking, dt) => {
+      const revision = this.markers.revision;
+      const action = this.mix?.actions[0] ?? player.current;
+      this.motion?.(actions, seeking);
+      if (!this.state || revision !== this.markers.revision) return;
+      layers?.draw(dt, seeking ? this.time : undefined);
+      if (!seeking && dt > 0 && action) {
+        this.markers.dispatch(
+          this.state,
+          action,
+          this.duration,
+          () => !!this.state && revision === this.markers.revision,
+        );
+      }
+    };
   }
 
   /** Start or replace a named override after starting the base state. Later layers take priority. */
@@ -184,6 +211,7 @@ export class AnimationController {
   /** Show a pose immediately. Seeking ends any crossfade and preserves pause. */
   seek(seconds: number): this {
     if (!Number.isFinite(seconds)) throw RangeError('Invalid animation time');
+    if (this.state) this.markers.reset(false);
     if (this.state && this.mix) this.showMix(Math.max(0, Math.min(seconds, this.duration)));
     else if (this.state) this.actor.player!.seek(seconds);
     return this;
@@ -195,6 +223,8 @@ export class AnimationController {
   }
 
   private readonly advance = () => {
+    // An end marker may already have switched state, restarted or sought.
+    if (!this.finished) return;
     const next = this.states.get(this.active!)?.next;
     if (next !== undefined) this.play(next, true);
   };

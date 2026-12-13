@@ -893,3 +893,113 @@ test('Blend validation is atomic and direct playback takes back control', () => 
   assert.equal(controller.state, null);
   assert.equal(actor.player!.current!.time, 0.25);
 });
+
+test('Markers follow speed across multiple cycles and keep end before start at seams', () => {
+  const { controller, tick } = animatedActor();
+  const seen: string[] = [];
+  for (const [name, phase] of [['end', 1], ['right', 0.75], ['left', 0.25], ['start', 0]] as const) {
+    controller.onMarker('run', name, phase, e => {
+      assert.equal(e.state, 'run');
+      assert.equal(e.time, phase);
+      seen.push(e.name);
+    });
+  }
+  controller.play('run');
+  tick(0);
+  assert.deepEqual(seen, []);
+  tick(1.125);
+  assert.deepEqual(seen, ['start','left','right','end','start','left','right','end','start','left']);
+  controller.play('run');
+  tick(0.01);
+  assert.equal(seen.length, 10);
+  controller.play('run', true);
+  tick(0.01);
+  assert.equal(seen.at(-1), 'start');
+});
+
+test('Seeking, pausing and fading out do not replay markers', () => {
+  const { controller, actor, tick } = animatedActor();
+  const events: string[] = [];
+  controller.onMarker('idle', 'old', 0.5, e => events.push(e.name));
+  controller.onMarker('run', 'step', 0.5, e => events.push(e.name));
+  controller.play('idle');
+  tick(0.4);
+  controller.play('run');
+  tick(0.15);
+  controller.pause().seek(0.75);
+  tick(1);
+  controller.seek(0.5).resume();
+  tick(0.01);
+  assert.deepEqual(events, []);
+  controller.seek(0.25);
+  tick(0.125);
+  assert.deepEqual(events, ['step']);
+  actor.play('Run');
+  tick(0.5);
+  assert.deepEqual(events, ['step']);
+});
+
+test('A blend emits one marker per crossing after root movement and arm posing', () => {
+  const { controller, actor, arm, tick } = layeredActor();
+  const times: number[] = [];
+  controller.defineBlend('move', [{ clip: 'Idle', speed: 0 }, { clip: 'Run', speed: 1, rate: 2 }]);
+  controller.onMarker('move', 'step', 0.5, e => {
+    times.push(e.time);
+    assert.ok(actor.x > 0);
+    assert.ok(arm.position.x > 10);
+  });
+  controller.blend('move', 0.5).playLayer('arm', { clip: 'Gesture', bones: ['Arm'] });
+  tick(0.375);
+  assert.deepEqual(times, [0.375]);
+  controller.blend('move', 1);
+  tick(0.5);
+  assert.deepEqual(times, [0.375, 0.25]);
+});
+
+test('Marker callbacks can unsubscribe, switch states and replace automatic transitions', () => {
+  const { controller, tick } = animatedActor();
+  const events: string[] = [];
+  controller.onMarker('jump', 'landing', 1, e => {
+    events.push(e.name);
+    controller.play('jump', true);
+  });
+  controller.onMarker('jump', 'stale', 1, e => events.push(e.name));
+  controller.play('jump');
+  tick(1);
+  assert.equal(controller.state, 'jump');
+  assert.equal(controller.time, 0);
+  assert.deepEqual(events, ['landing']);
+  const remove = controller.onMarker('jump', 'switch', 0.25, e => {
+    events.push(e.name);
+    remove();
+    controller.play('hold');
+  });
+  tick(0.75);
+  assert.equal(controller.state, 'hold');
+  remove();
+  controller.onMarker('hold', 'done', 1, e => events.push(e.name));
+  tick(2);
+  tick(1);
+  assert.deepEqual(events, ['landing', 'switch', 'done']);
+});
+
+test('Marker registration validates inputs and handles listener edits during dispatch', () => {
+  const { controller, tick } = animatedActor();
+  const seen: string[] = [];
+  const push = (e: { name: string }) => seen.push(e.name);
+  assert.throws(() => controller.onMarker('missing', 'test', 0, push));
+  assert.throws(() => controller.onMarker('run', ' ', 0, push));
+  for (const phase of [-1, NaN, Infinity, 1.1]) assert.throws(() => controller.onMarker('run', 'bad', phase, push));
+  const once = controller.onMarker('idle', 'first', 0.2, e => {
+    push(e);
+    cancel();
+    once();
+    controller.onMarker('idle', 'new', 0.4, push);
+  });
+  const cancel = controller.onMarker('idle', 'second', 0.2, push);
+  controller.play('idle');
+  tick(0.5);
+  assert.deepEqual(seen, ['first']);
+  tick(1);
+  assert.deepEqual(seen, ['first', 'new']);
+});

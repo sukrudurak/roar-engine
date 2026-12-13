@@ -96,6 +96,7 @@ async function run(name, launcher, contextOpts, base) {
       check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ actor, rig }) =>
         Math.abs(actor.z - 1.2) < 0.0001 && Math.abs(rig.position('mixamorig:Hips').z - actor.z) < 0.01)),
         'both characters move 1.2 units without doubling hip travel');
+      check(await page.locator('#steps').textContent() === 'Right foot · 2', 'one stride emits both footsteps in order');
       await page.click('[data-feature="Transfer wave"]');
       await page.waitForFunction(() => {
         const [left, right] = window.roarGame.scene.heroes;
@@ -107,6 +108,7 @@ async function run(name, launcher, contextOpts, base) {
       await page.click('[data-feature="Arm wave"]');
       await page.click('[data-feature="Reach"]');
       await page.click('[data-feature="Pause"]');
+      const stepsBeforeSeek = await page.locator('#steps').textContent();
       await page.locator('#timeline').fill('0.5');
       await page.waitForFunction(() => {
         const heroes = window.roarGame.scene.heroes;
@@ -117,6 +119,7 @@ async function run(name, launcher, contextOpts, base) {
             Math.hypot(p.x - marker.x, p.y - marker.y, p.z - marker.z) < 0.0001;
         });
       });
+      check(await page.locator('#steps').textContent() === stepsBeforeSeek, 'scrubbing emits no footsteps');
       const joints = () => page.evaluate(() => window.roarGame.scene.heroes.map(({ rig }) => {
         const { x, y, z } = rig.position('mixamorig:RightHand');
         const foot = rig.position('mixamorig:RightFoot');

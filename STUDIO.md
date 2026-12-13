@@ -407,3 +407,29 @@ movement.blend('strafe', 2, -45);
 The last call blends Left and Forward equally. Headings wrap around 360 degrees. Roar blends neighbouring directions at each speed before mixing the two nearest speed thresholds. The optional `rate` changes a clip's playback rate. The blended cycle duration is the weighted average of the adjusted clip durations.
 
 A blend tree needs at least two distinct speed and direction pairs. Each clip must have a positive duration. Register transferred clips before defining a tree. The speed and heading inputs choose poses. Move the actor through your game code or use root motion with clips that contain travel. Selecting a new tree starts its cycle at zero. Use `play()` to return to a named animation state.
+
+### Trigger events during playback
+
+In the Rig demo select **Stride**. Each foot produces a green pulse and the counter records two steps per stride for the first character. Pause and drag the timeline. Changing the preview pose leaves the count unchanged.
+
+Register markers against a state name or a blend tree after defining it. The phase is a fraction of one cycle. In this example the left foot lands 10% of the way through Walk and the right foot lands at 60%. Choose phases that match the animation you use.
+
+```ts
+import { AnimationController, type AnimationMarker } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, { walk: { clip: 'Walk' } });
+function step(event: AnimationMarker) {
+  console.log(event.name, event.state, event.time);
+  // Play a sound or emit dust at the foot here.
+}
+const removeLeft = movement.onMarker('walk', 'left', 0.1, step);
+const removeRight = movement.onMarker('walk', 'right', 0.6, step);
+movement.play('walk');
+```
+
+Call `removeLeft()` and `removeRight()` to unsubscribe. Registrations survive stopping and replaying the controller. Only the active base state or tree generates markers. A tree uses one shared cycle regardless of how many clips contribute. Outgoing clips and masked layers do not add extra steps.
+
+- Phase 0 fires on the first positive playback step and at the start of each loop. Phase 1 fires at the end, before the next phase 0. Register just one of those phases for a single event at each loop boundary.
+- Pausing, seeking and adjusting blend weights emit no markers. Playback resumes from the new position.
+- Callbacks run after root motion and masked layers update, before automatic state transitions. Starting a new state or seeking in a callback cancels remaining events from the old timeline.
+- If a frame crosses several markers, callbacks run in order using the frame's final pose. The event's `time` is the marker position in seconds within the cycle. After an extreme time jump Roar processes at most the last 256 complete cycles and the current partial cycle.
