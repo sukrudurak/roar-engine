@@ -26,15 +26,27 @@ class RigShow extends Scene3D {
       const h = await this.model(`./models/rig/${file}-hero-rigged.glb`, x, 0, 0);
       const rig = new CharacterRig(h);
       const first = this.heroes[0];
-      const sharedWave = first
-        ? rig.retargetFrom(first.rig, 'Wave', { name: 'Transferred Wave' })
-        : 'Wave';
-      const controller = new AnimationController(h, {
-        'Transfer wave': { clip: sharedWave },
-        Idle: { clip: 'Idle' },
-        Walk: { clip: 'Walk' },
-        Wave: { clip: 'Wave' },
-      }).play('Idle');
+      const sharedWave = first ? rig.retargetFrom(first.rig, 'Wave', { name: 'Transferred Wave' }) : 'Wave';
+      // Author a separate one-cycle example from the in-place Walk. The original clip stays intact.
+      const bone = 'mixamorig:Hips';
+      const stride = rig.retargetFrom(rig, 'Walk', { name: 'Stride', translation: { bone } });
+      const clip = h.clips.find((c) => c.name === stride)!;
+      const hips = clip.tracks.find((t) => t.path === 'translation')!;
+      hips.interpolation = 'LINEAR';
+      hips.times = new Float32Array([0, clip.duration]);
+      const { x: hx, y: hy, z: hz } = hips.node.position;
+      hips.values = new Float32Array([hx, hy, hz, hx, hy, hz + 1.2]);
+      const controller = new AnimationController(
+        h,
+        {
+          Stride: { clip: stride, loop: false, fade: 0 },
+          'Transfer wave': { clip: sharedWave },
+          Idle: { clip: 'Idle' },
+          Walk: { clip: 'Walk' },
+          Wave: { clip: 'Wave' },
+        },
+        { bone, axes: 'z' },
+      ).play('Idle');
       const marker = this.sphere(0, 0, 0, 0.05, { color: '#ff8046', unlit: true, shadows: false });
       marker.visible = false;
       h.onUpdate = () => {
@@ -73,9 +85,11 @@ class RigShow extends Scene3D {
       box.appendChild(b);
       return b;
     };
-    for (const name of ['Idle', 'Walk', 'Wave', 'Transfer wave']) {
+    for (const name of ['Idle', 'Walk', 'Wave', 'Transfer wave', 'Stride']) {
       const b = add(name, () => {
-        this.heroes.forEach(({ controller }) => {
+        this.heroes.forEach(({ actor, controller }) => {
+          if (controller.state === 'Stride') controller.stop();
+          actor.z = 0;
           controller.play(name, true);
           if (paused) controller.pause().seek(0);
         });

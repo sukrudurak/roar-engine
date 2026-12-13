@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Drive character movement from animation translation tracks with optional root motion. Try Stride in the Rig demo.
 - Transfer animation clips between compatible skeletons with different proportions. Try Transfer wave in the Rig demo.
 - Pose named bones and guide hands or feet towards world targets with native two-bone inverse kinematics. Try Reach in the Rig demo.
 - Control imported animation clips with named states, automatic transitions, crossfades, pause, resume and immediate pose selection. See [STUDIO.md](STUDIO.md).

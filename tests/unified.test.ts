@@ -591,3 +591,99 @@ test('A-pose hero plays the T-pose wave without changing either skeleton or orig
   assert.ok(moved);
   assert.equal(sourceStart.distanceTo(from.position(hand)), 0);
 });
+
+function rootFixture() {
+  const { actor, bone, tick } = animatedActor();
+  bone.name = 'Hips';
+  actor.obj.add(bone);
+  bone.position.set(1, 2, 3);
+  actor.clips[1].tracks[0].values.set([11, 2, -5, 21, 6, -3]);
+  const states = {
+    run: { clip: 'Run', speed: 2, fade: 0 },
+    jump: { clip: 'Jump', next: 'idle', fade: 0.5 },
+    idle: { clip: 'Idle', fade: 0 },
+  };
+  const controller = new AnimationController(actor, states, { bone: 'Hips' });
+  return { actor, bone, tick, controller, states };
+}
+
+test('Root motion counts complete cycles and keeps vertical bob on the skeleton', () => {
+  const { actor, bone, tick, controller } = rootFixture();
+  controller.play('run');
+  tick(1.125);
+  assert.deepEqual([actor.x, actor.y, actor.z], [22.5, 0, 4.5]);
+  assert.deepEqual([bone.position.x, bone.position.y, bone.position.z], [1, 3, 3]);
+  tick(0.375);
+  assert.deepEqual([actor.x, actor.z], [30, 6]);
+  controller.pause().seek(0.75);
+  tick(1);
+  assert.equal(actor.x, 30);
+  assert.equal(bone.position.x, 1);
+  controller.resume();
+  tick(0.25);
+  assert.equal(actor.x, 35);
+  controller.play('run', true);
+  tick(0.125);
+  assert.equal(actor.x, 37.5);
+  actor.play('Run', { fade: 0 });
+  tick(0.5);
+  assert.equal(actor.x, 37.5);
+  assert.equal(bone.position.x, 16);
+});
+
+test('Root motion blends displacement across unrelated offsets and finishes once', () => {
+  const { actor, controller, tick } = rootFixture();
+  controller.play('run');
+  tick(0.125);
+  controller.play('jump');
+  tick(0.25);
+  assert.equal(actor.x, 7.5);
+  assert.equal(actor.z, 1);
+  tick(1);
+  assert.equal(actor.x, 22.5);
+  assert.equal(controller.state, 'idle');
+  tick(1);
+  assert.equal(actor.x, 22.5);
+  controller.stop();
+  tick(1);
+  assert.equal(actor.x, 22.5);
+});
+
+test('Root motion follows nested orientation and scale without adding parent offsets', () => {
+  const { actor, bone, tick, states } = rootFixture();
+  const pivot = new Node3D();
+  pivot.position.set(40, 50, 60);
+  pivot.rotation.z = Math.PI / 2;
+  actor.obj.add(pivot);
+  pivot.add(bone);
+  actor.scale = 2;
+  actor.x = 100;
+  new AnimationController(actor, states, { bone: 'Hips', axes: 'xyz' }).play('run');
+  tick(0.25);
+  assert.ok(Math.abs(actor.x - 96) < 1e-5);
+  assert.ok(Math.abs(actor.y - 10) < 1e-5);
+  assert.equal(actor.z, 2);
+  assert.equal(bone.position.y, 2);
+});
+
+test('Root motion supports custom physics handling and rejects invalid roots', () => {
+  const { actor, states, tick } = rootFixture();
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Unknown' }));
+  const other = new Node3D();
+  other.name = 'Other';
+  actor.obj.add(other);
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Other' }), /translation/);
+  actor.physicsDriven = true;
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Hips' }), /Physics/);
+  const steps: number[] = [];
+  const control = new AnimationController(actor, states, {
+    bone: 'Hips', axes: 'y', apply: d => steps.push(d.y)
+  }).play('run');
+  tick(0.25);
+  control.pause().seek(0.8);
+  tick(0.25);
+  assert.deepEqual(steps, [2]);
+  assert.equal(actor.y, 0);
+  other.name = 'Hips';
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Hips' }), /movable/);
+});

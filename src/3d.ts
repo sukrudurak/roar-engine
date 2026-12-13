@@ -22,6 +22,7 @@ export {
   type ParticleOptions,
 } from './world3d/Scene3D';
 export { AnimationController, type AnimationState } from './world3d/AnimationController';
+export type { RootMotionOptions } from './world3d/rootMotion';
 export { Actor3D, type Vec3 } from './world3d/Actor3D';
 export type { GrassOptions, LeavesOptions, ClothOptions } from './world3d/nature';
 export type { Body3D, Body3DOptions, PhysicsWorld3D, Physics3DOptions, Joint3D, Joint3DOptions, JointKind, Car3D, CarOptions } from './world3d/physics3d';

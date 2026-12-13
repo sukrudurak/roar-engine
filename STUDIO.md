@@ -320,3 +320,26 @@ secondActor.play(walk);
 ```
 
 The optional translation needs a matching position track. It moves the specified joint inside the model. It does not move the actor through the scene. Use rigs with compatible local axes and corresponding joint roles. Name mapping alone cannot correct reversed axes or guarantee foot contact. Missing clips, duplicate destination clip names, conflicting mappings and transfers with no usable tracks raise a `RangeError` before changing the receiving actor.
+
+### Move a character with root motion
+
+Select **Stride** in the Rig demo. The original Walk animation cycles in place. Stride is a separate copy with a hip track that travels 1.2 units forwards. Each character moves that distance once. Selecting another clip resets the demo positions.
+
+To use motion already recorded in a model, pass a third argument to `AnimationController`. Create the controller in the rest pose after importing or transferring all clips. Choose a uniquely named descendant of the actor with a translation track.
+
+```ts
+import { AnimationController } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, {
+  idle: { clip: 'Idle' },
+  run: { clip: 'Run' }
+}, { bone: 'mixamorig:Hips', axes: 'xz' });
+
+movement.play('run');
+```
+
+Roar measures the change in the selected local channels each frame and returns those channels to their rest values on the bone. The actor moves according to its orientation and scale. The default `xz` keeps vertical bobbing in the skeleton. Select `x`, `y`, `z` or `xyz` to choose other channels. Rotation remains in the pose. An in-place cycle produces no net travel.
+
+Loop boundaries preserve the distance travelled. During crossfades Roar blends each clip's displacement by its current weight. A clip without the selected track contributes zero. Pausing and seeking change no actor coordinates. Direct calls to `actor.play()` or `actor.stop()` release the controller and its root motion.
+
+For a physics-driven actor, supply an `apply(delta)` callback in the same options object. It receives a displacement in the actor parent's coordinates each playback step. Pass that displacement to your movement or collision system. The callback takes responsibility for movement. Avoid applying a second velocity or gravity along a channel already driven by the clip.

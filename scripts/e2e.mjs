@@ -91,6 +91,11 @@ async function run(name, launcher, contextOpts, base) {
 
     if (launcher === chromium) {
       await page.goto(base + '/rig.html?renderer=webgl');
+      await page.click('[data-feature="Stride"]');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({ controller }) => controller.finished));
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ actor, rig }) =>
+        Math.abs(actor.z - 1.2) < 0.0001 && Math.abs(rig.position('mixamorig:Hips').z - actor.z) < 0.01)),
+        'both characters move 1.2 units without doubling hip travel');
       await page.click('[data-feature="Transfer wave"]');
       await page.waitForFunction(() => {
         const [left, right] = window.roarGame.scene.heroes;

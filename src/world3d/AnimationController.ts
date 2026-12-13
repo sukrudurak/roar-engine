@@ -1,3 +1,4 @@
+import { rootMotion, type RootMotionOptions } from './rootMotion';
 import type { Actor3D } from './Actor3D';
 
 /** A named character action linked to a clip in a model. Times are in seconds. */
@@ -20,11 +21,14 @@ export interface AnimationState {
 export class AnimationController {
   private readonly states = new Map<string, AnimationState>();
   private active?: string;
+  private readonly motion?: ReturnType<typeof rootMotion>;
 
   constructor(
     private readonly actor: Actor3D,
     states: Record<string, AnimationState>,
+    motion?: RootMotionOptions,
   ) {
+    if (motion) this.motion = rootMotion(actor, motion);
     for (const [name, state] of Object.entries(states)) {
       if (!name || !actor.clips.some((clip) => clip.name === state.clip))
         throw RangeError('Unknown animation clip for state ' + name + ' on this actor');
@@ -66,6 +70,7 @@ export class AnimationController {
     this.actor.play(state.clip, state);
     this.active = name;
     this.actor.player!.onFinish = this.advance;
+    this.actor.player!.onPose = this.motion;
     return this;
   }
 

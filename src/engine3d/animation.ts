@@ -23,7 +23,7 @@ export class Clip {
 }
 
 /** Read a track at time t into out (3 values, or 4 for rotation). */
-function sample(tr: Track, t: number, out: Float32Array): void {
+export function sample(tr: Track, t: number, out: Float32Array): void {
   const size = tr.path === 'rotation' ? 4 : 3;
   const times = tr.times;
   const cubic = tr.interpolation === 'CUBICSPLINE';
@@ -60,13 +60,14 @@ function sample(tr: Track, t: number, out: Float32Array): void {
   for (let i = 0; i < size; i++) out[i] = tr.values[a + i] + (tr.values[b + i] - tr.values[a + i]) * f;
 }
 
-interface Action { clip: Clip; time: number; weight: number; target: number; fadeSpeed: number; loop: boolean; speed: number; done: boolean; }
+export interface Action { previous: number; wraps: number; clip: Clip; time: number; weight: number; target: number; fadeSpeed: number; loop: boolean; speed: number; done: boolean; }
 
 /** Plays model animations, with smooth cross-fades. */
 export class AnimationPlayer {
   private actions: Action[] = [];
   private tmp = new Float32Array(4);
   paused = false;
+  onPose?: (actions: readonly Action[], seeking: boolean) => void;
   onFinish?: () => void;
   get current(): Action | undefined { return this.actions.find(a => a.target === 1); }
 
@@ -78,15 +79,16 @@ export class AnimationPlayer {
     action.weight = 1;
     this.actions = [action];
     this.pose();
+    this.onPose?.(this.actions, true);
   }
 
   play(clip: Clip, opts: { loop?: boolean; fade?: number; speed?: number } = {}): void {
     this.paused = false;
-    this.onFinish = undefined;
+    this.onFinish = this.onPose = undefined;
     const fade = opts.fade ?? 0.2;
     for (const a of this.actions) { a.target = 0; a.fadeSpeed = fade > 0 ? 1 / fade : Infinity; }
     const existing = this.actions.find((a) => a.clip === clip);
-    const act: Action = existing ?? { clip, time: 0, weight: 0, target: 1, fadeSpeed: 0, loop: true, speed: 1, done: false };
+    const act: Action = existing ?? { previous: 0, wraps: 0, clip, time: 0, weight: 0, target: 1, fadeSpeed: 0, loop: true, speed: 1, done: false };
     act.time = 0;
     act.done = false;
     act.loop = opts.loop !== false;
@@ -100,7 +102,7 @@ export class AnimationPlayer {
   stop(): void {
     this.actions = [];
     this.paused = false;
-    this.onFinish = undefined;
+    this.onFinish = this.onPose = undefined;
   }
 
   update(dt: number): void {
@@ -108,16 +110,23 @@ export class AnimationPlayer {
     let completed = false;
     for (const a of this.actions) {
       a.weight += Math.sign(a.target - a.weight) * Math.min(Math.abs(a.target - a.weight), (isFinite(a.fadeSpeed) ? dt * a.fadeSpeed : 1));
+      a.previous = a.time;
+      a.wraps = 0;
       if (!a.done) {
         a.time += dt * a.speed;
-        if (a.loop && a.clip.duration > 0) a.time %= a.clip.duration;
+        if (a.loop && a.clip.duration > 0) {
+          a.wraps = Math.floor(a.time / a.clip.duration);
+          a.time %= a.clip.duration;
+        }
         else if (a.time >= a.clip.duration) { a.time = a.clip.duration; a.done = true; if (a.target === 1) completed = true; }
       }
     }
     this.actions = this.actions.filter((a) => a.weight > 0 || a.target > 0);
 
     this.pose();
-    if (completed) this.onFinish?.();
+    const finish = this.onFinish;
+    this.onPose?.(this.actions, false);
+    if (completed && finish === this.onFinish) finish?.();
   }
 
   private pose(): void {

@@ -84,6 +84,7 @@ class World extends Scene3D {
     const rig = new CharacterRig(actor);
     if (rig.bones.length) rig.position(rig.bones[0]);
     if (rig.bones.length && actor.animations.length) rig.retargetFrom(rig, actor.animations[0], { name: "Copy" });
+    if (rig.bones.length && actor.animations.length) new AnimationController(actor, { run: { clip: actor.animations[0] } }, { bone: rig.bones[0], axes: "xz", apply: d => actor.x += d.x });
     if (actor.animations.length) new AnimationController(actor, { idle: { clip: actor.animations[0] } }).play('idle').pause().seek(0).resume();
     await this.effect('ssr', { radius: 8, strength: 0.4 });
     await this.cinematic({ ssr: 0.4, ao: 0.6 });
