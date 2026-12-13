@@ -90,6 +90,25 @@ async function run(name, launcher, contextOpts, base) {
     }
 
     if (launcher === chromium) {
+      await page.goto(base + '/rig.html?renderer=webgl');
+      await page.click('[data-feature="Walk"]');
+      await page.click('[data-feature="Reach"]');
+      await page.click('[data-feature="Pause"]');
+      await page.locator('#timeline').fill('0.5');
+      await page.waitForFunction(() => {
+        const heroes = window.roarGame.scene.heroes;
+        return heroes.length === 2 && heroes.every(({ controller, marker, rig }) => {
+          const p = rig.position('mixamorig:LeftHand');
+          return controller.state === 'Walk' && controller.paused && marker.visible &&
+            Math.abs(controller.time / controller.duration - 0.5) < 0.001 &&
+            Math.hypot(p.x - marker.x, p.y - marker.y, p.z - marker.z) < 0.0001;
+        });
+      });
+      await page.click('[data-feature="Reach"]');
+      await page.click('[data-feature="Pause"]');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ marker, controller }) =>
+        !marker.visible && !controller.paused)), 'both rigged characters reach, scrub and resume');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

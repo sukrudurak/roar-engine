@@ -2,26 +2,59 @@
  * Roar Rig demo: two characters rigged automatically by rig/roar_rig.py (one in a T-pose, one in an A-pose),
  * playing the Idle, Walk and Wave animations it made. Show bones draws their skeletons on top.
  */
-import { Game3D, Scene3D, type Actor3D } from 'roar-engine/3d';
+import { AnimationController, CharacterRig, Game3D, Scene3D, type Actor3D } from 'roar-engine/3d';
 
 class RigShow extends Scene3D {
-  heroes: Actor3D[] = [];
+  heroes: { actor: Actor3D; controller: AnimationController; rig: CharacterRig; marker: Actor3D }[] = [];
+  reaching = false;
+  scrubber = document.querySelector<HTMLInputElement>('#timeline')!;
+
+  update() {
+    const controller = this.heroes[0]?.controller;
+    if (controller?.duration) this.scrubber.valueAsNumber = controller.time / controller.duration;
+  }
+
   async create() {
     this.sky('#1a1d2b');
     this.ground(30, { color: '#2a2e40' });
     this.skyLight('#cfe3ff', '#2a2e40', 0.7);
     this.sun(4, 8, 6, { strength: 2.2 });
-    for (const [file, x] of [['t-pose', -1.2], ['a-pose', 1.2]] as const) {
+    for (const [file, x] of [
+      ['t-pose', -1.2],
+      ['a-pose', 1.2],
+    ] as const) {
       const h = await this.model(`./models/rig/${file}-hero-rigged.glb`, x, 0, 0);
-      h.play('Idle');
-      this.heroes.push(h);
+      const rig = new CharacterRig(h);
+      const controller = new AnimationController(h, {
+        Idle: { clip: 'Idle' },
+        Walk: { clip: 'Walk' },
+        Wave: { clip: 'Wave' },
+      }).play('Idle');
+      const marker = this.sphere(0, 0, 0, 0.05, { color: '#ff8046', unlit: true, shadows: false });
+      marker.visible = false;
+      h.onUpdate = () => {
+        if (!this.reaching) return;
+        const p = rig.position('mixamorig:LeftArm');
+        const angle = (controller.time * 2 * Math.PI) / controller.duration;
+        marker.moveTo(p.x + 0.22 + 0.07 * Math.sin(angle), p.y + 0.15 * Math.cos(angle), p.z + 0.27);
+        rig.reach('mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand', marker, {
+          pole: { x: p.x + 0.4, y: p.y - 1, z: p.z },
+        });
+      };
+      this.heroes.push({ actor: h, controller, rig, marker });
     }
     this.camera.moveTo(0, 1.6, 5.2).lookAt(0, 0.95, 0);
     this.orbit({ x: 0, y: 0.95, z: 0 });
     this.ui();
-    const reports = await Promise.all(['t-pose', 'a-pose'].map((f) => fetch(`./models/rig/${f}-hero-report.json`).then((r) => r.json())));
-    document.getElementById('report')!.textContent = reports.map((r) =>
-      `${r.input}: ${r.pose}, ${r.bones} bones, ${r.vertices} points, ${r.seconds} s\n  weights ok: ${r.weights.vertices_over_4 === 0 && r.weights.sums_not_1 === 0}, warnings: ${r.warnings.length}`).join('\n');
+    const reports = await Promise.all(
+      ['t-pose', 'a-pose'].map((f) => fetch(`./models/rig/${f}-hero-report.json`).then((r) => r.json())),
+    );
+    document.getElementById('report')!.textContent = reports
+      .map(
+        (r) =>
+          `${r.input}: ${r.pose}, ${r.bones} bones, ${r.vertices} points, ${r.seconds} s\n  weights ok: ${r.weights.vertices_over_4 === 0 && r.weights.sums_not_1 === 0}, warnings: ${r.warnings.length}`,
+      )
+      .join('\n');
   }
 
   ui() {
@@ -36,16 +69,55 @@ class RigShow extends Scene3D {
       return b;
     };
     for (const name of ['Idle', 'Walk', 'Wave']) {
-      const b = add(name, () => { this.heroes.forEach((h) => h.play(name, { fade: 0.25 })); anims.forEach((x) => x.classList.toggle('on', x === b)); });
+      const b = add(name, () => {
+        this.heroes.forEach(({ controller }) => {
+          controller.play(name, true);
+          if (paused) controller.pause().seek(0);
+        });
+        anims.forEach((x) => x.classList.toggle('on', x === b));
+      });
       anims.push(b);
       if (name === 'Idle') b.classList.add('on');
     }
+    let paused = false;
+    add('Pause', (b) => {
+      paused = !paused;
+      b.textContent = paused ? 'Resume' : 'Pause';
+      this.heroes.forEach(({ controller }) => (paused ? controller.pause() : controller.resume()));
+    });
+    this.scrubber.oninput = () => {
+      this.heroes.forEach(({ controller }) =>
+        controller.seek(controller.duration * this.scrubber.valueAsNumber),
+      );
+    };
+    add('Reach', (b) => {
+      this.reaching = !this.reaching;
+      b.classList.toggle('on', this.reaching);
+      b.setAttribute('aria-pressed', String(this.reaching));
+      for (const { marker, rig, controller } of this.heroes) {
+        marker.visible = this.reaching;
+        if (!this.reaching) {
+          rig.reset('mixamorig:LeftArm').reset('mixamorig:LeftForeArm');
+          controller.seek(controller.time);
+        }
+      }
+    });
     let bones = false;
-    add('Show bones', (b) => { bones = !bones; b.classList.toggle('on', bones); this.heroes.forEach((h) => void h.showSkeleton(bones)); });
+    add('Show bones', (b) => {
+      bones = !bones;
+      b.classList.toggle('on', bones);
+      this.heroes.forEach((h) => void h.actor.showSkeleton(bones));
+    });
   }
 }
 
 // Add ?renderer=webgpu to the address to try the WebGPU renderer.
-const game = new Game3D({ renderer: (new URLSearchParams(location.search).get('renderer') ?? undefined) as 'webgpu' | 'webgl' | 'auto' | undefined });
+const game = new Game3D({
+  renderer: (new URLSearchParams(location.search).get('renderer') ?? undefined) as
+    | 'webgpu'
+    | 'webgl'
+    | 'auto'
+    | undefined,
+});
 (window as any).roarGame = game;
 game.start(RigShow);

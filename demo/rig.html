@@ -12,6 +12,11 @@
     #panel p { margin: 4px 0; font-size: 12px; opacity: 0.85; }
     #panel button { font: 600 12px system-ui, sans-serif; margin: 3px 3px 0 0; padding: 6px 10px; border-radius: 999px; border: 1px solid #3a3e55; background: #1e2130; color: #e8e8f0; cursor: pointer; }
     #panel button.on { background: #3ee6b0; color: #0e0e18; border-color: #3ee6b0; }
+    #timeline { width: 100%; accent-color: #3ee6b0; margin: 8px 0; }
+    @media (max-width: 600px), (max-height: 520px) {
+      #panel { right: 12px; max-height: 32vh; overflow: auto; }
+      #report { display: none; }
+    }
     #report { font: 12px ui-monospace, monospace; white-space: pre-wrap; opacity: 0.8; margin-top: 6px; }
     a { color: #8fd3ff; font-size: 12px; margin-right: 8px; }
   </style>
@@ -19,8 +24,9 @@
 <body>
   <div id="panel">
     <h1>🦴 Roar Rig — automatic rigging</h1>
-    <p>Both characters came in with no bones. Roar Rig found their joints, built a skeleton with Mixamo names, skinned them and added three animations.</p>
+    <p>Select Reach to follow the orange balls with both characters’ left hands. Pause and drag the slider to inspect a pose.</p>
     <div id="buttons"></div>
+    <input id="timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation progress" />
     <div id="report"></div>
     <a href="./toolbox.html">3D Toolbox</a><a href="./index.html">Home</a>
   </div>

@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Pose named bones and guide hands or feet towards world targets with native two-bone inverse kinematics. Try Reach in the Rig demo.
 - Control imported animation clips with named states, automatic transitions, crossfades, pause, resume and immediate pose selection. See [STUDIO.md](STUDIO.md).
 
 ## 0.4.0 — 13 December 2026 · Native 3D and Shape Studio

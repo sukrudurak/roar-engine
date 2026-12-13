@@ -267,3 +267,26 @@ Call `movement.play('run')` when movement begins. Repeating the same state keeps
 The actor already advances playback. For a pose preview use `movement.pause().seek(0.4)` to show the pose at 0.4 seconds. Seeking ends any current crossfade and clamps the time to the clip length. Call `movement.resume()` to continue. A state with `loop: false` and no next state holds the final pose. Inspect `state`, `time`, `duration`, `paused` and `finished` to update your interface.
 
 Calling `actor.play()` or `actor.stop()` directly releases the controller. A controller that has lost control cannot pause or stop another controller's playback.
+
+### Bone controls and two-bone inverse kinematics
+
+Open the Rig demo at `rig.html`. Choose **Walk** and **Reach**. Each character follows an orange ball with its left hand. Select **Pause** and drag the slider to inspect the elbow. **Show bones** makes the joint positions visible.
+
+Import `CharacterRig` from `roar-engine/3d` and create it once after loading your model. Check `rig.bones` for unique names. Both demo characters use the following names.
+
+```ts
+const rig = new CharacterRig(actor);
+actor.play('Walk');
+actor.onUpdate = () => {
+  const shoulder = rig.position('mixamorig:LeftArm');
+  const target = { x: shoulder.x + 0.22, y: shoulder.y + 0.1, z: shoulder.z + 0.27 };
+  const pole = { x: shoulder.x + 0.4, y: shoulder.y - 1, z: shoulder.z };
+  rig.reach('mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand', target, { pole });
+};
+```
+
+The target and optional pole are world positions. The pole guides the elbow or knee towards one side. The solver rotates the first two joints without stretching the limb. A target beyond either reach limit returns `false` and the limb moves as close as possible. The optional `weight` blends from the current pose at 0 to the full solution at 1. Apply it after the clip updates each frame. Repeated blends on a paused pose can accumulate.
+
+Use a direct parent, child and grandchild chain with non-zero offsets. The two rotating joints need positive uniform scales. Missing or ambiguous names and invalid chains raise a `RangeError`.
+
+For manual posing, `rig.setRotation(name, x, y, z)` sets local XYZ angles in degrees. Use `rig.reset(name)` to restore a single rotation or `rig.reset()` to restore all rotations captured at construction. A playing clip can overwrite those rotations on its next update.

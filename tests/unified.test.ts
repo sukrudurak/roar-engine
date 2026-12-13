@@ -395,3 +395,103 @@ test('Invalid character states fail before changing the active clip', () => {
   assert.throws(() => c.seek(Infinity), RangeError);
   assert.equal(c.state, 'idle');
 });
+
+import { readFileSync } from 'node:fs';
+import { CharacterRig } from '../src/world3d/CharacterRig';
+import { Skeleton, SkinnedMesh } from '../src/engine3d/scene';
+
+function limb() {
+  const parent = new Node3D(), upper = new Node3D(), mid = new Node3D(), hand = new Node3D();
+  upper.name = 'upper';
+  mid.name = 'mid';
+  hand.name = 'hand';
+  mid.position.x = hand.position.x = 1;
+  upper.add(mid);
+  mid.add(hand);
+  const mesh = new SkinnedMesh(shapes.box(), new StandardMaterial());
+  mesh.skeleton = new Skeleton([upper, mid, hand], [mat4.create(), mat4.create(), mat4.create()]);
+  parent.add(mesh, upper);
+  const actor = new Actor3D(parent);
+  return { actor, parent, upper, mid, hand, mesh, rig: new CharacterRig(actor) };
+}
+
+test('Local bone rotations, reset and ambiguous names', () => {
+  const { rig, mesh, actor } = limb();
+  assert.deepEqual(rig.bones, ['upper', 'mid', 'hand']);
+  rig.setRotation('upper', 0, 0, 90);
+  assert.ok(Math.abs(rig.position('hand').y - 2) < 1e-5);
+  assert.equal(rig.reset('upper').position('hand').x, 2);
+  assert.throws(() => rig.setRotation('mid', NaN, 0, 0));
+  assert.throws(() => rig.position('missing'), /Unknown/);
+  const other = new Node3D();
+  other.name = 'mid';
+  mesh.skeleton.bones.push(other);
+  assert.throws(() => new CharacterRig(actor).position('mid'), /Ambiguous/);
+});
+
+test('Two-bone reach respects bend direction, weight and extension limits', () => {
+  const { rig, hand } = limb();
+  const reach = (target: Vec3, weight = 1, pole = new Vec3(0, 1, 0)) =>
+    rig.reach('upper', 'mid', 'hand', target, { weight, pole });
+  const target = new Vec3(1, 1, 0);
+  assert.ok(reach(target, 0));
+  assert.equal(rig.position('hand').x, 2);
+  reach(target, 0.5);
+  assert.ok(Math.abs(rig.position('mid').y - Math.SQRT1_2) < 1e-5);
+  assert.ok(reach(target));
+  assert.ok(target.distanceTo(rig.position('hand')) < 1e-5);
+  assert.ok(rig.position('mid').y > 0.999);
+  for (const sign of [-1, 1]) {
+    reach(target, 1, new Vec3(0, 0, sign));
+    assert.ok(sign * rig.position('mid').z > 0.7);
+  }
+  rig.reset();
+  assert.equal(reach(new Vec3(-9, 0, 0)), false);
+  assert.ok(rig.position('hand').x < -1.999);
+  assert.ok(reach(new Vec3()));
+  assert.ok(new Vec3().distanceTo(rig.position('hand')) < 1e-5);
+  hand.position.x = 0.5;
+  assert.equal(reach(new Vec3(0.1, 0, 0)), false);
+  assert.ok(Math.abs(rig.position('hand').x - 0.5) < 1e-5);
+});
+
+test('Reach uses world space under transformed parents and rejects invalid chains', () => {
+  const { parent, rig, mid, hand } = limb();
+  parent.position.set(2, 3, 4);
+  parent.rotation.y = 1.3;
+  parent.scale.set(2, 3, 1);
+  const target = new Vec3(2.4, 3.4, 4.6);
+  const solve = () => rig.reach('upper', 'mid', 'hand', target);
+  assert.ok(solve());
+  assert.ok(target.distanceTo(rig.position('hand')) < 1e-5);
+  assert.throws(() => rig.reach('upper', 'hand', 'mid', target));
+  assert.throws(() => rig.reach('upper', 'mid', 'hand', target, { weight: 2 }));
+  assert.throws(() => rig.reach('upper', 'mid', 'hand', new Vec3(Infinity, 0, 0)));
+  parent.scale.y = 0;
+  assert.throws(solve, /Singular/);
+  mid.scale.y = 2;
+  assert.throws(solve, /uniform/);
+  mid.scale.y = 1;
+  hand.position.x = 0;
+  assert.throws(solve, /length/);
+});
+
+for (const pose of ['t-pose', 'a-pose']) {
+  test(pose + ' hero tracks a moving point during Walk', async () => {
+    const bytes = readFileSync('demo/public/models/rig/' + pose + '-hero-rigged.glb');
+    const { scene, clips } = await parseGLTF(Uint8Array.from(bytes).buffer);
+    const hero = new Actor3D(scene, clips);
+    const rig = new CharacterRig(hero);
+    hero.play('Walk');
+    let frames = 0;
+    hero.onUpdate = () => {
+      const p = rig.position('mixamorig:LeftArm');
+      const target = new Vec3(p.x + 0.21, p.y + 0.1 * Math.sin(frames++), p.z + 0.26);
+      assert.ok(rig.reach('mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand', target,
+        { pole: { x: p.x + 0.3, y: p.y - 1, z: p.z } }));
+      assert.ok(target.distanceTo(rig.position('mixamorig:LeftHand')) < 1e-4);
+    };
+    for (let i = 0; i < 60; i++) hero.step(1 / 30, 0, null);
+    assert.equal(frames, 60);
+  });
+}
