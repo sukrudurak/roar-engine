@@ -34,12 +34,33 @@ The initial options also accept a tangent-space normal texture such as `normalMa
 | `iridescence`, `filmThickness` | 0 to 1 for the strength of the colour shift and 0 to 10,000 nanometres for thickness |
 | `anisotropy`, `anisotropyRotation` | 0 to 1 for stretched highlights and an angle in radians |
 | `scatter`, `reflection` | 0 to 1 for soft diffuse light and 0 to 16 for the environment reflection multiplier |
+| `thickness` | 0 to 10,000 scene units for the optical path through glass, disabled at 0 |
 | `normalScale` | −16 to 16 for normal detail, with 1 as the default |
 | Sun `softness` | 0 to 4 for shadow filter spacing, with 1 as the default |
 
-Glass refracts the environment map. Nearby objects show through by alpha blending and their outlines stay straight. The film and scattering effects are approximations. Roar does not simulate light travelling through the volume of a solid.
+## Preview glass and reflections
 
-The native GLB path reads and writes scalar clearcoat, transmission, refractive index, iridescence and anisotropy factors. It uses one film thickness (the maximum on import) and supports loaded normal textures on the first UV set. Extra extension textures, Roar's scatter and reflection controls and the preview lighting are outside this exchange format.
+Open **Materials** in Shape Studio. Select **Tinted glass** and **Reflection room**. Move **Glass thickness** to zero and then increase it to see the coloured panels bend. Choose **Cinematic room** to preview the same material with ambient occlusion, colour grading and camera effects. GLB export saves the selected sphere without the room or post-processing.
+
+Try this inside an async scene creation method.
+
+```js
+this.camera.moveTo(0, 2, 5).lookAt(0, 1, 0);
+this.sun(4, 6, 3);
+this.ground(20, { color: '#41415a' });
+this.box(0, 1, -3, 1.5, { color: '#ff8346' });
+const glass = this.sphere(0, 1, 0, 1, {
+  color: '#dcfff7', rough: 0.08, transmission: 0.92, ior: 1.52, thickness: 1.3
+});
+await this.effect('ssr', { strength: 0.4, radius: 10 });
+```
+
+- Set `glass.finish({ thickness: 0 })` to return to environment refraction and transparency. A positive thickness with transmission captures the opaque scene once per frame. The shader uses the normal, refractive index and thickness to look up the transmitted colour.
+- Screen-space reflections (`ssr`) reconstruct surface directions from depth and trace up to 32 samples per pixel. Strength ranges from 0 to 1 and defaults to 0.35. Radius sets the maximum travel distance in scene units and defaults to 12. Call `this.effectOff('ssr')` to stop the pass entirely.
+- Both effects depend on what the camera sees. Reflections fade at screen edges and apply across the depth image without a per-material mask. Hidden surfaces, off-screen geometry and multiple layers of transparent glass cannot be reconstructed. The film, scattering and glass effects are approximations. A headset's direct eye pass skips these screen effects.
+- For the combined look use `await this.cinematic({ ssr: 0.4, ao: 0.6, focus: 5, grade: 'tealOrange' })`. The two optional strengths leave the existing cinematic defaults unchanged when omitted. Camera motion blur uses the previous frame. It does not track individual moving objects. Call `this.cinematicOff()` to restore the earlier settings.
+
+The native GLB path reads and writes scalar clearcoat, transmission, refractive index, volume thickness, iridescence and anisotropy factors. It uses a single film thickness (the maximum on import) and supports loaded normal textures on the first UV set. Volume attenuation and extension textures are unsupported. Roar's scatter and reflection controls and preview lighting stay in the scene.
 
 ## Write your first scene
 

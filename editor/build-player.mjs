@@ -51,16 +51,19 @@ const noPhysics3D = {
   },
 };
 
-// Strip indentation and full-line comments from marked shader strings in exported games.
+// Strip redundant spaces and line comments from marked shader strings in exported games.
 // Keep line breaks for shader directives and leave the development build readable.
 const compactShaders = {
   name: 'compact-shaders',
   setup(b) {
-    b.onLoad({ filter: /[\\/]engine3d[\\/](?:shaders|gpu[\\/]wgsl)\.ts$/ }, ({ path }) => ({
+    b.onLoad({ filter: /[\\/]engine3d[\\/](?:shaders|post|gpu[\\/](?:wgsl|effects))\.ts$/ }, ({ path }) => ({
       loader: 'ts',
       contents: readFileSync(path, 'utf8').replace(
-        /(\/\* (?:glsl|wgsl) \*\/ `)([^`]*)(`)/g,
-        (_, start, source, end) => start + source.replace(/^[ \t]*\/\/[^\r\n]*/gm, '').replace(/^[ \t]+/gm, '') + end,
+        /((?:\/\* (?:glsl|wgsl) \*\/ |fx\()`)([^`]*)(`)/g,
+        (_, start, source, end) => start + source
+          .replace(/[ \t]*\/\/[^\r\n]*/g, '')
+          .replace(/^[ \t]+/gm, '')
+          .replace(/[ \t]*([,;=(){}])[ \t]*/g, '$1') + end,
       ),
     }));
   },

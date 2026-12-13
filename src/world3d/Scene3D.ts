@@ -1,3 +1,4 @@
+import { validateReflection } from '../engine3d/postinfo';
 import { finish, type Finish } from '../engine3d/finish';
 import * as native from '../engine3d/procedural';
 import { graphics, lab, type StageOptions, type Stage, type Experiment } from './extensions';
@@ -113,6 +114,7 @@ export type EffectName =
   | 'outline'
   | 'focus'
   | 'ao'
+  | 'ssr'
   | 'film'
   | 'glitch'
   | 'pixel'
@@ -135,7 +137,7 @@ export type EffectName =
 export interface EffectOptions {
   /** How strong: bloom, ao, outline, film, glitch, trail (how long it lasts, 0–1), vignette, sepia, rgbShift. */
   strength?: number;
-  /** bloom: how far the glow spreads. ao: how big the shadowed corners are (in units). */
+  /** Glow spread for bloom, corner size for ao or maximum ray distance for ssr (default 12 units). */
   radius?: number;
   /** bloom: how bright something must be to glow (0–1). */
   threshold?: number;
@@ -161,6 +163,10 @@ export interface EffectOptions {
 export interface CinematicOptions {
   /** Colour look: 'film' (default), 'tealOrange', 'warm', 'cool', 'bleach', 'noir', 'dream' — or false. */
   grade?: string | false;
+  /** Screen-space reflection strength (0–1). Disabled by default. */
+  ssr?: number;
+  /** Ambient occlusion strength. Disabled by default. */
+  ao?: number;
   /** Film grain 0–1 (default 0.15). */
   grain?: number;
   /** Darker corners 0–1 (default 0.45). */
@@ -1243,7 +1249,7 @@ export class Scene3D {
 
   /**
    * Switch on a screen effect. Call again to change it, or effectOff(name) to remove it.
-   * bloom · outline · focus · ao · film · glitch · pixel · trail · smooth · halftone · dots · posterise (size sets levels per channel) · invert · vignette · sepia · rgbShift.
+   * bloom · outline · focus · ao · ssr (radius in scene units) · film · glitch · pixel · trail · smooth · halftone · dots · posterise (size sets levels per channel) · invert · vignette · sepia · rgbShift.
    * They always run in the same order, so the look does not depend on the order you switch them on.
    * The effects (apart from bloom) download the first time you use one (about 10 KB).
    *
@@ -1254,15 +1260,16 @@ export class Scene3D {
    * ```
    */
   async effect(name: EffectName, opts: EffectOptions = {}): Promise<void> {
-    if (this.game.scene && this.game.scene !== this) return;
+    if (this.ended || (this.game.scene && this.game.scene !== this)) return;
     const r = this.game.renderer;
     if (name === 'bloom') {
       r.glow = { strength: opts.strength ?? 0.8, radius: opts.radius ?? 0.4, threshold: opts.threshold ?? 0.85 };
       return;
     }
+    if (name === 'ssr') validateReflection(opts);
     const meshes: Mesh[] = [];
     if (name === 'outline') for (const a of opts.actors ?? []) a.obj.traverse((n) => { if (n instanceof Mesh) meshes.push(n); });
-    const defaults: Partial<Record<EffectName, number>> = { trail: 0.9, vignette: 0.5, sepia: 1, film: 0.5, rgbShift: 1, glitch: 1, ao: 1, outline: 1, godRays: 1, motionBlur: 1, chromatic: 1, grade: 1 };
+    const defaults: Partial<Record<EffectName, number>> = { trail: 0.9, vignette: 0.5, sepia: 1, film: 0.5, rgbShift: 1, glitch: 1, ao: 1, ssr: 0.35, outline: 1, godRays: 1, motionBlur: 1, chromatic: 1, grade: 1 };
     r.post.set(name, {
       strength: opts.strength ?? defaults[name] ?? 1,
       radius: opts.radius,
@@ -1293,25 +1300,56 @@ export class Scene3D {
    */
   async cinematic(opts: CinematicOptions = {}): Promise<void> {
     const r = this.game.renderer;
-    if (!r.glow) r.glow = { strength: 0.45, radius: 0.5, threshold: 0.9 };
-    await this.effect('smooth');
-    if (opts.grade !== false) await this.effect('grade', { preset: opts.grade ?? 'film' });
-    if (opts.rays !== false) await this.effect('godRays', { strength: 1 });
-    if (opts.blur !== false) await this.effect('motionBlur', { strength: 0.6 });
-    await this.effect('chromatic', { strength: opts.fringe ?? 0.35 });
-    await this.effect('film', { strength: opts.grain ?? 0.15 });
-    await this.effect('vignette', { strength: opts.vignette ?? 0.45 });
-    if (opts.bars) await this.effect('letterbox', { size: opts.bars === true ? 2.39 : opts.bars });
+    if (this.ended || (this.game.scene && this.game.scene !== this)) return;
+    validateReflection({ strength: opts.ssr });
+    if (opts.ao !== undefined && (!Number.isFinite(opts.ao) || opts.ao < 0))
+      throw RangeError('Ambient occlusion strength must be non-negative');
+    this.cinematicOff();
+    const before = new Map(r.post);
+    const glow = r.glow;
+    const { focusGoal, focusNow, focusSpeed } = this.camera;
+    const installed = new Map<string, import('../engine3d/postinfo').PostOptions>();
+    const pending: Promise<void>[] = [];
+    const apply = (name: EffectName, options?: EffectOptions) => {
+      // effect registers settings synchronously before loading the shared shader module.
+      pending.push(this.effect(name, options));
+      installed.set(name, r.post.get(name)!);
+    };
+    const cinemaGlow = r.glow ??= { strength: 0.45, radius: 0.5, threshold: 0.9 };
+    this.restoreCinema = () => {
+      const current = this.game.renderer;
+      for (const [name, settings] of installed) {
+        if (current.post.get(name) !== settings) continue;
+        const original = before.get(name);
+        if (original) current.post.set(name, original);
+        else current.post.delete(name);
+      }
+      if (current.glow === cinemaGlow) current.glow = glow;
+      if (opts.focus !== undefined) Object.assign(this.camera, { focusGoal, focusNow, focusSpeed });
+    };
+    if (opts.ssr) apply('ssr', { strength: opts.ssr });
+    if (opts.ao) apply('ao', { strength: opts.ao });
+    apply('smooth');
+    if (opts.grade !== false) apply('grade', { preset: opts.grade ?? 'film' });
+    if (opts.rays !== false) apply('godRays', { strength: 1 });
+    if (opts.blur !== false) apply('motionBlur', { strength: 0.6 });
+    apply('chromatic', { strength: opts.fringe ?? 0.35 });
+    apply('film', { strength: opts.grain ?? 0.15 });
+    apply('vignette', { strength: opts.vignette ?? 0.45 });
+    if (opts.bars) apply('letterbox', { size: opts.bars === true ? 2.39 : opts.bars });
     if (opts.focus !== undefined) {
-      await this.effect('focus', { focus: 10, blur: 0.45, anamorphic: opts.anamorphic });
+      apply('focus', { focus: 10, blur: 0.45, anamorphic: opts.anamorphic });
       this.camera.focusOn(opts.focus);
     }
+    await Promise.all(pending);
   }
 
-  /** Switch the film look off again (glow stays if you switched it on yourself). */
+  private restoreCinema?: () => void;
+
+  /** Restore the effects, glow and focus settings that preceded cinematic mode. */
   cinematicOff(): void {
-    for (const n of ['smooth', 'grade', 'godRays', 'motionBlur', 'chromatic', 'film', 'vignette', 'letterbox', 'focus'] as EffectName[]) this.effectOff(n);
-    this.camera.focusGoal = null;
+    this.restoreCinema?.();
+    this.restoreCinema = undefined;
   }
 
   /** @internal camera.focusOn() switches the focus effect on if it is off */
@@ -1928,6 +1966,7 @@ export class Scene3D {
   get ended(): boolean { return this.loads.signal.aborted; }
 
   teardown(): void {
+    this.restoreCinema = undefined;
     this.loads.abort(); // stop models and sounds still downloading for this scene
     this.destroy();
     this.motion.kill();

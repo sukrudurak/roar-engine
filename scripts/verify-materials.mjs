@@ -71,7 +71,78 @@ try {
         s.world.skyPicture = map;
         s.world.skyBackground = false;
         result.push(await sample());
+        // Compare a striped wall through a clear sphere before and after bending the rays.
+        s.world.skyPicture = null;
+        s.world.envStrength = 0;
+        m.obj.material.normalMap = null;
+        m.color = '#ffffff';
+        m.finish({ transmission: 1, clearcoat: 0, anisotropy: 0, iridescence: 0, scatter: 0, ior: 1.5 });
+        for (let i = -8; i <= 8; i++)
+          s.box(
+            i * 0.28,
+            0,
+            -2,
+            { x: 0.28, y: 8, z: 0.1 },
+            { color: i % 2 ? '#ed2615' : '#1423ff', unlit: true },
+          );
+        async function pixels() {
+          const frame = g.rendererName === 'webgpu' ? r.capture() : null;
+          r.render(s.world, s.camera.cam);
+          if (frame) return (await frame).data;
+          const gl = r.getContext(),
+            bytes = new Uint8Array(128 * 128 * 4);
+          gl.readPixels(0, 0, 128, 128, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+          if (gl.getError()) throw Error('WebGL readback failed');
+          return bytes;
+        }
+        const changed = (a, b) => {
+          let count = 0;
+          for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 40) count++;
+          return count;
+        };
+        const original = await pixels();
+        m.finish({ thickness: 1 });
+        const bent = await pixels();
+        m.finish({ thickness: 0 });
+        const restored = await pixels();
+        const metrics = [changed(original, bent), changed(original, restored)];
+        m.visible = false;
+        s.camera.moveTo(0, 2, 5).lookAt(0, 0, 0);
+        s.ground(20, { color: '#404040', unlit: true });
+        await s.effect('ssr', { strength: 0 });
+        const plain = await pixels();
+        await s.effect('ssr', { strength: 1 });
+        const reflected = await pixels();
+        metrics.push(changed(plain, reflected));
+        await s.cinematic({ ao: 0.5, ssr: 0.6, focus: 4, grade: 'tealOrange', grain: 0 });
+        m.visible = true;
+        m.y = 1;
+        m.finish({ thickness: 1.3 });
+        s.world.skyPicture = map;
+        s.world.envStrength = 0.4;
+        await pixels();
+        s.camera.moveTo(0.3, 2, 5).lookAt(0, 0, 0);
+        await pixels();
+        s.cinematicOff();
+        if (r.post.size !== 1 || r.post.get('ssr')?.strength !== 1 || r.glow || s.camera.focusGoal !== null)
+          throw Error('Cinematic mode did not restore the previous settings');
+        const failed = await s.effect('ssr', { radius: -1 }).then(
+          () => false,
+          (e) => e instanceof RangeError,
+        );
+        if (!failed || r.post.get('ssr')?.strength !== 1)
+          throw Error('Invalid reflection settings were applied');
+        // Exercise both multisample targets after a resize.
+        r.setSize(96, 96, false);
+        const capture = g.rendererName === 'webgpu' ? r.capture() : null;
+        r.render(s.world, s.camera.cam);
+        if (capture) await capture;
+        else if (r.getContext().getError()) throw Error('Resized reflection target failed');
         await g.destroy();
+
+        if (metrics[0] < 100 || metrics[1] > 5 || metrics[2] < 100)
+          throw Error('Unexpected changed pixel counts for refraction, reset and reflections ' + metrics);
+
         return result;
       }, renderer),
     );

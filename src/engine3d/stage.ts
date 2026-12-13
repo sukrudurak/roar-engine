@@ -5,7 +5,7 @@ import { Renderer } from './Renderer';
 import { Camera, DirectionalLight, Geometry, Mesh, Node3D, Scene, StandardMaterial, Texture, shapes } from './scene';
 import { colorToLinear } from './math';
 import { copyTriangles, type TriangleBuffer } from './buffer';
-import { ORDER, type PostName, type PostOptions } from './postinfo';
+import { ORDER, validateReflection, type PostName, type PostOptions } from './postinfo';
 
 export class FilmPass {
   readonly name = 'film';
@@ -139,6 +139,10 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
           if (!spec || !ORDER.includes(spec.name as PostName))
             throw RangeError('Unknown native stage effect');
           const { name, ...options } = spec;
+          if (name === 'ssr') {
+            validateReflection(options);
+            options.strength ??= 0.35;
+          }
           next.set(name, options);
         }
         if (disposed) throw Error('The stage has ended');

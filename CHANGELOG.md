@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next (on GitHub, not yet on npm)
 
+- Preview screen-space reflections and refraction in two new Shape Studio rooms. Lit glass supports optical thickness in both renderers and GLB transfer. Cinematic mode can combine ambient occlusion and reflections and restore earlier settings on exit.
 - Edit physical materials in Shape Studio and use them in native WebGL and WebGPU scenes. GLB files carry supported surface factors and normal maps. Sun shadows have adjustable softness and WebGPU respects the shadow receiver setting.
 - Native Bézier, Catmull–Rom and weighted spline tools, polygon fills and profile sweeps. Three new Shape Studio examples support mesh export.
 - Extended native solids, mesh instances, light conversion, cubic animation, VTK import and export, posterise and invert effects. Live stages now initialise WebGL post-processing. Ending a scene closes its VR session.

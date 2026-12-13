@@ -18,6 +18,11 @@ aside span{font-variant-numeric:tabular-nums;color:#ffab87}aside button{width:10
 <section><main></main>
 <aside hidden id="surface" aria-label="Material editor">
 <h2>Surface finish</h2>
+<select id="lighting" aria-label="Preview scene">
+<option value="plain">Studio lighting</option>
+<option value="room">Reflection room</option>
+<option value="film">Cinematic room</option>
+</select>
 <select id="preset" aria-label="Material preset"></select>
 <label>Colour<input id="swatch" type="color"></label>
 <div id="settings"></div><button id="reset">Reset preset</button>
@@ -41,6 +46,7 @@ const preset=document.querySelector('#preset'),swatch=document.querySelector('#s
 const fields=[
  ['rough','Roughness',1,.36],['metal','Metalness',1,0],['clearcoat','Clearcoat',1,0],
  ['coatRoughness','Coat roughness',1,.15],['transmission','Transmission',1,0],
+ ['thickness','Glass thickness',3,0],
  ['ior','Refractive index',2.5,1.5,1],['iridescence','Iridescence',1,0],
  ['filmThickness','Film thickness · nm',1000,400,0,1],['anisotropy','Anisotropy',1,0],
  ['anisotropyRotation','Brush angle · rad',6.28,0],['scatter','Soft scattering',1,0],['reflection','Reflection',3,1]
@@ -49,10 +55,12 @@ const finishes={
  'Glazed ceramic':{color:'#2468a1',rough:.38,clearcoat:1,coatRoughness:.17},
  'Brushed copper':{color:'#ef9661',metal:1,anisotropy:.94,rough:.39,anisotropyRotation:.75},
  'Opal film':{color:'#6061aa',iridescence:1,filmThickness:330,rough:.18,clearcoat:.5},
- 'Tinted glass':{color:'#9beedc',transmission:.87,rough:.08,clearcoat:.35,ior:1.52},
+ 'Tinted glass':{color:'#9beedc',transmission:.87,thickness:1.45,rough:.08,clearcoat:.35,ior:1.52},
  'Warm wax':{color:'#ed855f',scatter:.92,rough:.72,ior:1.32}
 };
 for(const name of Object.keys(finishes))preset.add(new Option(name,name));
+const lighting=document.querySelector('#lighting');
+lighting.onchange=()=>show();
 const sliders={};
 for(const [key,name,max,initial,min=0,step=.01] of fields){
  const label=document.createElement('label'),readout=document.createElement('span'),input=document.createElement('input');
@@ -97,6 +105,18 @@ class Gallery extends Scene3D {
   const env=new Texture(canvas);
   this.world.skyPicture=env;this.world.skyBackground=false;this.world.envStrength=1.5;
   this.signal.addEventListener('abort',()=>this.game.renderer.disposeTexture(env),{once:true});
+  if(lighting.value!=='plain'){
+   this.box(0,-1.74,0,{x:24,y:.2,z:24},{color:'#373952',rough:.19});
+   // Vertical light panels make the change in direction through the sphere easy to see.
+   const palette=['#ff9259','#ffd4ac','#75e6d3','#aea5ff'];
+   for(let i=-8;i<=8;i++){
+    this.box(i*.92,1,-4.5,{x:.34,y:5.3,z:.18},{color:palette[(i+8)%4],unlit:true});
+   }
+   if(lighting.value==='film'){
+    await this.cinematic({ssr:.32,ao:.65,grade:'tealOrange',rays:false,grain:.04});
+   }else await this.effect('ssr',{strength:.55});
+   if(this.ended)return;
+  }
   const {rough,metal,...finish}=settings();
   return this.sphere(0,0,0,1.62,{color:swatch.value,rough,metal,...finish,wireframe:lines});
  }

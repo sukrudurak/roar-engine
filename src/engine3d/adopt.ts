@@ -68,6 +68,7 @@ interface Source {
     clearcoatRoughness?: number;
     ior?: number;
     transmission?: number;
+    thickness?: number;
     iridescence?: number;
     iridescenceThicknessRange?: number[];
     anisotropy?: number;
@@ -177,7 +178,7 @@ export function convertObject(input: unknown, animations?: unknown[]): LoadedMod
       mat.metalness = m?.metalness ?? 0;
       mat.finish = finish({
         clearcoat: m?.clearcoat, coatRoughness: m?.clearcoatRoughness,
-        ior: m?.ior, transmission: m?.transmission, iridescence: m?.iridescence,
+        ior: m?.ior, transmission: m?.transmission, thickness: m?.thickness, iridescence: m?.iridescence,
         filmThickness: m?.iridescenceThicknessRange?.[1], anisotropy: m?.anisotropy,
         anisotropyRotation: m?.anisotropyRotation
       });

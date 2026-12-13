@@ -279,10 +279,12 @@ test('Surface edits preserve defaults, validate ranges and leave shared settings
 test('Physical surface factors survive native GLB export and loading', async () => {
   const mat = new StandardMaterial();
   assert.equal(mat.blended, false);
-  mat.finish = finish({ clearcoat: 0.8, coatRoughness: 0.1, transmission: 0.6, ior: 1.52,
+  mat.finish = finish({ clearcoat: 0.8, coatRoughness: 0.1, transmission: 0.6, thickness: 1.45, ior: 1.52,
     iridescence: 0.35, filmThickness: 340, anisotropy: 0.5, anisotropyRotation: -1 });
+  assert.equal(mat.refractive, true);
   assert.equal(mat.blended, true);
   mat.unlit = true;
+  assert.equal(mat.refractive, false);
   assert.equal(mat.blended, false);
   mat.unlit = false;
   const blob = await exportMesh(new Mesh(shapes.box(), mat), 'glb');
@@ -292,4 +294,17 @@ test('Physical surface factors survive native GLB export and loading', async () 
   assert.equal(loaded.length, 1);
   assert.deepEqual(loaded[0].finish, mat.finish);
   assert.equal(loaded[0].transparent, false);
+});
+
+import { ORDER, validateReflection } from '../src/engine3d/postinfo';
+
+test('Screen-space reflections use valid distances and run before focus and grading', () => {
+  validateReflection({});
+  validateReflection({ radius: 1, strength: 0 });
+  validateReflection({ radius: 12, strength: 1 });
+  for (const radius of [0, -1, Infinity, NaN]) assert.throws(() => validateReflection({ radius }), RangeError);
+  for (const strength of [-1, 1.1, NaN]) assert.throws(() => validateReflection({ strength }), RangeError);
+  assert.ok(ORDER.indexOf('ao') < ORDER.indexOf('ssr'));
+  assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('focus'));
+  assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('grade'));
 });

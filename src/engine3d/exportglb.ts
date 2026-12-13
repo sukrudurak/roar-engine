@@ -91,6 +91,7 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
       };
       if (v.ior !== 1.5) put('ior', { ior: v.ior });
       if (v.transmission) put('transmission', { transmissionFactor: v.transmission });
+      if (v.transmission && v.thickness) put('volume', { thicknessFactor: v.thickness });
       if (v.clearcoat) put('clearcoat', { clearcoatFactor: v.clearcoat, clearcoatRoughnessFactor: v.coatRoughness });
       if (v.iridescence) put('iridescence', { iridescenceFactor: v.iridescence, iridescenceThicknessMinimum: v.filmThickness, iridescenceThicknessMaximum: v.filmThickness });
       if (v.anisotropy) put('anisotropy', { anisotropyStrength: v.anisotropy, anisotropyRotation: v.anisotropyRotation });

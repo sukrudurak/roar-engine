@@ -59,3 +59,12 @@ test('Standard shading respects shadow receivers and selects normal sampling on 
   assert.match(mapped, /textureSample\(normalMap/);
   assert.doesNotMatch(mapped, /^\s*#(if|endif|else)/m);
 });
+
+test('Screen refraction replaces the fallback only for opt-in transmissive materials', () => {
+  const glass = variant(STANDARD, new Set(['PHYSICAL', 'REFRACT', 'ENV_MAP', 'HDR']));
+  const plain = variant(STANDARD, new Set(['PHYSICAL', 'ENV_MAP']));
+  assert.match(glass, /textureSampleLevel\(backdrop/);
+  assert.doesNotMatch(glass, /base.a \*= 1.0-0.85/);
+  assert.doesNotMatch(plain, /textureSampleLevel\(backdrop/);
+  assert.match(plain, /base.a \*= 1.0-0.85/);
+});

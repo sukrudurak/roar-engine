@@ -40,6 +40,40 @@ fn linearDepth(uv: vec2f) -> f32 {
 const fx = (body: string) => HEAD + body;
 
 export const EFFECTS: Record<string, string> = {
+  ssr: fx(`
+fn pointAt(uv: vec2f) -> vec3f {
+  return vec3f((uv*2.0-1.0)/U.c.xy,1.0)*linearDepth(uv);
+}
+fn slope(p: vec3f,uv: vec2f,delta: vec2f) -> vec3f {
+  let a = pointAt(uv+delta)-p;
+  let b = p-pointAt(uv-delta);
+  return select(b,a,abs(a.z)<abs(b.z));
+}
+@fragment fn fs(q: Q) -> @location(0) vec4f {
+  let p = pointAt(q.uv);
+  let original = vec4f(tex(q.uv),1.0);
+  if (p.z>=U.far*0.99 || U.strength<=0.0) { return original; }
+  let n = cross(slope(p,q.uv,vec2f(1.0/U.res.x,0.0)),slope(p,q.uv,vec2f(0.0,1.0/U.res.y)));
+  if (dot(n,n)<1e-20) { return original; }
+  let ray = reflect(normalize(p),normalize(n));
+  var prev = 0.0;
+  for (var i=1;i<=32;i++) {
+    let t = f32(i)/32.0;
+    let dist = U.a*t*t;
+    let hit = p+ray*dist;
+    if (hit.z<=U.near) { break; }
+    let uv = (hit.xy*U.c.xy/hit.z+1.0)*0.5;
+    let edge = min(uv,1.0-uv);
+    if (min(edge.x,edge.y)<=0.0) { break; }
+    let gap = hit.z-linearDepth(uv);
+    if (gap>0.0 && prev<0.0 && gap<0.03+U.a*t/16.0) {
+      let fade = smoothstep(0.0,0.08,min(edge.x,edge.y))*(1.0-t*t);
+      return vec4f(mix(original.rgb,tex(uv),U.strength*fade),1.0);
+    }
+    prev = gap;
+  }
+  return original;
+}`),
   ao: fx(`
 @fragment fn fs(q: Q) -> @location(0) vec4f {
   let uv = q.uv; let c = tex(uv); let d = linearDepth(uv);
@@ -93,7 +127,7 @@ fn coc(uv: vec2f) -> f32 { let d = linearDepth(uv); return clamp(abs(d - U.a) / 
   var world = U.inv * vec4f(q.uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
   world /= world.w;
   let prev = U.prev * world;
-  let prevUv = prev.xy / prev.w * 0.5 + 0.5;
+  let prevUv = select(q.uv, prev.xy / max(prev.w,0.0001) * 0.5 + 0.5, prev.w > 0.0001);
   let vel = clamp((q.uv - prevUv) * U.strength, vec2f(-0.04), vec2f(0.04));
   var sum = vec3f(0.0);
   for (var i = 0; i < 10; i++) { sum += tex(q.uv - vel * (f32(i) / 9.0 - 0.5)); }

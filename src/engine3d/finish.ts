@@ -6,6 +6,8 @@ export interface Finish {
   ior?: number;
   /** See the scene through the material, with refraction of the environment map. */
   transmission?: number;
+  /** Optical path in scene units for screen-space refraction. Zero keeps environment-only glass. */
+  thickness?: number;
   iridescence?: number;
   /** Thin film thickness in nanometres. */
   filmThickness?: number;
@@ -25,6 +27,7 @@ const defaults = {
   coatRoughness: 0,
   ior: 1.5,
   transmission: 0,
+  thickness: 0,
   iridescence: 0,
   filmThickness: 400,
   anisotropy: 0,
@@ -35,6 +38,7 @@ const defaults = {
 };
 const ranges: Partial<Record<keyof Finish, [number, number]>> = {
   ior: [1, 10],
+  thickness: [0, 10000],
   filmThickness: [0, 10000],
   anisotropyRotation: [-1e6, 1e6],
   reflection: [0, 16],

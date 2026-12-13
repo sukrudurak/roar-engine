@@ -22,7 +22,7 @@ export interface PostOptions {
 }
 
 /** The order effects run in. */
-export const ORDER = ['ao', 'godRays', 'focus', 'motionBlur', 'outline', 'trail', 'smooth', 'pixel', 'chromatic', 'rgbShift', 'glitch', 'dots', 'halftone', 'grade', 'posterise', 'invert', 'sepia', 'film', 'vignette', 'letterbox'] as const;
+export const ORDER = ['ao', 'ssr', 'godRays', 'focus', 'motionBlur', 'outline', 'trail', 'smooth', 'pixel', 'chromatic', 'rgbShift', 'glitch', 'dots', 'halftone', 'grade', 'posterise', 'invert', 'sepia', 'film', 'vignette', 'letterbox'] as const;
 
 /** Colour grading looks: saturation, contrast, warmth, tint, shadows (lift) and highlights (gain). */
 export const GRADES: Record<string, { sat: number; contrast: number; warm: number; tint: number; lift: [number, number, number]; gain: [number, number, number] }> = {
@@ -35,3 +35,9 @@ export const GRADES: Record<string, { sat: number; contrast: number; warm: numbe
   dream:       { sat: 0.85, contrast: 0.9, warm: 0.04, tint: 0.03, lift: [0.08, 0.06, 0.09], gain: [1, 0.97, 1] },
 };
 export type PostName = (typeof ORDER)[number];
+
+/** Keep invalid trace lengths and blending weights out of the shader uniforms. */
+export function validateReflection({ radius = 12, strength = 0.35 }: Pick<PostOptions, 'radius' | 'strength'>) {
+  if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(strength) || strength < 0 || strength > 1)
+    throw RangeError('SSR needs a positive radius and strength between 0 and 1');
+}

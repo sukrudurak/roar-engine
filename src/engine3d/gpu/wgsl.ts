@@ -66,6 +66,7 @@ struct Draw {
 @group(1) @binding(2) var mapSampler: sampler;
 @group(1) @binding(3) var<storage, read> bones: array<mat4x4f>;
 @group(1) @binding(4) var normalMap: texture_2d<f32>;
+@group(1) @binding(5) var backdrop: texture_2d<f32>;
 `;
 
 const VERTEX_IN = /* wgsl */ `
@@ -341,7 +342,10 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   }
   var edge = pow(1.0-nv,5.0);
   var through = transmit*(1.0-edge)*(1.0-ratio*ratio);
+#if REFRACT
+#else
   base.a *= 1.0-0.85*through;
+#endif
 #else
   let diffuse = base.rgb * (1.0 - metal);
   let f0 = mix(vec3f(0.04), base.rgb, metal);
@@ -400,6 +404,8 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     if (D.coat.x > 0.0) {
       coatEnv = textureSampleLevel(envMap, envSampler, equirectUv(R), D.coat.y*F.counts.y).rgb * envStrength;
     }
+#if REFRACT
+#else
     if (through > 0.0) {
       var ray = refract(-V,N,1.0/D.coat.z);
       var behind = textureSampleLevel(envMap, envSampler, equirectUv(ray), rough*F.counts.y).rgb;
@@ -407,11 +413,27 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
       base.a *= 1.0/(1.0-0.85*through) * (1.0-0.5*through);
     }
 #endif
+#endif
     color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*D.surface.y + envDiffuse*diffuse*(1.0-coatF);
 #else
     color += env * (f0 * ab.x + ab.y) + envDiffuse * diffuse;
 #endif
   }
+#endif
+#if REFRACT
+  let bent = refract(-V, N, 1.0/D.coat.z);
+  let hit = F.proj * F.view * vec4f(o.worldPos + bent*D.surface.w, 1.0);
+  let screen = hit.xy / max(hit.w, 0.0001) * vec2f(0.5,-0.5) + 0.5;
+  let border = min(min(screen.x,screen.y),min(1.0-screen.x,1.0-screen.y));
+  let visible = smoothstep(0.0,0.04,border) * step(0.0001,hit.w);
+  var transmitted = textureSampleLevel(backdrop,mapSampler,clamp(screen,vec2f(0.0),vec2f(1.0)),0.0).rgb;
+#if ENV_MAP
+  transmitted = mix(textureSampleLevel(envMap,envSampler,equirectUv(bent),rough*F.counts.y).rgb*F.hemiSky.w,transmitted,visible);
+#else
+  base.a *= 1.0-through*(1.0-visible);
+  transmitted *= visible;
+#endif
+  color += base.rgb * through * transmitted;
 #endif
   color += D.emissive.rgb;
   if (F.fogColor.w > 0.5) {

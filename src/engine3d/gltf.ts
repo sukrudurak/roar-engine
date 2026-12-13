@@ -215,6 +215,7 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
     mat.finish = finish({
       // Keep imported models within the range supported by the shader.
       ior: Math.max(1, Math.min(10, ext.KHR_materials_ior?.ior ?? 1.5)),
+      thickness: Math.min(10000, ext.KHR_materials_volume?.thicknessFactor ?? 0),
       transmission: ext.KHR_materials_transmission?.transmissionFactor,
       clearcoat: coat?.clearcoatFactor, coatRoughness: coat?.clearcoatRoughnessFactor,
       iridescence: film?.iridescenceFactor, filmThickness: Math.min(10000, film?.iridescenceThicknessMaximum ?? 400),

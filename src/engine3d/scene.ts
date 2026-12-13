@@ -422,6 +422,9 @@ export class Texture {
 export class StandardMaterial {
   finish?: Required<Finish>;
   normalMap: Texture | null = null;
+  get refractive(): boolean {
+    return this.kind === 'standard' && !this.unlit && !!this.finish?.transmission && !!this.finish.thickness;
+  }
   get blended(): boolean { return this.transparent || (!this.unlit && !!this.finish?.transmission); }
   /** standard = lit surface; mirror and water reflect the world (see Reflector). */
   kind: 'standard' | 'mirror' | 'water' | 'flame' = 'standard';

@@ -62,6 +62,10 @@ try {
   await page.click('#edit');
   await page.waitForFunction(() => document.querySelector('output').textContent === 'Drag to orbit');
   await page.selectOption('#preset', 'Tinted glass');
+  await page.selectOption('#lighting', 'room');
+  await page.waitForFunction(() => document.querySelector('output').textContent === 'Drag to orbit');
+  await page.selectOption('#lighting', 'film');
+  await page.waitForFunction(() => document.querySelector('output').textContent === 'Drag to orbit');
   const transmission = page.getByRole('slider', { name: 'Transmission' });
   await transmission.fill('0.3');
   assert.equal(await transmission.inputValue(), '0.3');
@@ -74,6 +78,8 @@ try {
   const extensions = glb.materials[0].extensions;
   assert.equal(extensions.KHR_materials_transmission.transmissionFactor, 0.87);
   assert.equal(extensions.KHR_materials_ior.ior, 1.52);
+  assert.equal(extensions.KHR_materials_volume.thicknessFactor, 1.45);
+  assert.equal(glb.meshes.length, 1, 'The preview room must stay out of the model');
   await page.click('#edit');
   assert.equal(await page.locator('#surface').isVisible(), false);
   console.log('Gallery, five formats, swept profiles, NURBS export and stage ready');

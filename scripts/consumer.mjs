@@ -81,6 +81,9 @@ class World extends Scene3D {
   async create() {
     const finish: Finish = { clearcoat: 1 };
     this.box(0, 1, 0, 1).finish(finish);
+    await this.effect('ssr', { radius: 8, strength: 0.4 });
+    await this.cinematic({ ssr: 0.4, ao: 0.6 });
+    this.cinematicOff();
     const { bezier } = await this.curves();
     const path = bezier([{x:0,y:0},{x:1,y:1}]);
     await this.sweep([[0,0],[1,0],[0,1]], path);

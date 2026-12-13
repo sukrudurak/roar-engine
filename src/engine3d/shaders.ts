@@ -127,7 +127,11 @@ uniform float uRoughness;
 #ifdef PHYSICAL
 uniform vec4 uCoat;
 uniform vec4 uFilm;
-uniform vec3 uSurface;
+uniform vec4 uSurface;
+#ifdef REFRACT
+uniform mat4 uView, uProj;
+uniform highp sampler2D uBackdrop;
+#endif
 #ifdef NORMAL_MAP
 uniform sampler2D uNormalMap;
 #endif
@@ -349,7 +353,9 @@ void main() {
   }
   float edge = pow(1.0-nv,5.0);
   float through = transmit*(1.0-edge)*(1.0-ratio*ratio);
+#ifndef REFRACT
   base.a *= 1.0-0.85*through;
+#endif
 #else
   vec3 diffuse = base.rgb * (1.0 - metal);
   vec3 f0 = mix(vec3(0.04), base.rgb, metal);
@@ -414,12 +420,14 @@ void main() {
     if (uCoat.x > 0.0) {
       coatEnv = textureLod(uEnvMap, equirectUv(R), uCoat.y*uEnvMaxLod).rgb * uEnvStrength;
     }
+#ifndef REFRACT
     if (through > 0.0) {
       vec3 ray = refract(-V,N,1.0/uCoat.z);
       vec3 behind = textureLod(uEnvMap, equirectUv(ray), rough*uEnvMaxLod).rgb;
       color += behind * base.rgb * through * uEnvStrength;
       base.a *= 1.0/(1.0-0.85*through) * (1.0-0.5*through);
     }
+#endif
 #endif
     color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*uSurface.y + envDiffuse*diffuse*(1.0-coatF);
 #else
@@ -428,6 +436,21 @@ void main() {
   }
 #endif
 
+#ifdef REFRACT
+  vec3 bent = refract(-V, N, 1.0/uCoat.z);
+  vec4 hit = uProj * uView * vec4(vWorldPos + bent*uSurface.w, 1.0);
+  vec2 screen = hit.xy / max(hit.w, 0.0001) * 0.5 + 0.5;
+  float border = min(min(screen.x,screen.y),min(1.0-screen.x,1.0-screen.y));
+  float visible = smoothstep(0.0,0.04,border) * step(0.0001,hit.w);
+  vec3 transmitted = texture(uBackdrop,screen).rgb;
+#ifdef ENV_MAP
+  transmitted = mix(textureLod(uEnvMap,equirectUv(bent),rough*uEnvMaxLod).rgb*uEnvStrength,transmitted,visible);
+#else
+  base.a *= 1.0-through*(1.0-visible);
+  transmitted *= visible;
+#endif
+  color += base.rgb * through * transmitted;
+#endif
   color += uEmissive;
 
 #ifdef FOG
