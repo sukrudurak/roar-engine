@@ -127,6 +127,13 @@ async function run(name, launcher, contextOpts, base) {
       const walking = await joints();
       check(walking.every((pose, i) => Math.hypot(...pose.slice(0, 3).map((v, j) => v - waving[i][j])) > 0.01 &&
         pose.slice(3).every((v, j) => v === waving[i][j + 3])), 'arm blend changes both hands and preserves walking feet');
+      await page.locator('#speed').fill('0.5');
+      await page.locator('#timeline').fill('0.25');
+      await page.locator('#speed').fill('0.75');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ controller }) =>
+        controller.paused && controller.blendWeights.Walk === 0.75 && controller.blendWeights.Idle === 0.25 &&
+        Math.abs(controller.time / controller.duration - 0.25) < 0.001 &&
+        controller.layerTime('arm') !== undefined)), 'speed changes preserve both stride phases and arm layers');
       await page.click('[data-feature="Arm wave"]');
       await page.click('[data-feature="Reach"]');
       await page.click('[data-feature="Pause"]');

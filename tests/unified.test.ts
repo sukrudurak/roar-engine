@@ -796,3 +796,100 @@ for (const pose of ['t-pose', 'a-pose']) {
     assert.deepEqual(rig.position('mixamorig:RightHand'), base.position('mixamorig:RightHand'));
   });
 }
+
+test('Speed blends preserve phase across uneven clip lengths and repeated inputs', () => {
+  const { actor, bone, tick } = animatedActor();
+  const slow = new Clip('Slow', [{ ...actor.clips[1].tracks[0], times: new Float32Array([0, 2]) }]);
+  actor.clips.push(slow);
+  const control = new AnimationController(actor, {}).defineBlend('move', [
+    { clip: 'Jump', speed: 3 }, { clip: 'Slow', speed: 1 }, { clip: 'Idle', speed: 0 },
+  ]).blend('move', 2);
+  assert.equal(control.duration, 1.5);
+  assert.deepEqual(control.blendWeights, { Slow: 0.5, Jump: 0.5 });
+  tick(0.375);
+  assert.equal(bone.position.x, 3.75);
+  control.blend('move', 2).pause().blend('move', 1);
+  assert.equal(control.time, 0.5);
+  assert.equal(bone.position.x, 2.5);
+  control.seek(1).blend('move', 100);
+  tick(1);
+  assert.equal(control.time, 0.5);
+  assert.equal(bone.position.x, 10);
+  control.resume();
+  tick(0.75);
+  assert.equal(control.time, 0.25);
+  control.blend('move', -1);
+  assert.deepEqual(control.blendWeights, { Idle: 1 });
+  assert.equal(bone.position.x, 0);
+});
+
+test('Directional blends wrap across north and interpolate between speed thresholds', () => {
+  const { controller, bone } = animatedActor();
+  controller.defineBlend('move', [
+    { speed: 0, clip: 'Idle' },
+    { speed: 2, direction: 315, clip: 'Run' },
+    { speed: 2, direction: 45, clip: 'Jump' },
+  ]).blend('move', 1, 360).seek(0.5);
+  assert.deepEqual(controller.blendWeights, { Idle: 0.5, Run: 0.25, Jump: 0.25 });
+  assert.equal(bone.position.x, 3.75);
+  controller.blend('move', 2, -45);
+  assert.deepEqual(controller.blendWeights, { Run: 1 });
+  controller.blend('move', 2, 22.5);
+  assert.deepEqual(controller.blendWeights, { Run: 0.25, Jump: 0.75 });
+  assert.equal(bone.position.x, 8.75);
+  for (let angle = -360; angle <= 360; angle += 5) {
+    const weights = Object.values(controller.blend('move', 1.8, angle).blendWeights);
+    assert.ok(Math.abs(weights.reduce((sum, v) => sum + v, 0) - 1) < 1e-10);
+  }
+});
+
+test('Blended root motion counts wraps and input changes keep layer clocks intact', () => {
+  const { controller, tick, actor, arm } = layeredActor();
+  controller.defineBlend('move', [
+    { speed: 0, clip: 'Idle' }, { speed: 1, clip: 'Run' }, { speed: 2, clip: 'Run', rate: 2 },
+  ]).blend('move', 0.5).playLayer('arm', { clip: 'Gesture', bones: ['Arm'] });
+  tick(2.25);
+  assert.equal(actor.x, 11.25);
+  assert.equal(actor.z, 2.25);
+  assert.equal(arm.position.x, 11);
+  controller.blend('move', 1.5);
+  assert.equal(controller.duration, 0.75);
+  assert.deepEqual(controller.blendWeights, { Run: 1 });
+  assert.equal(controller.layerTime('arm'), 0.25);
+  assert.equal(actor.x, 11.25);
+  tick(0.375);
+  assert.equal(actor.x, 16.25);
+  controller.pause().seek(0.375);
+  assert.equal(actor.x, 16.25);
+  assert.equal(controller.layerTime('arm'), 0.375);
+  controller.play('idle');
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  assert.deepEqual(controller.blendWeights, {});
+  assert.equal(actor.x, 16.25);
+  actor.stop();
+  assert.equal(controller.state, null);
+});
+
+test('Blend validation is atomic and direct playback takes back control', () => {
+  const { actor, controller, tick } = animatedActor();
+  const point = { speed: 0, clip: 'Idle' };
+  controller.play('run');
+  for (const other of [{ speed: 1, clip: 'missing' }, { ...point, direction: 360 },
+    { ...point, speed: NaN }, { ...point, speed: -1 }, { ...point, speed: 1, rate: 0 }]) {
+    assert.throws(() => controller.defineBlend('move', [point, other]));
+  }
+  assert.equal(controller.state, 'run');
+  const points = [point, { speed: 1, clip: 'Run' }];
+  assert.throws(() => controller.defineBlend('run', points));
+  controller.defineBlend('move', points).blend('move', 0.75);
+  assert.throws(() => controller.defineBlend('move', points));
+  assert.throws(() => controller.blend('move', 1, Infinity));
+  assert.throws(() => controller.blend('missing', 1));
+  assert.deepEqual(controller.blendWeights, { Idle: 0.25, Run: 0.75 });
+  actor.play('Jump', { fade: 0 });
+  controller.stop();
+  tick(0.25);
+  assert.equal(controller.state, null);
+  assert.equal(actor.player!.current!.time, 0.25);
+});

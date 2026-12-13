@@ -26,8 +26,9 @@
 <body>
   <div id="panel">
     <h1>🦴 Roar Rig — automatic rigging</h1>
-    <p>Select Walk and turn on Arm wave. Adjust the wave strength or use Reach to follow the orange balls with the other hand. Stride travels 1.2 units.</p>
+    <p>Drag Speed from idle through walking to a faster walk. Add Arm wave or use Reach to follow the orange balls. Stride travels 1.2 units.</p>
     <div id="buttons"></div>
+    <label>Speed <input id="speed" type="range" min="0" max="2" step="0.01" value="0" /><output id="mix" for="speed">Idle</output></label>
     <label>Wave strength <input id="wave-weight" type="range" min="0" max="1" step="0.01" value="1" disabled /></label>
     <input id="timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation progress" />
     <div id="report"></div>

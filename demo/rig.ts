@@ -46,7 +46,13 @@ class RigShow extends Scene3D {
           Wave: { clip: 'Wave' },
         },
         { bone, axes: 'z' },
-      ).play('Idle');
+      )
+        .defineBlend('Locomotion', [
+          { clip: 'Idle', speed: 0 },
+          { clip: 'Walk', speed: 1 },
+          { clip: 'Walk', speed: 2, rate: 1.6 },
+        ])
+        .play('Idle');
       const marker = this.sphere(0, 0, 0, 0.05, { color: '#ff8046', unlit: true, shadows: false });
       marker.visible = false;
       h.onUpdate = () => {
@@ -85,6 +91,20 @@ class RigShow extends Scene3D {
       box.appendChild(b);
       return b;
     };
+    const speed = document.querySelector<HTMLInputElement>('#speed')!;
+    const readout = document.querySelector<HTMLOutputElement>('#mix')!;
+    speed.oninput = () => {
+      anims.forEach((b) => b.classList.remove('on'));
+      for (const { actor, controller } of this.heroes) {
+        actor.z = 0;
+        controller.blend('Locomotion', speed.valueAsNumber);
+      }
+      const { Idle = 0, Walk = 0 } = this.heroes[0].controller.blendWeights;
+      readout.value =
+        speed.valueAsNumber > 1
+          ? 'Walk ×' + (1 / (2 - speed.valueAsNumber + (speed.valueAsNumber - 1) / 1.6)).toFixed(2)
+          : Math.round(Idle * 100) + '% idle · ' + Math.round(Walk * 100) + '% walk';
+    };
     let waving = false;
     const blend = document.querySelector<HTMLInputElement>('#wave-weight')!;
     const wave = (controller: AnimationController) =>
@@ -102,6 +122,8 @@ class RigShow extends Scene3D {
           if (waving && controller.layerTime('arm') === undefined) wave(controller);
           if (paused) controller.pause().seek(0);
         });
+        speed.valueAsNumber = name === 'Walk' ? 1 : 0;
+        readout.value = name;
         anims.forEach((x) => x.classList.toggle('on', x === b));
       });
       anims.push(b);

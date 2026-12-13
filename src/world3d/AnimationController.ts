@@ -1,3 +1,4 @@
+import { BlendTree, type BlendPoint } from './blendTree';
 import { AnimationLayers, type AnimationLayerOptions } from './animationLayers';
 import { rootMotion, type RootMotionOptions } from './rootMotion';
 import type { Actor3D } from './Actor3D';
@@ -22,6 +23,8 @@ export interface AnimationState {
 export class AnimationController {
   private readonly states = new Map<string, AnimationState>();
   private active?: string;
+  private readonly trees = new Map<string, BlendTree>();
+  private mix?: ReturnType<BlendTree['evaluate']>;
   private layers?: AnimationLayers;
   private readonly motionBone?: string;
   private readonly motion?: ReturnType<typeof rootMotion>;
@@ -50,13 +53,61 @@ export class AnimationController {
     return this.actor.player?.onFinish === this.advance ? (this.active ?? null) : null;
   }
 
-  /** Elapsed seconds within the current clip. */
-  get time(): number {
-    return this.state ? (this.actor.player!.current?.time ?? 0) : 0;
+  /** Register a speed or directional blend tree. The name must be unique on this controller. */
+  defineBlend(name: string, points: readonly BlendPoint[]): this {
+    if (!name.trim() || this.states.has(name) || this.trees.has(name))
+      throw RangeError('Invalid or duplicate blend name');
+    this.trees.set(name, new BlendTree(this.actor.clips, points));
+    return this;
   }
-  /** Duration of the current clip in seconds. */
+
+  /** Start a blend or change its inputs while keeping the stride phase. Direction is in degrees. */
+  blend(name: string, speed: number, direction = 0): this {
+    const tree = this.trees.get(name);
+    if (!tree) throw RangeError('Unknown blend tree: ' + name);
+    const same = this.state === name;
+    if (same && this.mix?.speed === speed && this.mix.direction === direction) return this;
+    const mix = tree.evaluate(speed, direction, same ? this.time / this.duration : 0);
+    const player = this.actor.player!;
+    if (!this.state) {
+      this.layers = undefined;
+      player.stop();
+    }
+    this.active = name;
+    this.mix = mix;
+    player.onFinish = this.advance;
+    this.bindPose();
+    this.showMix();
+    return this;
+  }
+
+  /** Current clip contributions, combined when multiple points use the same clip. */
+  get blendWeights(): Readonly<Record<string, number>> {
+    return this.state && this.mix
+      ? Object.fromEntries(this.mix.actions.map((a) => [a.clip.name, a.weight]))
+      : {};
+  }
+
+  private showMix(seek?: number) {
+    const { actions, duration } = this.mix!;
+    if (seek !== undefined) {
+      for (const a of actions) a.time = (seek / duration) * a.clip.duration;
+    }
+    this.actor.player!.mix(actions);
+    this.motion?.(actions, true);
+    this.layers?.draw(0, seek);
+  }
+
+  /** Elapsed seconds within the current clip or blended cycle. */
+  get time(): number {
+    if (!this.state) return 0;
+    if (!this.mix) return this.actor.player!.current?.time ?? 0;
+    const a = this.mix.actions[0];
+    return (a.time / a.clip.duration) * this.mix.duration;
+  }
+  /** Duration of the current clip or blended cycle in seconds. */
   get duration(): number {
-    return this.state ? (this.actor.player!.current?.clip.duration ?? 0) : 0;
+    return this.state ? (this.mix?.duration ?? this.actor.player!.current?.clip.duration ?? 0) : 0;
   }
   get paused(): boolean {
     return !!this.state && this.actor.player!.paused;
@@ -72,6 +123,7 @@ export class AnimationController {
     if (!state) throw RangeError('Unknown animation state ' + name);
     if (this.state === name && !restart) return this;
     if (!this.state) this.layers = undefined;
+    this.mix = undefined;
     this.actor.play(state.clip, state);
     this.active = name;
     this.actor.player!.onFinish = this.advance;
@@ -132,7 +184,8 @@ export class AnimationController {
   /** Show a pose immediately. Seeking ends any crossfade and preserves pause. */
   seek(seconds: number): this {
     if (!Number.isFinite(seconds)) throw RangeError('Invalid animation time');
-    if (this.state) this.actor.player!.seek(seconds);
+    if (this.state && this.mix) this.showMix(Math.max(0, Math.min(seconds, this.duration)));
+    else if (this.state) this.actor.player!.seek(seconds);
     return this;
   }
 

@@ -369,3 +369,41 @@ The mask includes the shoulder and its descendants, so the elbow and hand follow
 - Use `loop: false` to hold the final pose. Call `movement.stopLayer('greeting')` to remove it immediately.
 
 Layers run in the order you add them. Later layers override earlier ones where their masks overlap. Reusing a layer name restarts that layer in its existing position. Changing the base state keeps the layers running. Pausing freezes all clocks. Seeking sets each layer to the base time multiplied by its own speed, wrapping or clamping to its clip duration. Stopping the controller or playing directly on the actor releases the layers.
+
+### Blend movement by speed and direction
+
+Open the Rig demo and drag **Speed** from 0 to 2. The first half blends Idle into Walk. The second half gradually speeds up Walk to 1.6 times its original rate. The demo models have no separate running clips. Pause and enable **Arm wave** to see how changing the blend preserves the stride and the masked arm pose.
+
+Register each tree once. Use the names in `actor.animations`. This example assumes the model contains four looping clips.
+
+```ts
+import { AnimationController } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, {});
+movement.defineBlend('move', [
+  { speed: 0, clip: 'Idle' },
+  { speed: 1.5, clip: 'Walk' },
+  { speed: 3, clip: 'Jog' },
+  { speed: 6, clip: 'Run' }
+]);
+movement.blend('move', 2.25);
+```
+
+At 2.25 units per second, Walk and Jog each contribute 50%. Read `movement.blendWeights` to see the contributions by clip. In your update function, call `movement.blend('move', speed)` with the current speed. Values outside the thresholds use the nearest endpoint. Changing speed preserves the fraction of the current cycle. Use clips whose footfalls line up at the same fraction of each stride.
+
+For directional movement, give each heading at the same speed a different angle in degrees. A speed with only one clip uses it for every heading.
+
+```ts
+movement.defineBlend('strafe', [
+  { speed: 0, clip: 'Idle' },
+  { speed: 2, direction: 0, clip: 'Forward' },
+  { speed: 2, direction: 90, clip: 'Right' },
+  { speed: 2, direction: 180, clip: 'Back' },
+  { speed: 2, direction: 270, clip: 'Left' }
+]);
+movement.blend('strafe', 2, -45);
+```
+
+The last call blends Left and Forward equally. Headings wrap around 360 degrees. Roar blends neighbouring directions at each speed before mixing the two nearest speed thresholds. The optional `rate` changes a clip's playback rate. The blended cycle duration is the weighted average of the adjusted clip durations.
+
+A blend tree needs at least two distinct speed and direction pairs. Each clip must have a positive duration. Register transferred clips before defining a tree. The speed and heading inputs choose poses. Move the actor through your game code or use root motion with clips that contain travel. Selecting a new tree starts its cycle at zero. Use `play()` to return to a named animation state.

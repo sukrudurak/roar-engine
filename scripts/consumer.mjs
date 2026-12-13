@@ -92,6 +92,9 @@ class World extends Scene3D {
       movement.playLayer('arm', { clip, bones: [rig.bones[0]] }).setLayerWeight('arm', 0.5);
       const elapsed: number | undefined = movement.layerTime('arm');
       movement.stopLayer('arm');
+      movement.defineBlend('move', [{ clip, speed: 0 }, { clip, speed: 2, direction: 90, rate: 1.5 }]);
+      const weights: Readonly<Record<string, number>> = movement.blend('move', 1, 45).blendWeights;
+      void weights;
       void elapsed;
     }
     await this.effect('ssr', { radius: 8, strength: 0.4 });

@@ -70,7 +70,13 @@ export class AnimationPlayer {
   beforePose?: () => void;
   onPose?: (actions: readonly Action[], seeking: boolean, dt: number) => void;
   onFinish?: () => void;
-  get current(): Action | undefined { return this.actions.find(a => a.target === 1); }
+  get current(): Action | undefined { return this.actions.find(a => a.target === 1) ?? this.actions[0]; }
+
+  /** @internal Install synchronised looping actions without advancing the clock. */
+  mix(actions: Action[]): void {
+    this.actions = actions;
+    this.pose();
+  }
 
   seek(seconds: number): void {
     const action = this.current;
