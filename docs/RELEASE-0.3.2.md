@@ -21,7 +21,7 @@ Before release, 0.3.2 went through a full stabilisation programme (nine reviewed
 - **Supply chain:** a software bill of materials (`sbom.cdx.json`) ships in the package. Releases are published only from GitHub with signed provenance, after the full tests and CodeQL pass.
 
 **Checks for this release** (12 December 2026, Linux, software graphics; see TESTING_REPORT.md):
-- 147 unit tests;
+- 155 unit tests;
 - 139 end-to-end checks in Chromium, Firefox, WebKit and an iPhone 13 profile;
 - 57 editor and input checks;
 - 32 export checks, including the desktop app with Electron;
