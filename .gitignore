@@ -15,3 +15,15 @@ renderer-results/
 bench-results/
 export-results/
 ui-audit-results/
+
+# Generated optional test assets. Keep the adapters in source control.
+/atlas/*
+!/atlas/player.js
+/graphics/core/
+/graphics/addons/
+/graphics/support/
+/graphics/LICENSE
+/graphics/tools.js
+/TOOLS.md
+/fixtures/
+/.upstream/

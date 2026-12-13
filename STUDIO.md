@@ -1,0 +1,250 @@
+# Roar Engine • Native 3D and Roar Lab
+
+## Run the examples
+
+From the repository root with Node 22 run `npm ci` then `npm run build`. Serve this folder using `py -m http.server 8080 --bind 127.0.0.1` on Windows or `python3 -m http.server 8080 --bind 127.0.0.1` on Linux or macOS.
+
+- [Shape studio](http://127.0.0.1:8080/studio.html) runs without optional assets. Drag to orbit, pause motion or toggle wireframe. Use Export mesh to save a shape as GLB, OBJ, STL, VTK or PLY. The experiment and live stage are animated displays so their mesh export controls are disabled.
+- After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](http://127.0.0.1:8080/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
+- Preparing the optional graphics modules generates TOOLS.md with 506 registered modules. The catalogue identifies related Roar operations for 30 modules. These are partial mappings. The other 476 entries still need individual assessment.
+
+Use a current WebGL 2 browser. Opening the HTML directly from a file manager can block module and shader loading. Stop the server with Ctrl+C.
+
+## Edit a material
+
+Open **Materials** in Shape Studio. Choose glazed ceramic, brushed copper, opal film, tinted glass or warm wax. Drag the sphere to inspect the highlights. Change a slider and use **Reset preset** to undo your edits. Choose **GLB** to export the sphere with supported material properties. Select **Materials** again to return to the previous model.
+
+In a scene's async `create()` method you can apply the same settings to any lit standard mesh.
+
+```js
+this.sun(4, 6, 3, { softness: 1.5 });
+await this.reflections(0.6);
+const cup = this.sphere(0, 0, 0, 1, {
+  color: '#2468a1', rough: 0.38, clearcoat: 1, coatRoughness: 0.17
+});
+cup.finish({ iridescence: 0.6, filmThickness: 330 });
+```
+
+The initial options also accept a tangent-space normal texture such as `normalMap: './clay.png'`. Roar reads it as linear data. Calling `actor.finish()` with a settings object updates only the supplied properties. Other actors sharing the original material keep their appearance.
+
+| Control | Range and meaning |
+| --- | --- |
+| `clearcoat`, `coatRoughness` | 0 to 1 for the strength and roughness of the glossy top layer |
+| `transmission`, `ior` | 0 to 1 for transparency and 1 to 10 for the refractive index |
+| `iridescence`, `filmThickness` | 0 to 1 for the strength of the colour shift and 0 to 10,000 nanometres for thickness |
+| `anisotropy`, `anisotropyRotation` | 0 to 1 for stretched highlights and an angle in radians |
+| `scatter`, `reflection` | 0 to 1 for soft diffuse light and 0 to 16 for the environment reflection multiplier |
+| `thickness` | 0 to 10,000 scene units for the optical path through glass, disabled at 0 |
+| `normalScale` | −16 to 16 for normal detail, with 1 as the default |
+| Sun `softness` | 0 to 4 for shadow filter spacing, with 1 as the default |
+
+## Preview glass and reflections
+
+Open **Materials** in Shape Studio. Select **Tinted glass** and **Reflection room**. Move **Glass thickness** to zero and then increase it to see the coloured panels bend. Choose **Cinematic room** to preview the same material with ambient occlusion, colour grading and camera effects. GLB export saves the selected sphere without the room or post-processing.
+
+Try this inside an async scene creation method.
+
+```js
+this.camera.moveTo(0, 2, 5).lookAt(0, 1, 0);
+this.sun(4, 6, 3);
+this.ground(20, { color: '#41415a' });
+this.box(0, 1, -3, 1.5, { color: '#ff8346' });
+const glass = this.sphere(0, 1, 0, 1, {
+  color: '#dcfff7', rough: 0.08, transmission: 0.92, ior: 1.52, thickness: 1.3
+});
+await this.effect('ssr', { strength: 0.4, radius: 10 });
+```
+
+- Set `glass.finish({ thickness: 0 })` to return to environment refraction and transparency. A positive thickness with transmission captures the opaque scene once per frame. The shader uses the normal, refractive index and thickness to look up the transmitted colour.
+- Screen-space reflections (`ssr`) reconstruct surface directions from depth and trace up to 32 samples per pixel. Strength ranges from 0 to 1 and defaults to 0.35. Radius sets the maximum travel distance in scene units and defaults to 12. Call `this.effectOff('ssr')` to stop the pass entirely.
+- Both effects depend on what the camera sees. Reflections fade at screen edges and apply across the depth image without a per-material mask. Hidden surfaces, off-screen geometry and multiple layers of transparent glass cannot be reconstructed. The film, scattering and glass effects are approximations. A headset's direct eye pass skips these screen effects.
+- For the combined look use `await this.cinematic({ ssr: 0.4, ao: 0.6, focus: 5, grade: 'tealOrange' })`. The two optional strengths leave the existing cinematic defaults unchanged when omitted. Camera motion blur uses the previous frame. It does not track individual moving objects. Call `this.cinematicOff()` to restore the earlier settings.
+
+The native GLB path reads and writes scalar clearcoat, transmission, refractive index, volume thickness, iridescence and anisotropy factors. It uses a single film thickness (the maximum on import) and supports loaded normal textures on the first UV set. Volume attenuation and extension textures are unsupported. Roar's scatter and reflection controls and preview lighting stay in the scene.
+
+## Write your first scene
+
+Put this in a new HTML file beside studio.html and open it through the same server. In an installed local build you can also import these names from `roar-engine/3d`.
+
+```html
+<!doctype html>
+<style>body { margin:0 }</style>
+<script type="module">
+import { Game3D, Scene3D } from './dist/3d.js';
+
+class Lesson extends Scene3D {
+  async create() {
+    this.sky('#152033');
+    this.skyLight('#ffffff', '#98afe0', 1.5);
+    this.sun(5, 8, 6, { strength: 2 });
+    this.camera.moveTo(0, 1, 9).lookAt(0, 0, 0);
+    const knot = this.knot(-2.5, 0, 0, 0.8, 0.2, { color: '#ff8046' });
+    knot.spin.y = 35;
+    const board = await this.experiment("projectile", 1.75, 0, 0, 4.8, 2.7);
+    board.controls.speed = 0.5;
+    board.controls.value = board.lesson.initial;
+    this.orbit({ x: 0, y: 0, z: 0 });
+  }
+}
+new Game3D().start(Lesson);
+</script>
+```
+
+## Choose a feature
+
+| Task | Roar.js call | Result |
+| --- | --- | --- |
+| Copy positions, normals, UVs and colours | `this.mesh(buffer, x, y, z, look)` | Native triangle actor with a single Roar material |
+| Read an in-memory model | `await this.fromGLB(bytes)` | Native model and supported clips |
+| Display a canvas | `this.screen(canvas, x, y, z, w, h, paint, dispose)` | Native actor with a live texture. Return false from paint(dt) to skip an upload |
+| Draw an experiment | `await this.experiment("projectile", x, y, z)` | Native screen actor with controls for time, value, yaw in radians, playing and speed |
+| Make geometry | `this.solid('icosahedron', 0, 1, 0, [1], look)` | Native mesh. Arguments in brackets follow the geometry constructor |
+| Make a tube | `this.pipe([{x:0,y:0,z:0},{x:1,y:2,z:0}], .1, look)` | Native curved tube |
+| Make a vase | `this.vase(0,0,0,[[0,0],[1,.4],[.5,2]],look)` | Revolved radius and height pairs |
+| Extrude an outline | `this.extrude(0,0,0,[[0,0],[1,0],[0,1]],.2,look)` | Solid triangle prism |
+| Shape helpers | `knot`, `roundedBox`, `hull`, `surface` | See dist/3d.d.ts for arguments |
+| Convert an existing compatible object | `await this.adopt(object, clips)` | Native transform tree, vertex attributes, supported bones and animation tracks |
+| Load trusted assets | `await this.artwork(url, x, y, z)` | Native model loaders and additional static triangle readers described below |
+| Load an advanced module | `await this.tool('controls/OrbitControls')` | Optional original module exports. Use compatible cameras and objects |
+| Access graphics namespaces | `await this.tool('graphics')`, `await this.tool('webgpu')`, `await this.tool('tsl')` | Optional low-level graphics, WebGPU and node shading APIs |
+| Use an advanced renderer | `await this.stage(0,0,0)` | Native screen with a separate scene, renderer and camera |
+
+## Native and optional features
+
+All new methods are available on the standard Scene3D class. The native package contains no Three.js runtime or adapted graphics source. The main game renderer, geometry, cameras, actor lifecycle, animation, optional physics and all 50 separately prepared Lab experiments work without the graphics folder. Roar still uses its existing non-Three.js libraries including PixiJS and Rapier.
+
+The native solid names are box, sphere, cylinder, cone, capsule, plane, circle, ring, torus, torusKnot, roundedBox, teapot, tetrahedron, octahedron, icosahedron and dodecahedron. These are independent implementations. The teapot has an original profile. Use the dedicated helpers for pipes, revolved profiles, extrusions, hulls and surfaces. These helpers do not implement every optional argument in the upstream geometry constructors. Extrusions accept simple polygons without holes. Hulls require at least four non-coplanar points.
+
+Use a number from 1 to 50 or the shader filename without its numeric prefix or extension for experiment(). Additional names include projectile, gravity, pendulum and blackbody. The gravity shortcut opens free fall.
+
+## Additional native methods
+
+- `this.tube(t => ({x:t, y:t*t, z:0}), .1)` creates a tube around a parametric curve. Use `this.loft(sections)` to connect matching rings of 3D points.
+- `await this.exportMesh('obj', actor)` returns a Blob. Leave out the actor to export the world. The static OBJ, PLY, VTK and STL writers include visible triangle positions, transforms and instances. They do not bake skeletal poses or retain materials, UVs or animation. The existing GLB exporter retains supported materials.
+- `await this.adopt(tree, clips)` directly converts supported scene trees, interleaved buffers, normalised vertex colours, skin weights, inverse bind matrices and position, quaternion or scale tracks. Roar supports linear, stepped and glTF cubic spline interpolation. Mesh instances retain their transforms and RGB colours. Ambient, hemisphere, directional, spot and point lights are recognised. Light falloff, shadow settings and colours can differ between renderers. More complex inputs such as material arrays, texture maps and morph targets can require the optional exporter. No full material or morph fidelity is guaranteed.
+- `await this.tool('roar')` opens Roar's own low-level scene, geometry, math, loader and control classes. The stage API accepts native nodes. Use `view.effects('sepia', {name:'vignette', strength:.3})` to select effects or `view.effects()` to clear them. Each call replaces the previous set. The renderer controls pass order.
+- `this.advancedSolid()` uses native geometry for supported numeric arguments and for basic convex, lathe, parametric and tube inputs. Other constructors may require the optional pack.
+
+### Paths, swept shapes and weighted surfaces
+
+Choose **Bézier sweep**, **Spline loop** or **NURBS sail** in Shape Studio. Each example works with the native package alone. Try this inside an async scene to create a curved beam.
+
+```js
+const curves = await this.curves();
+const rail = curves.bezier([
+  { x: -2, y: 0 }, { x: -1, y: 2 },
+  { x:  1, y: 2 }, { x:  2, y: 0 }
+]);
+const section = [[-.15, -.1], [.15, -.1], [.15, .1], [-.15, .1]];
+await this.sweep(section, rail, { color: '#ff8046' }, 96);
+```
+
+- Use `bezier` with two to four points or `spline(points, true)` for a closed centripetal Catmull–Rom path. Omit the repeated final point on closed splines.
+- `rail.getPoint(t)` uses the curve parameter. `rail.getPointAt(t)` follows approximate distance. Both take values from 0 to 1. `getTangentAt(t)` gives the direction of travel. Use `getSpacedPoints(32)` for 33 samples including both ends.
+- `await this.polygon(x, y, z, section, look)` fills a simple outline. `await this.sweep(section, rail, look, segments, true)` closes a loop with matching ends. Open sweeps have caps. Avoid holes, reversing paths and sections large enough to intersect at bends.
+- A NURBS axis has a degree and a non-decreasing knot list. Each axis needs one control point per knot minus the degree minus one. Weights default to 1 and must be positive. Use degrees 1–16. Native sampling uses the active knot interval. It does not implement all optional utilities, derivatives or trimmed surfaces.
+
+```js
+const axis = { degree: 2, knots: [0, 0, 0, 1, 1, 1] };
+const arc = curves.nurbsCurve(axis, [
+  { x: 1, y: 0 }, { x: 1, y: 1, w: Math.SQRT1_2 }, { x: 0, y: 1 }
+]);
+this.tube(t => arc.getPointAt(t), .08, { color: '#bfe3cf' });
+```
+
+| Optional module | Native operation | What was compared |
+|---|---|---|
+| curves/NURBSCurve | `curves.nurbsCurve(axis, points)` | Six weighted points including an internal knot |
+| curves/NURBSSurface | `curves.nurbsSurface(u, v, grid)` | 24 weighted samples. Pass the returned function to `this.surface` |
+| curves/NURBSVolume | `curves.nurbsVolume(u, v, w, grid)` | 72 weighted samples inside a three-dimensional control grid |
+| curves/NURBSUtils | Internal basis evaluation | Public utility API remains optional |
+| curves/CurveExtras | Custom paths with `new curves.Path3D(fn)` | Named presets remain optional |
+
+### Native geometry, materials and effects
+
+Use these methods in an async scene. Angles are in radians. This example creates a half cylinder with open ends, reduces the colour palette and exports its transformed mesh.
+
+```js
+const shell = await this.advancedSolid('cylinder', 0, 1, 0,
+  [1, 1, 2, 48, 4, true, 0, Math.PI],
+  { color: '#f37b42', doubleSided: true });
+await this.effect('posterise', { size: 5 });
+const file = await this.exportMesh('vtk', shell);
+```
+
+- Extended arguments on `advancedSolid` support segmented boxes, partial spheres, partial tori, partial lathes, segmented capsules and open or partial cylinders and cones. Custom polyhedra take a flat array of coordinates, triangle indices, radius and detail. Tetrahedra, octahedra, icosahedra and dodecahedra take radius and detail. Each triangle produces (detail + 1)² triangles. A single extended mesh is limited to one million vertices.
+- The regular solids can differ in orientation, triangle order and UV layout from the optional implementation. Use the `compatibility/` prefix if an existing asset relies on that layout.
+- Surface settings include `doubleSided`, `depthTest`, `depthWrite` and `alphaCutoff`. They also work with native live stages.
+- `posterise` uses 2 to 256 levels per colour channel. `invert` reverses colours. Both support `strength` from 0 to 1 on WebGL and WebGPU. Call `this.effectOff('posterise')` to clear the effect.
+- Use `this.model('mesh.vtk')` or `this.artwork('mesh.vtk')` to read static polygon meshes. VTK export writes ASCII POLYDATA.
+
+### Static mesh import
+
+For full materials and scene hierarchies use GLB when possible. Additional static readers provide a geometry preview in a single Roar material. The extra readers combine mesh sections in source coordinates. Scene transforms, assembly instances, material groups, textures, embedded cameras, animation and original units may be lost. Faces use fan triangulation so concave faces can render incorrectly.
+
+| Input | Native reader scope |
+| --- | --- |
+| 3DS | Triangle chunks and matching UV lists |
+| MD2 | First frame and UV coordinates |
+| VTK | Legacy ASCII and big-endian binary POLYDATA with polygons. The binary reader expects float or double points followed by polygon cells |
+| VRML or WRL | IndexedFaceSet with inline coordinates |
+| 3MF and AMF | Triangle lists in plain or compressed XML |
+| COLLADA and KMZ | Position arrays and polygons in DAE or a zipped DAE |
+| USD, USDA and USDZ | Text USD mesh arrays, including USDA inside a ZIP. Binary USDC still needs compatibility code |
+
+These readers accept files up to 64 MiB with a maximum of 32 MiB for the selected compressed member. XML readers need a browser DOM. The archive reader supports stored and deflated files through the browser decompression API. Use trusted files.
+
+## Optional compatibility pack
+
+The generated graphics folder must sit beside dist. The optional pack contains adapted Three.js 0.187.0 source and supporting libraries. It remains necessary for the full original add-on collection, the low-level node shading API and some specialised materials, controls and import options.
+
+To request the original implementation explicitly, use `await this.stage(0,0,0,{backend:'compatibility'})`, `await this.tool('compatibility/postprocessing/FilmPass')`, `await this.advancedSolid('compatibility/teapot',0,0,0,[1])` or `await this.artwork(url,0,0,0,{},'compatibility')`. Preserve both sides of a renderer-specific workflow together. The old Studio3D class in graphics/studio.js retains the compatibility renderer and original geometry constructors. Run `node graphics/enable.mjs` before packing if you require the original npm subpaths. It adds the corresponding exports to package.json.
+
+For static web deployment keep dist and atlas together if using lessons. Include graphics only if used. For bundled applications copy these optional assets so ../atlas/player.js and ../graphics/bridge.js resolve relative to the emitted 3D chunk. A simple way to preserve all paths is to serve the supplied folders directly. The editor's standalone exported player does not automatically include these folders.
+
+### Advanced effects in a Roar scene
+
+Use the following inside an async create method with the camera looking at the origin.
+
+```js
+const panel = await this.stage(0, 0, 0, { pixels: 640 });
+const view = panel.stage;
+view.light();
+const cube = view.box(0, 0, 0, 2, { color: '#ff8046' });
+view.everyFrame(dt => cube.rotation.y += dt);
+const { FilmPass } = await this.tool('postprocessing/FilmPass');
+await view.effects(new FilmPass(.15));
+```
+
+Use view.own(resource) for custom disposable resources. The screen is one Roar actor. Its internal objects use the separate renderer and do not have Roar collisions or picking. Use adopt for a transferable model. Keep screen counts low because each stage or experiment allocates a graphics context. Native GPU stages use Roar effects. Optional GPU stages use the original node pipeline.
+
+### Scope and limits
+
+- The optional pack contains the supplied runtime source and add-ons. Upstream editor, documentation site, example assets and development infrastructure are excluded. The Roar visual editor has no new authoring panels.
+- Material groups, custom shaders, advanced material extensions and unsupported animation channels can be lost during conversion. Use a stage to retain specialised rendering. Lines and points need their own renderer or Roar line and point helpers. A mesh snapshot does not track later edits.
+- The optional loaders can follow linked resources and do not all apply the native download limits. Only load trusted assets. Some optional decoders require configuration or companion files. Use the supplied directory layout for static hosting. Bundlers must serve the atlas/shaders directory relative to graphics/experiments.js or map its asset URL.
+- Keep all original notices. The Atlas archive has third-party notices but no overall course licence. Check permission before distributing course content. The package SBOM excludes optional assets. No public release has been made.
+
+## Optional setup from source
+
+Use a fresh checkout. Run either group independently in the repository root. The first group prepares the lessons. The second prepares the compatibility modules and seven sample files. Both use pinned upstream revisions. The generated files are ignored by Git. Keep them out of published packages.
+
+```sh
+git clone https://github.com/gokayfem/kinetic-atlas.git .upstream/atlas
+git -C .upstream/atlas checkout 19dc3916e71f0243de419728b0842aaaf1839829
+node scripts/prepare-atlas.mjs
+```
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/mrdoob/three.js.git .upstream/graphics
+git -C .upstream/graphics sparse-checkout set src examples/jsm examples/models
+git -C .upstream/graphics checkout 6574ba78797f754e9527e05b3dbe8e20a6e63edd
+npm ci --prefix scripts/optional --ignore-scripts --legacy-peer-deps
+node scripts/optional/prepare.mjs
+```
+
+## Verification
+
+After building, run `npm run check`, `npm run coverage`, `npm run coverage:check` and `npm run check:native`. The last command inspects the npm payload and runs the engine with only dist available.
+
+Install Chromium with `npx playwright install chromium`. Run `npm run test:native:browser` for the gallery. With both sets of optional files prepared, run `npm run test:studio` and `npm run test:studio:browser`. The browser scripts start and stop their own local server. A successful module import does not establish native feature parity.

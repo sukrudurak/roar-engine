@@ -37,3 +37,8 @@ export type { EaseName } from './motion/eases';
 export { playProject3D } from './world3d/project3d';
 export type { RoarProject, ProjectScene, ProjectObject, ProjectAsset, ProjectBody3D, ProjectLight3D, ParticleEffect3D, Kind3D } from './projectfile';
 export { VERSION } from './version';
+export type { TriangleBuffer } from './engine3d/buffer';
+export type { Stage, StageOptions, Experiment } from './world3d/extensions';
+export type { MeshFormat } from './engine3d/meshExport';
+export type { ControlPoint, SplineAxis, Path3D } from './engine3d/curves';
+export type { Finish } from './engine3d/finish';

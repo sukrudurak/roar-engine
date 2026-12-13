@@ -1,3 +1,4 @@
+import { baseFinish } from '../finish';
 /**
  * Roar's WebGPU renderer (stage 1): draws shapes, models, skinned characters, many copies, lights, sun shadows, fog,
  * see-through things, wireframes, lines and swaying plants — with the same look as the WebGL 2 renderer.
@@ -17,13 +18,13 @@ import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_D
 
 const FRAME_SIZE = 880;
 const DRAW_STRIDE = 256;
-const DRAW_SIZE = 192;
+const DRAW_SIZE = 240;
 const SAMPLES = 4;
 
 /** WebGL clip space is -1..1 in depth; WebGPU uses 0..1. */
 const CLIP_FIX = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 1]);
 
-interface GpuGeo { buffers: (GPUBuffer | null)[]; index: GPUBuffer | null; indexFormat: GPUIndexFormat; count: number; version: number; colorSize: number; edges?: { buf: GPUBuffer; count: number } }
+interface GpuGeo { instanceVersion: number; buffers: (GPUBuffer | null)[]; index: GPUBuffer | null; indexFormat: GPUIndexFormat; count: number; version: number; colorSize: number; edges?: { buf: GPUBuffer; count: number } }
 interface GpuTex { tex: GPUTexture; view: GPUTextureView; version: number }
 
 interface Lists {
@@ -140,6 +141,8 @@ export class GpuRenderer {
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
         { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       ] }),
       mip: d.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
@@ -267,7 +270,8 @@ export class GpuRenderer {
     for (const r of L.reflectors) this.renderReflection(enc, r, scene, camera, L, slot, frame, shadowTex, envTex, cube, env);
 
     // ---- Main pass (into a bright-colour picture first when glow is on) ----
-    this.hdr = !!this.glow;
+    const glass = L.meshes.some(m => m.material.refractive);
+    this.hdr = !!this.glow || glass;
     this.out = this.hdr ? 'rgba16float' : this.format;
     this.samples = SAMPLES;
     this.mirrored = false;
@@ -285,15 +289,31 @@ export class GpuRenderer {
     const effects = ORDER.filter((n) => this.post.has(n));
     const fxT = effects.length ? this.ensureFx(W, H) : undefined;
     const pic = fxT ? fxT.a : out;
-    const pass = enc.beginRenderPass({
+    if (glass && !this.backdrop) {
+      this.backdrop = d.createTexture({ size: [W,H], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    }
+    let pass = enc.beginRenderPass({
       colorAttachments: [hdrT
-        ? { view: hdrT.ms.createView(), resolveTarget: hdrT.scene.createView(), clearValue: { r: bg[0], g: bg[1], b: bg[2], a: 0 }, loadOp: 'clear', storeOp: 'discard' }
+        ? { view: hdrT.ms.createView(), resolveTarget: (glass ? this.backdrop! : hdrT.scene).createView(), clearValue: { r: bg[0], g: bg[1], b: bg[2], a: 0 }, loadOp: 'clear', storeOp: glass ? 'store' : 'discard' }
         : { view: this.msaa.createView(), resolveTarget: pic.createView(), clearValue: { r: encS(bg[0]), g: encS(bg[1]), b: encS(bg[2]), a: 1 }, loadOp: 'clear', storeOp: 'discard' }],
-      depthStencilAttachment: { view: this.depth!.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: fxT ? 'store' : 'discard' },
+      depthStencilAttachment: { view: this.depth!.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: glass || fxT ? 'store' : 'discard' },
     });
     if (env && scene.skyBackground) this.drawSky(pass, scene, camera, env, this.bgBuf);
     pass.setBindGroup(0, this.frameGroupFor(this.frameBuf, shadowTex, envTex, cube));
-    this.drawLists(pass, L, camera, slot, !!env && scene.envStrength > 0, true, scene);
+    const useEnv = !!env && scene.envStrength > 0;
+    if (glass) {
+      // Resolve opaque colour once and preserve multisampled colour and depth for transparent geometry.
+      this.drawOpaque(pass, L, slot, useEnv, true, scene);
+      pass.end();
+      pass = enc.beginRenderPass({
+        colorAttachments: [{ view: hdrT!.ms.createView(), resolveTarget: hdrT!.scene.createView(), loadOp: 'load', storeOp: 'discard' }],
+        depthStencilAttachment: { view: this.depth!.createView(), depthLoadOp: 'load', depthStoreOp: fxT ? 'store' : 'discard' },
+      });
+      pass.setBindGroup(0, this.frameGroupFor(this.frameBuf, shadowTex, envTex, cube));
+    }
+    this.refracting = glass;
+    this.drawLists(pass, L, camera, slot, useEnv, true, scene);
+    this.refracting = false;
     pass.end();
     if (hdrT) this.glowPasses(enc, hdrT, pic);
     if (fxT) this.effectPasses(enc, fxT, out, effects, camera, L, slot, envTex);
@@ -308,14 +328,18 @@ export class GpuRenderer {
     if (read) void this.readBack(read, row, W, H).then((img) => want.forEach((f) => f(img)));
   }
 
-  /** Everything after the sky: solid things, lines, then see-through things back to front (and the surfaces and fire). */
-  private drawLists(pass: GPURenderPassEncoder, L: Lists, camera: Camera, slot: Map<Node3D, number>, useEnv: boolean, withReflectors: boolean, scene: Scene): void {
-    const viewZ = (n: Node3D) => { const m = n.worldMatrix, v = camera.view; return v[2] * m[12] + v[6] * m[13] + v[10] * m[14] + v[14]; };
-    for (const m of L.meshes) if (!m.material.transparent) this.drawMesh(pass, m, slot.get(m)!, useEnv);
+  private drawOpaque(pass: GPURenderPassEncoder, L: Lists, slot: Map<Node3D, number>, useEnv: boolean, withReflectors: boolean, scene: Scene): void {
+    for (const m of L.meshes) if (!m.material.blended) this.drawMesh(pass, m, slot.get(m)!, useEnv);
     for (const l of L.lines) if (!l.material.transparent) this.drawLine(pass, l, slot.get(l)!);
     if (withReflectors) for (const r of L.reflectors) if (!r.material.transparent) this.drawReflector(pass, r, scene);
+  }
+
+  /** Everything after the sky: solid things, lines, then see-through things back to front (and the surfaces and fire). */
+  private drawLists(pass: GPURenderPassEncoder, L: Lists, camera: Camera, slot: Map<Node3D, number>, useEnv: boolean, withReflectors: boolean, scene: Scene): void {
+    if (!this.refracting) this.drawOpaque(pass, L, slot, useEnv, withReflectors, scene);
+    const viewZ = (n: Node3D) => { const m = n.worldMatrix, v = camera.view; return v[2] * m[12] + v[6] * m[13] + v[10] * m[14] + v[14]; };
     const later: Node3D[] = [
-      ...L.meshes.filter((m) => m.material.transparent), ...L.lines.filter((l) => l.material.transparent), ...L.points, ...L.sprites, ...L.flames,
+      ...L.meshes.filter((m) => m.material.blended), ...L.lines.filter((l) => l.material.transparent), ...L.points, ...L.sprites, ...L.flames,
       ...(withReflectors ? L.reflectors.filter((r) => r.material.transparent) : []),
     ].sort((a, b) => viewZ(a) - viewZ(b));
     for (const n of later) {
@@ -351,7 +375,8 @@ export class GpuRenderer {
     fd.set([...(scene.fog?.color ?? [0, 0, 0]), scene.fog ? 1 : 0], 64);
     const size = shadowLight?.shadow.mapSize ?? 1;
     fd.set([scene.fog?.near ?? 0, scene.fog?.far ?? 1, shadowLight?.shadow.bias ?? 0, shadowLight?.shadow.normalBias ?? 0], 68);
-    fd.set([1 / size, 1 / size, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
+    const filter = (shadowLight?.shadow.softness ?? 1) / size;
+    fd.set([filter, filter, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
     const sk = scene.sky;
     fd.set([Math.min(L.spots.length, MAX_SPOT), envLod, this.cloudShadow ? sk!.shadows! : 0, sk ? Math.min(1, sk.clouds + sk.storm * 0.85) : 0], 76);
     let o = 80;
@@ -572,6 +597,8 @@ export class GpuRenderer {
 
   private pointScale = 1;
   private hdr = false;
+  private backdrop?: GPUTexture;
+  private refracting = false;
   private out: GPUTextureFormat = 'bgra8unorm';
   private hdrTargets?: { w: number; h: number; ms: GPUTexture; scene: GPUTexture; bright: GPUTexture; levels: { a: GPUTexture; b: GPUTexture }[] };
   private postBufs: GPUBuffer[] = [];
@@ -579,6 +606,7 @@ export class GpuRenderer {
   private fxBufs: GPUBuffer[] = [];
   private fxLayout?: GPUBindGroupLayout;
   private prevViewProj?: Float32Array;
+  private motionSettings?: PostOptions;
   private useEnv = false;
   private cloudShadow = false;
   private wanted: ((img: ImageData) => void)[] = [];
@@ -630,10 +658,15 @@ export class GpuRenderer {
       f.set([nm[0], nm[1], nm[2], 0, nm[3], nm[4], nm[5], 0, nm[6], nm[7], nm[8], 0, 0, 0, 0, 1], o + 16);
       const m = n.material;
       f.set([m.color[0], m.color[1], m.color[2], m.opacity], o + 32);
-      f.set([m.metalness, m.roughness, m.alphaCutoff, 0], o + 36);
+      f.set([m.metalness, m.roughness, m.alphaCutoff, n.receiveShadow ? 1 : 0], o + 36);
       f.set([m.emissive[0] * m.emissiveIntensity, m.emissive[1] * m.emissiveIntensity, m.emissive[2] * m.emissiveIntensity, m.sway], o + 40);
-      const rep = m.map?.repeat ?? [1, 1];
+      const rep = m.map?.repeat ?? m.normalMap?.repeat ?? [1, 1];
       f.set([rep[0], rep[1], m.wear, m.rust], o + 44);
+      if (m.finish || m.normalMap) {
+        const v = m.finish ?? baseFinish;
+        f.set([v.clearcoat, v.coatRoughness, v.ior, v.transmission, v.iridescence, v.filmThickness,
+          v.anisotropy, v.anisotropyRotation, v.scatter, v.reflection, v.normalScale, v.thickness], o + 48);
+      }
     } else if (n instanceof Line) {
       f.set([n.material.color[0], n.material.color[1], n.material.color[2], n.material.opacity], o + 32);
     } else if (n instanceof Points) {
@@ -739,6 +772,11 @@ export class GpuRenderer {
   private ensureHdr(W: number, H: number) {
     const t = this.hdrTargets;
     if (t && t.w === W && t.h === H) return t;
+    if (this.backdrop) {
+      this.backdrop.destroy();
+      this.backdrop = undefined;
+      this.drawGroups.clear();
+    }
     if (t) { t.ms.destroy(); t.scene.destroy(); t.bright.destroy(); t.levels.forEach((l) => { l.a.destroy(); l.b.destroy(); }); }
     const d = this.device, F: GPUTextureFormat = 'rgba16float';
     const tex = (w: number, h: number) => d.createTexture({ size: [Math.max(1, w), Math.max(1, h)], format: F, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
@@ -753,7 +791,7 @@ export class GpuRenderer {
 
   /** Bright parts → blur at five sizes → added back and tone mapped onto the screen (like the WebGL glow). */
   private glowPasses(enc: GPUCommandEncoder, t: NonNullable<GpuRenderer['hdrTargets']>, out: GPUTexture): void {
-    const d = this.device, g = this.glow!;
+    const d = this.device, g = this.glow ?? { strength: 0, radius: 0, threshold: 0 };
     const smp = this.samplers.get('glow') ?? (() => { const x = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }); this.samplers.set('glow', x); return x; })();
     let n = 0;
     const uni = (v: number[]) => {
@@ -778,12 +816,14 @@ export class GpuRenderer {
       pass.end();
       this.info.drawCalls += 1 + extra;
     };
-    run('bright', BRIGHT, t.bright, 'rgba16float', [{ binding: 0, resource: { buffer: uni([g.threshold]) } }, { binding: 1, resource: t.scene.createView() }, { binding: 2, resource: smp }]);
-    let src = t.bright;
-    for (const l of t.levels) {
-      run('blur', BLUR, l.a, 'rgba16float', [{ binding: 0, resource: { buffer: uni([1 / src.width, 0]) } }, { binding: 1, resource: src.createView() }, { binding: 2, resource: smp }]);
-      run('blur', BLUR, l.b, 'rgba16float', [{ binding: 0, resource: { buffer: uni([0, 1 / l.a.height]) } }, { binding: 1, resource: l.a.createView() }, { binding: 2, resource: smp }]);
-      src = l.b;
+    if (this.glow) {
+      run('bright', BRIGHT, t.bright, 'rgba16float', [{ binding: 0, resource: { buffer: uni([g.threshold]) } }, { binding: 1, resource: t.scene.createView() }, { binding: 2, resource: smp }]);
+      let src = t.bright;
+      for (const l of t.levels) {
+        run('blur', BLUR, l.a, 'rgba16float', [{ binding: 0, resource: { buffer: uni([1 / src.width, 0]) } }, { binding: 1, resource: src.createView() }, { binding: 2, resource: smp }]);
+        run('blur', BLUR, l.b, 'rgba16float', [{ binding: 0, resource: { buffer: uni([0, 1 / l.a.height]) } }, { binding: 1, resource: l.a.createView() }, { binding: 2, resource: smp }]);
+        src = l.b;
+      }
     }
     run('composite', COMPOSITE, out, this.format, [
       { binding: 0, resource: { buffer: uni([g.strength, g.radius, this.exposure]) } },
@@ -796,6 +836,7 @@ export class GpuRenderer {
   private ensureFx(W: number, H: number) {
     const t = this.fxTargets;
     if (t && t.w === W && t.h === H) return t;
+    this.prevViewProj = undefined;
     if (t) for (const x of [t.a, t.b, t.mask, t.prev]) x.destroy();
     const U = GPUTextureUsage;
     const tex = (format: GPUTextureFormat) => this.device.createTexture({ size: [W, H], format, usage: U.RENDER_ATTACHMENT | U.TEXTURE_BINDING | U.COPY_SRC | U.COPY_DST });
@@ -843,11 +884,14 @@ export class GpuRenderer {
       const u = new Float32Array(56);
       u.set([t.w, t.h, this.time, o.strength ?? 1, camera.near, camera.far]);
       let a = 0, b = 0, c: number[] = [0, 0, 0, 0];
-      if (name === 'ao') a = o.radius ?? 0.5;
+      if (name === 'ssr') {
+        a = Math.min(camera.far, o.radius ?? 12);
+        c = [camera.projection[0], camera.projection[5], 0, 0];
+      } else if (name === 'ao') a = o.radius ?? 0.5;
       else if (name === 'focus') { a = o.focus ?? 10; b = o.blur ?? 1; c = [o.anamorphic ? 1.8 : 1, 0, 0, 0]; }
       else if (name === 'godRays') { c = [su, sv, sunOn, 0]; u.set([...sunColor, 0], 20); }
       else if (name === 'outline') { a = o.size ?? 2; c = [...(o.color ?? [1, 0.55, 0.1]), 0]; }
-      else if (name === 'pixel' || name === 'dots' || name === 'halftone') a = o.size ?? 6;
+      else if (name === 'pixel' || name === 'dots' || name === 'halftone' || name === 'posterise') a = o.size ?? 6;
       else if (name === 'film') a = o.grey ? 1 : 0;
       else if (name === 'letterbox') a = o.size ?? 2.39;
       else if (name === 'grade') {
@@ -856,7 +900,7 @@ export class GpuRenderer {
         u.set([...g.lift, 0], 12); u.set([...g.gain, 0], 16);
       }
       u[6] = a; u[7] = b; u.set(c, 8);
-      u.set(inv, 24); u.set(this.prevViewProj ?? vp, 40);
+      u.set(inv, 24); u.set((this.motionSettings === this.post.get('motionBlur') && this.prevViewProj) || vp, 40);
       let buf = this.fxBufs[i];
       if (!buf) { buf = d.createBuffer({ size: u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.fxBufs[i] = buf; }
       d.queue.writeBuffer(buf, 0, u);
@@ -885,7 +929,8 @@ export class GpuRenderer {
       if (name === 'trail') enc.copyTextureToTexture({ texture: dst }, { texture: t.prev }, [t.w, t.h]);
       if (!last) [src, dst] = [dst, src];
     });
-    this.prevViewProj = vp;
+    this.motionSettings = this.post.get('motionBlur');
+    this.prevViewProj = this.motionSettings ? vp : undefined;
   }
 
   /** Chosen actors drawn plain white, seen through walls (for outlines). */
@@ -964,8 +1009,10 @@ export class GpuRenderer {
     const smap = n instanceof Sprite ? n.material.map : null;
     const tex = m?.material.map ? this.texture(m.material.map) : smap ? this.texture(smap) : this.white;
     const bonesBuf = m instanceof SkinnedMesh && m.skeleton && m.geometry.joints ? this.boneBuffer(m) : this.defaults.bones;
-    const wrap = m?.material.map?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
-    const key = `${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}`;
+    const normal = m?.material.normalMap?.source ? this.texture(m.material.normalMap) : this.white;
+    const wrap = (m?.material.map ?? m?.material.normalMap)?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
+    const glass = this.refracting && m?.material.refractive;
+    const key = `${glass}|${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}|${(normal as any).__id ??= Math.random()}`;
     let g = this.drawGroups.get(key);
     if (!g) {
       g = this.device.createBindGroup({ layout: this.layouts.draw, entries: [
@@ -973,6 +1020,8 @@ export class GpuRenderer {
         { binding: 1, resource: tex.view },
         { binding: 2, resource: this.sampler(wrap) },
         { binding: 3, resource: { buffer: bonesBuf } },
+        { binding: 4, resource: normal.view },
+        { binding: 5, resource: glass ? this.backdrop!.createView() : this.white.view },
       ] });
       this.drawGroups.set(key, g);
     }
@@ -1007,6 +1056,9 @@ export class GpuRenderer {
     if (m instanceof SkinnedMesh && m.skeleton && m.geometry.joints) s.add('SKINNED');
     if (m instanceof InstancedMesh) s.add('INSTANCED');
     if (mat.map) s.add('USE_MAP');
+    if (mat.finish || mat.normalMap) s.add('PHYSICAL');
+    if (mat.normalMap?.source) s.add('NORMAL_MAP');
+    if (this.refracting && mat.refractive) s.add('REFRACT');
     if (mat.vertexColors && m.geometry.color) s.add('VERTEX_COLORS');
     if (mat.unlit) s.add('UNLIT');
     if (mat.sway > 0) s.add('SWAY');
@@ -1057,7 +1109,7 @@ export class GpuRenderer {
     const missing = layout.map((b) => (b.arrayStride === 0 ? 0 : 1)).join('');
     const key = depthOnly
       ? `depth|${[...defs].filter((d) => d === 'SKINNED' || d === 'INSTANCED' || d === 'SWAY').sort()}|${missing}|${geo.colorSize}`
-      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.transparent}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}|${this.samples}|${this.mirrored}`;
+      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.blended}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}|${this.samples}|${this.mirrored}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const d = this.device;
@@ -1075,9 +1127,9 @@ export class GpuRenderer {
       p = d.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs', buffers: layout },
-        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
+        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.blended ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
         primitive: { topology: wire ? 'line-list' : 'triangle-list', cullMode: mat.doubleSided || wire ? 'none' : 'back', frontFace: this.mirrored ? 'cw' : 'ccw' },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: mat.transparent ? false : mat.depthWrite, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: mat.blended ? false : mat.depthWrite, depthCompare: mat.depthTest ? 'less-equal' : 'always' },
         multisample: { count: this.samples },
       });
     }
@@ -1146,9 +1198,9 @@ export class GpuRenderer {
 
   private gpuGeo(geo: Geometry, inst?: InstancedMesh): GpuGeo {
     const key: object = inst ?? geo;
-    const version = geo.version * 100000 + (inst?.instanceVersion ?? 0);
+    const version = geo.version, instanceVersion = inst?.instanceVersion ?? 0;
     let g = this.geos.get(key);
-    if (g && g.version === version) return g;
+    if (g && g.version === version && g.instanceVersion === instanceVersion) return g;
     if (g) { g.buffers.forEach((b) => b?.destroy()); g.index?.destroy(); g.edges?.buf.destroy(); }
     const V = GPUBufferUsage.VERTEX;
     const opt = (d?: ArrayBufferView) => (d ? this.buffer(d, V) : null);
@@ -1165,7 +1217,7 @@ export class GpuRenderer {
       indexFormat = idx instanceof Uint16Array ? 'uint16' : 'uint32';
       count = idx.length;
     }
-    g = { buffers, index, indexFormat, count, version, colorSize: geo.color ? geo.colorSize : 4 };
+    g = { buffers, instanceVersion, index, indexFormat, count, version, colorSize: geo.color ? geo.colorSize : 4 };
     this.geos.set(key, g);
     return g;
   }

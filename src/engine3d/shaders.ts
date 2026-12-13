@@ -124,6 +124,18 @@ uniform vec3 uColor;
 uniform float uOpacity;
 uniform float uMetalness;
 uniform float uRoughness;
+#ifdef PHYSICAL
+uniform vec4 uCoat;
+uniform vec4 uFilm;
+uniform vec4 uSurface;
+#ifdef REFRACT
+uniform mat4 uView, uProj;
+uniform highp sampler2D uBackdrop;
+#endif
+#ifdef NORMAL_MAP
+uniform sampler2D uNormalMap;
+#endif
+#endif
 uniform vec3 uEmissive;
 uniform float uAlphaCutoff;
 uniform sampler2D uMap;
@@ -228,9 +240,16 @@ float shadowAmount() {
 }
 
 // Light that bounces off the surface (microfacet model).
-vec3 surfaceLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 diffuse, vec3 f0, float a) {
+vec3 surfaceLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 diffuse, vec3 f0, float a, vec3 T) {
   float NoL = max(dot(N, L), 0.0);
+#ifdef PHYSICAL
+  float wrap = uSurface.x * 0.5;
+  float soft = max(0.0,(dot(N,L) + wrap) / ((1.0 + wrap) * (1.0 + wrap)));
+  vec3 scattered = radiance * diffuse * (soft - NoL) / PI;
+  if (NoL <= 0.0) { return scattered; }
+#else
   if (NoL <= 0.0) return vec3(0.0);
+#endif
   vec3 H = normalize(L + V);
   float NoV = max(dot(N, V), 1e-4);
   float NoH = max(dot(N, H), 0.0);
@@ -240,13 +259,41 @@ vec3 surfaceLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 diffuse, vec3 f0, 
   float D = a2 / (PI * d * d);
   float vis = 0.5 / (NoL * sqrt(NoV * NoV * (1.0 - a2) + a2) + NoV * sqrt(NoL * NoL * (1.0 - a2) + a2));
   vec3 F = f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
+#ifdef PHYSICAL
+  // Anisotropic GGX distribution in the local brushing frame.
+  float distribution = D;
+  if (uFilm.z > 0.0) {
+    float aspect = sqrt(1.0 - 0.9 * uFilm.z);
+    float hx = dot(H,T) * aspect / a;
+    float hy = dot(H,cross(N,T)) / (a * aspect);
+    float h2 = hx*hx + hy*hy + NoH*NoH;
+    distribution = 1.0 / max(PI*a2*h2*h2,1e-9);
+  }
+  vec3 lit = radiance * NoL * (diffuse / PI + distribution * vis * F) + scattered;
+  // A second dielectric lobe attenuates the base layer.
+  float cf = uCoat.x * (0.04 + 0.96 * pow(clamp(1.0 - VoH,0.0,1.0),5.0));
+  float ca = max(0.0016,uCoat.y*uCoat.y);
+  float cd = NoH*NoH*(ca*ca-1.0)+1.0;
+  float coatD = ca*ca / max(PI*cd*cd,1e-10);
+  return lit * (1.0-cf) + radiance * (cf * coatD * NoL / (4.0 * max(NoV,NoL)));
+#else
   return radiance * NoL * (diffuse / PI + D * vis * F);
+#endif
 }
 
 void main() {
   vec4 base = vec4(uColor, uOpacity) * vColor;
 #ifdef USE_MAP
   base *= texture(uMap, vUv);
+#endif
+#ifdef PHYSICAL
+  vec3 px = dFdx(vWorldPos);
+  vec3 py = dFdy(vWorldPos);
+  vec2 tx = dFdx(vUv);
+  vec2 ty = dFdy(vUv);
+#ifdef NORMAL_MAP
+  vec3 detail = texture(uNormalMap, vUv).rgb * 2.0 - 1.0;
+#endif
 #endif
   if (base.a < uAlphaCutoff) discard;
 
@@ -255,6 +302,25 @@ void main() {
 #else
   vec3 N = normalize(vNormal);
   if (!gl_FrontFacing) N = -N;
+  vec3 T = vec3(0.0);
+#ifdef PHYSICAL
+  float hand = sign(tx.x * ty.y - ty.x * tx.y);
+  T = (px * ty.y - py * tx.y) * hand;
+  T -= N * dot(N, T);
+  if (dot(T,T) < 1e-18) {
+    T = cross(N,vec3(0.0,1.0,0.0));
+    if (abs(N.y) > 0.98) { T = cross(N,vec3(1.0,0.0,0.0)); }
+  }
+  T = normalize(T);
+  vec3 B = cross(N,T);
+#ifdef NORMAL_MAP
+  vec3 perturbed = N * detail.z + (T * detail.x + B * (hand * sign(dot(cross(px,py),N))) * detail.y) * uSurface.z;
+  if (dot(perturbed,perturbed) > 1e-10) { N = normalize(perturbed); }
+#endif
+  T = T * cos(uFilm.w) + B * sin(uFilm.w);
+  T -= N * dot(N,T);
+  if (dot(T,T) > 1e-10) { T = normalize(T); }
+#endif
   vec3 V = normalize(uCameraPos - vWorldPos);
   float rough = clamp(uRoughness, 0.04, 1.0);
   float metal = uMetalness;
@@ -273,8 +339,27 @@ void main() {
   rough = clamp(mix(rough, rough + 0.35, uWear * grime), max(rough, 0.3 * uWear), 1.0);
 #endif
   float a = rough * rough;
+#ifdef PHYSICAL
+  float ratio = (uCoat.z-1.0)/(uCoat.z+1.0);
+  float nv = clamp(dot(N,V),0.0,1.0);
+  float transmit = uCoat.w*(1.0-metal);
+  vec3 diffuse = base.rgb * (1.0-metal)*(1.0-uCoat.w);
+  vec3 f0 = mix(vec3(ratio*ratio),base.rgb,metal);
+  if (uFilm.x > 0.0) {
+    // Approximate thin-film interference at red, green and blue wavelengths.
+    float phase = 4.0*PI*uFilm.y*sqrt(1.69-1.0+nv*nv);
+    vec3 tint = vec3(0.5)+0.5*cos(vec3(phase)/vec3(650.0,510.0,475.0));
+    f0 = mix(f0, f0+(vec3(1.0)-f0)*tint*0.45, uFilm.x);
+  }
+  float edge = pow(1.0-nv,5.0);
+  float through = transmit*(1.0-edge)*(1.0-ratio*ratio);
+#ifndef REFRACT
+  base.a *= 1.0-0.85*through;
+#endif
+#else
   vec3 diffuse = base.rgb * (1.0 - metal);
   vec3 f0 = mix(vec3(0.04), base.rgb, metal);
+#endif
 
   vec3 color = vec3(0.0);
   for (int i = 0; i < ${MAX_DIR}; i++) {
@@ -284,7 +369,7 @@ void main() {
 #ifdef CLOUD_SHADOW
     rad *= cloudShade(vWorldPos, uDirDir[i]);
 #endif
-    color += surfaceLight(N, V, uDirDir[i], rad, diffuse, f0, a);
+    color += surfaceLight(N, V, uDirDir[i], rad, diffuse, f0, a, T);
   }
   for (int i = 0; i < ${MAX_POINT}; i++) {
     if (i >= uNumPoint) break;
@@ -294,7 +379,7 @@ void main() {
 #ifdef POINT_SHADOW
     if (i == uPointShadowIndex) rad *= pointShadow(uPointPos[i]);
 #endif
-    color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a);
+    color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a, T);
   }
   for (int i = 0; i < ${MAX_SPOT}; i++) {
     if (i >= uNumSpot) break;
@@ -303,7 +388,7 @@ void main() {
     vec3 L = toL / d;
     float cone = smoothstep(uSpotCone[i].x, uSpotCone[i].y, dot(-L, uSpotDir[i]));
     vec3 rad = uSpotColor[i] * cone * distanceFade(d, uSpotRange[i]) / max(d * d, 0.01);
-    color += surfaceLight(N, V, L, rad, diffuse, f0, a);
+    color += surfaceLight(N, V, L, rad, diffuse, f0, a, T);
   }
 
   // Soft light from the sky above and the ground below.
@@ -328,10 +413,44 @@ void main() {
     env = textureLod(uEnvMap, equirectUv(R), rough * uEnvMaxLod).rgb * uEnvStrength;
     envDiffuse = textureLod(uEnvMap, equirectUv(N), uEnvMaxLod - 1.0).rgb * uEnvStrength;
 #endif
+#ifdef PHYSICAL
+    float coatF = uCoat.x*(0.04+0.96*edge);
+    vec3 coatEnv = env;
+#ifdef ENV_MAP
+    if (uCoat.x > 0.0) {
+      coatEnv = textureLod(uEnvMap, equirectUv(R), uCoat.y*uEnvMaxLod).rgb * uEnvStrength;
+    }
+#ifndef REFRACT
+    if (through > 0.0) {
+      vec3 ray = refract(-V,N,1.0/uCoat.z);
+      vec3 behind = textureLod(uEnvMap, equirectUv(ray), rough*uEnvMaxLod).rgb;
+      color += behind * base.rgb * through * uEnvStrength;
+      base.a *= 1.0/(1.0-0.85*through) * (1.0-0.5*through);
+    }
+#endif
+#endif
+    color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*uSurface.y + envDiffuse*diffuse*(1.0-coatF);
+#else
     color += env * (f0 * ab.x + ab.y) + envDiffuse * diffuse;
+#endif
   }
 #endif
 
+#ifdef REFRACT
+  vec3 bent = refract(-V, N, 1.0/uCoat.z);
+  vec4 hit = uProj * uView * vec4(vWorldPos + bent*uSurface.w, 1.0);
+  vec2 screen = hit.xy / max(hit.w, 0.0001) * 0.5 + 0.5;
+  float border = min(min(screen.x,screen.y),min(1.0-screen.x,1.0-screen.y));
+  float visible = smoothstep(0.0,0.04,border) * step(0.0001,hit.w);
+  vec3 transmitted = texture(uBackdrop,screen).rgb;
+#ifdef ENV_MAP
+  transmitted = mix(textureLod(uEnvMap,equirectUv(bent),rough*uEnvMaxLod).rgb*uEnvStrength,transmitted,visible);
+#else
+  base.a *= 1.0-through*(1.0-visible);
+  transmitted *= visible;
+#endif
+  color += base.rgb * through * transmitted;
+#endif
   color += uEmissive;
 
 #ifdef FOG

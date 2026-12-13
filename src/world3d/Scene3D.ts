@@ -1,3 +1,8 @@
+import { validateReflection } from '../engine3d/postinfo';
+import { finish, type Finish } from '../engine3d/finish';
+import * as native from '../engine3d/procedural';
+import { graphics, lab, type StageOptions, type Stage, type Experiment } from './extensions';
+import { copyTriangles, type TriangleBuffer } from '../engine3d/buffer';
 import { Vec3, DEG, mat4, quat, colorToLinear } from '../engine3d/math';
 import {
   AmbientLight,
@@ -34,7 +39,9 @@ import { fetchBytes } from '../engine3d/fetchfile';
 const quietAudio = () => undefined;
 
 /** How a shape looks. */
-export interface Look {
+export interface Look extends Finish {
+  /** Tangent-space normal texture URL. Uses the same UV scale as the colour map. */
+  normalMap?: string;
   /** Main colour, e.g. '#3ee6b0' or 0x3ee6b0. */
   color?: number | string;
   /** A picture to wrap on the shape (png/jpg URL). */
@@ -55,6 +62,13 @@ export interface Look {
   wireframe?: boolean;
   /** Ignore lights (always full colour, like a cartoon). */
   unlit?: boolean;
+  /** Draw both sides of a surface. */
+  doubleSided?: boolean;
+  /** Discard texture pixels with alpha below this value. */
+  alphaCutoff?: number;
+  /** Test against existing surfaces and update the depth buffer. */
+  depthTest?: boolean;
+  depthWrite?: boolean;
   /** Cast and receive shadows (default true). */
   shadows?: boolean;
   /** Old and used: dirt, scuffs and calmer shine (0–1). */
@@ -100,6 +114,7 @@ export type EffectName =
   | 'outline'
   | 'focus'
   | 'ao'
+  | 'ssr'
   | 'film'
   | 'glitch'
   | 'pixel'
@@ -108,6 +123,8 @@ export type EffectName =
   | 'halftone'
   | 'dots'
   | 'vignette'
+  | 'posterise'
+  | 'invert'
   | 'sepia'
   | 'rgbShift'
   | 'godRays'
@@ -120,7 +137,7 @@ export type EffectName =
 export interface EffectOptions {
   /** How strong: bloom, ao, outline, film, glitch, trail (how long it lasts, 0–1), vignette, sepia, rgbShift. */
   strength?: number;
-  /** bloom: how far the glow spreads. ao: how big the shadowed corners are (in units). */
+  /** Glow spread for bloom, corner size for ao or maximum ray distance for ssr (default 12 units). */
   radius?: number;
   /** bloom: how bright something must be to glow (0–1). */
   threshold?: number;
@@ -146,6 +163,10 @@ export interface EffectOptions {
 export interface CinematicOptions {
   /** Colour look: 'film' (default), 'tealOrange', 'warm', 'cool', 'bleach', 'noir', 'dream' — or false. */
   grade?: string | false;
+  /** Screen-space reflection strength (0–1). Disabled by default. */
+  ssr?: number;
+  /** Ambient occlusion strength. Disabled by default. */
+  ao?: number;
   /** Film grain 0–1 (default 0.15). */
   grain?: number;
   /** Darker corners 0–1 (default 0.45). */
@@ -577,7 +598,8 @@ export class Scene3D {
     z = 0,
     opts: { scale?: number; shadows?: boolean; materials?: string; look?: Look; maxMB?: number; budget?: Partial<import('../engine3d/fetchfile').LoadBudget> } = {},
   ): Promise<Actor3D> {
-    const ext = url.split('?')[0].split('.').pop()!.toLowerCase();
+    const path = url.split(/[?#]/)[0];
+    const ext = (path.startsWith('blob:') && url.includes('#.') ? url : path).split('.').pop()!.toLowerCase();
     const get = { signal: this.loads.signal, maxBytes: opts.maxMB ? opts.maxMB * 1024 * 1024 : undefined, budget: opts.budget };
     let root: Node3D;
     let clips: import('../engine3d/animation').Clip[] = [];
@@ -596,11 +618,15 @@ export class Scene3D {
       const mat = this.material({ color: geo.color ? '#ffffff' : '#c8ccd4', rough: 0.6, ...(opts.look ?? {}) });
       if (geo.color) mat.vertexColors = true;
       root = new Mesh(geo, mat);
+    } else if (ext === 'vtk') {
+      const { parseArtwork } = await import('../engine3d/artwork');
+      const geometry = await parseArtwork(ext, await fetchBytes(url, { ...get, maxBytes: Math.min(get.maxBytes ?? Infinity, 64 * 1024 * 1024) }), opts.budget);
+      root = new Mesh(geometry, this.material(opts.look ?? {}));
     } else if (ext === 'fbx') {
       fbxModule ??= import('../engine3d/fbx');
       root = (await (await fbxModule).loadFBX(url, get)).scene;
     } else {
-      comingSoon(`Loading .${ext} models (use .glb, .gltf, .fbx, .obj, .stl or .ply)`);
+      comingSoon(`Loading .${ext} models (use .glb, .gltf, .fbx, .obj, .stl, .ply or .vtk)`);
       root = new Node3D();
     }
     if (this.loads.signal.aborted) throw new Error('[Roar.js] The scene ended before the model finished loading.');
@@ -609,6 +635,185 @@ export class Scene3D {
     const actor = this.add(new Actor3D(root, clips));
     actor.shadows(opts.shadows !== false, opts.shadows !== false);
     return actor;
+  }
+
+  /** Show a live canvas on a native 3D plane. Return false from paint to skip an upload. */
+  screen(canvas: HTMLCanvasElement, x: number, y: number, z: number, width: number, height: number,
+    paint: (dt: number) => boolean | void, dispose?: () => void): Actor3D {
+    const actor = this.shape(shapes.plane(width, height), x, y, z, {unlit: true, shadows: false});
+    const texture = new Texture(canvas);
+    texture.wrap = 'clamp';
+    (actor.obj as Mesh).material.map = texture;
+    const stop = () => {
+      this.game.onFrame.delete(tick);
+      this.signal.removeEventListener('abort', stop);
+      this.game.renderer.disposeTexture(texture);
+      dispose?.();
+    };
+    const tick = (dt: number) => {
+      if (!actor.alive) return stop();
+      if (actor.visible && paint(dt) !== false) texture.version++;
+    };
+    this.signal.addEventListener('abort', stop, {once: true});
+    this.game.onFrame.add(tick);
+    return actor;
+  }
+
+  /** Build a native solid. Specialised add-on geometry is available through advancedSolid. */
+  solid(kind:string,x:number,y:number,z:number,args:number[]=[],look:Look={}):Actor3D {
+    return this.shape(native.solid(kind,args),x,y,z,look);
+  }
+
+  knot(x:number,y:number,z:number,radius=1,thickness=.25,look:Look={}):Actor3D {
+    return this.shape(native.knot(radius,thickness),x,y,z,look);
+  }
+
+  roundedBox(x:number,y:number,z:number,size:number|Vec3Like=1,rounding=.1,look:Look={}):Actor3D {
+    return this.shape(native.roundedBox(size,rounding),x,y,z,look);
+  }
+
+  pipe(points:Vec3Like[],radius=.1,look:Look={},closed=false):Actor3D {
+    return this.shape(native.pipe(points,radius,closed),0,0,0,look);
+  }
+
+  vase(x:number,y:number,z:number,profile:[number,number][],look:Look={}):Actor3D {
+    return this.shape(native.vase(profile),x,y,z,look);
+  }
+
+  extrude(x:number,y:number,z:number,outline:[number,number][],depth=.2,look:Look={}):Actor3D {
+    return this.shape(native.extrude(outline,depth),x,y,z,look);
+  }
+
+  hull(points:Vec3Like[],look:Look={}):Actor3D {
+    return this.shape(native.hull(points),0,0,0,look);
+  }
+
+  surface(point:(u:number,v:number)=>Vec3Like,look:Look={},columns=48,rows=48):Actor3D {
+    return this.shape(native.surface(point,columns,rows),0,0,0,look);
+  }
+
+  /** Load a Roar Lab lesson by number or shader name. */
+  async experiment(id:number|string,x=0,y=0,z=0,width?:number,height?:number):Promise<Actor3D & Experiment> {
+    return (await lab()).experiment(this,id,x,y,z,width,height);
+  }
+
+  /** Advanced renderers run on a separate canvas. */
+  async stage(x=0,y=0,z=0,options:StageOptions={}):Promise<Actor3D & {stage:Stage}> {
+    if(options.backend==='compatibility')return (await graphics()).stage(this,x,y,z,options);
+    return (await import('../engine3d/stage')).stage(this,x,y,z,options);
+  }
+
+  async tool(name:string):Promise<Record<string,any>> {
+    if(name==='postprocessing/FilmPass')return {FilmPass:(await import('../engine3d/stage')).FilmPass};
+    if(name==='roar')return import('../engine3d/index');
+    return (await graphics()).tool(name.replace(/^compatibility\//,''));
+  }
+
+  /** Load native Bézier, Catmull–Rom and NURBS tools only when needed. */
+  curves() { return import('../engine3d/curves'); }
+
+  /** Fill a simple 2D outline in the XY plane. */
+  async polygon(x:number,y:number,z:number,outline:[number,number][],look:Look={}):Promise<Actor3D>{
+    const {fill}=await import('../engine3d/profiles');
+    this.signal.throwIfAborted();
+    return this.shape(fill(outline),x,y,z,look);
+  }
+
+  /** Sweep an outline along an open or closed path, with caps on open paths. */
+  async sweep(outline:[number,number][],path:{getPointAt(t:number):Vec3Like},look:Look={},segments=64,closed=false):Promise<Actor3D>{
+    const {sweepProfile}=await import('../engine3d/profiles');
+    this.signal.throwIfAborted();
+    return this.shape(sweepProfile(outline,path,segments,closed),0,0,0,look);
+  }
+
+  /** Join consecutive cross-sections to build a shell. */
+  loft(sections:Vec3Like[][],look:Look={},closed=true):Actor3D {
+    return this.shape(native.loft(sections,closed),0,0,0,look);
+  }
+
+  /** Sweep a tube along a parametric path. */
+  tube(path:(t:number)=>Vec3Like,radius=.1,look:Look={},closed=false,segments=64,sides=12):Actor3D {
+    return this.shape(native.tube(path,segments,radius,sides,closed),0,0,0,look);
+  }
+
+  /** Export static geometry to a Blob without triggering a browser download. */
+  async exportMesh(format:import('../engine3d/meshExport').MeshFormat='glb',actor?:Actor3D):Promise<Blob>{
+    const {exportMesh}=await import('../engine3d/meshExport');
+    return exportMesh(actor?.obj??this.world,format);
+  }
+
+  async advancedSolid(kind:string,x:number,y:number,z:number,args:unknown[]=[],look:Look={}):Promise<Actor3D> {
+    if(kind.startsWith('compatibility/'))return (await graphics()).advancedSolid(this,kind.slice(14),x,y,z,args,look);
+    if(kind==='convex'&&Array.isArray(args[0]))return this.hull(args[0],look).moveTo(x,y,z);
+    if(kind==='lathe'&&Array.isArray(args[0])&&args.length<=2){
+      const profile:[number,number][]=args[0].map(p=>[p.x??p[0],p.y??p[1]]);
+      return this.shape(native.vase(profile,args[1] as number|undefined),x,y,z,look);
+    }
+    if(kind==='parametric'&&typeof args[0]==='function'){
+      const fn=args[0];
+      return this.surface((u,v)=>{const out=new Vec3();return fn(u,v,out)??out;},look,
+        Number(args[1]??48),Number(args[2]??48)).moveTo(x,y,z);
+    }
+    if(kind==='tube'&&typeof (args[0] as any)?.getPointAt==='function'){
+      return this.tube(t=>(args[0] as any).getPointAt(t),Number(args[2]??1),look,Boolean(args[4]),
+        Number(args[1]??64),Number(args[3]??8)).moveTo(x,y,z);
+    }
+    const argc:Record<string,number>={box:3,sphere:3,cylinder:4,cone:3,capsule:4,plane:4,torus:4,torusKnot:6,roundedBox:5,circle:4,ring:6,icosahedron:1,tetrahedron:1,dodecahedron:1,octahedron:1,teapot:2};
+    if(Object.prototype.hasOwnProperty.call(argc,kind)&&args.length<=argc[kind]&&args.every(n=>typeof n==='number'))
+      return this.solid(kind,x,y,z,args as number[],look);
+    const geometry=(await import('../engine3d/sections')).section(kind,args);
+    this.signal.throwIfAborted();
+    if(geometry)return this.shape(geometry,x,y,z,look);
+    return (await graphics()).advancedSolid(this,kind,x,y,z,args,look);
+  }
+
+  async adopt(object:unknown,clips?:unknown[]):Promise<Actor3D> {
+    if(object instanceof Actor3D)return this.copy(object);
+    if(object instanceof Node3D){
+      const {cloneTree}=await import('../engine3d/gltf');
+      const model=cloneTree(object,(clips??[]) as import('../engine3d/animation').Clip[]);
+      return this.add(new Actor3D(model.scene,model.clips));
+    }
+    if(object instanceof ArrayBuffer)return this.fromGLB(object);
+    const {convertObject}=await import('../engine3d/adopt');
+    this.signal.throwIfAborted();
+    const model=convertObject(object,clips);
+    if(model)return this.add(new Actor3D(model.scene,model.clips)).shadows(true,true);
+    return (await graphics()).adopt(this,object,clips);
+  }
+
+  /** Native formats use Roar's own loader. Only use optional loaders for trusted files. */
+  async artwork(url:string,x=0,y=0,z=0,look:Look={},mode:'native'|'compatibility'='native'):Promise<Actor3D> {
+    if (/\.(glb|gltf|obj|stl|ply|fbx)$/i.test(url.split(/[?#]/)[0])) return this.model(url,x,y,z,{look});
+    const ext=url.split(/[?#]/)[0].split('.').pop()!.toLowerCase();
+    if(mode==='native'&&['3ds','md2','vtk','dae','3mf','amf','kmz','wrl','vrml','usd','usda','usdz'].includes(ext)){
+      const {parseArtwork}=await import('../engine3d/artwork');
+      const data=await fetchBytes(url,{signal:this.signal,maxBytes:64*1024*1024});
+      if(ext==='usd'&&new TextDecoder().decode(data.slice(0,8))==='PXR-USDC')
+        return (await graphics()).artwork(this,url,x,y,z,look);
+      const geo=await parseArtwork(ext,data);
+      this.signal.throwIfAborted();
+      return this.shape(geo,x,y,z,look);
+    }
+    return (await graphics()).artwork(this,url,x,y,z,look);
+  }
+
+  /** Adopt triangle geometry as a native actor, with a fresh Roar material. */
+  mesh(data: TriangleBuffer, x = 0, y = 0, z = 0, look: Look = {}): Actor3D {
+    const geo = copyTriangles(data);
+    const actor = this.shape(geo, x, y, z, geo.color ? {color: '#ffffff', ...look} : look);
+    if (geo.color) (actor.obj as Mesh).material.vertexColors = true;
+    return actor;
+  }
+
+  /** Read a binary model directly from memory. Keeps the scene's loading limits. */
+  async fromGLB(bytes: ArrayBuffer, budget?: Partial<import('../engine3d/fetchfile').LoadBudget>): Promise<Actor3D> {
+    const signal = this.loads.signal;
+    signal.throwIfAborted();
+    gltfModule ??= import('../engine3d/gltf');
+    const {scene, clips} = await (await gltfModule).parseGLTF(bytes, '', {signal, budget});
+    signal.throwIfAborted();
+    return this.add(new Actor3D(scene, clips)).shadows(true, true);
   }
 
   /** Make a copy of an actor (works with animated models too). Use await. */
@@ -648,12 +853,16 @@ export class Scene3D {
   }
 
   /** Sunlight from a direction, with shadows. */
-  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number } = {}): Actor3D {
+  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number; softness?: number } = {}): Actor3D {
     const light = new DirectionalLight(opts.color ?? '#ffffff', opts.strength ?? 2);
     light.position.set(x, y, z);
     if (opts.shadows !== false) {
       light.castShadow = true;
       light.shadow.area = opts.area ?? 25;
+      if (opts.softness !== undefined) {
+        if (!Number.isFinite(opts.softness) || opts.softness < 0 || opts.softness > 4) throw RangeError('Invalid shadow softness');
+        light.shadow.softness = opts.softness;
+      }
     }
     this.world.add(light.target);
     return this.add(new Actor3D(light));
@@ -1040,7 +1249,7 @@ export class Scene3D {
 
   /**
    * Switch on a screen effect. Call again to change it, or effectOff(name) to remove it.
-   * bloom · outline · focus · ao · film · glitch · pixel · trail · smooth · halftone · dots · vignette · sepia · rgbShift.
+   * bloom · outline · focus · ao · ssr (radius in scene units) · film · glitch · pixel · trail · smooth · halftone · dots · posterise (size sets levels per channel) · invert · vignette · sepia · rgbShift.
    * They always run in the same order, so the look does not depend on the order you switch them on.
    * The effects (apart from bloom) download the first time you use one (about 10 KB).
    *
@@ -1051,15 +1260,16 @@ export class Scene3D {
    * ```
    */
   async effect(name: EffectName, opts: EffectOptions = {}): Promise<void> {
-    if (this.game.scene && this.game.scene !== this) return;
+    if (this.ended || (this.game.scene && this.game.scene !== this)) return;
     const r = this.game.renderer;
     if (name === 'bloom') {
       r.glow = { strength: opts.strength ?? 0.8, radius: opts.radius ?? 0.4, threshold: opts.threshold ?? 0.85 };
       return;
     }
+    if (name === 'ssr') validateReflection(opts);
     const meshes: Mesh[] = [];
     if (name === 'outline') for (const a of opts.actors ?? []) a.obj.traverse((n) => { if (n instanceof Mesh) meshes.push(n); });
-    const defaults: Partial<Record<EffectName, number>> = { trail: 0.9, vignette: 0.5, sepia: 1, film: 0.5, rgbShift: 1, glitch: 1, ao: 1, outline: 1, godRays: 1, motionBlur: 1, chromatic: 1, grade: 1 };
+    const defaults: Partial<Record<EffectName, number>> = { trail: 0.9, vignette: 0.5, sepia: 1, film: 0.5, rgbShift: 1, glitch: 1, ao: 1, ssr: 0.35, outline: 1, godRays: 1, motionBlur: 1, chromatic: 1, grade: 1 };
     r.post.set(name, {
       strength: opts.strength ?? defaults[name] ?? 1,
       radius: opts.radius,
@@ -1090,25 +1300,56 @@ export class Scene3D {
    */
   async cinematic(opts: CinematicOptions = {}): Promise<void> {
     const r = this.game.renderer;
-    if (!r.glow) r.glow = { strength: 0.45, radius: 0.5, threshold: 0.9 };
-    await this.effect('smooth');
-    if (opts.grade !== false) await this.effect('grade', { preset: opts.grade ?? 'film' });
-    if (opts.rays !== false) await this.effect('godRays', { strength: 1 });
-    if (opts.blur !== false) await this.effect('motionBlur', { strength: 0.6 });
-    await this.effect('chromatic', { strength: opts.fringe ?? 0.35 });
-    await this.effect('film', { strength: opts.grain ?? 0.15 });
-    await this.effect('vignette', { strength: opts.vignette ?? 0.45 });
-    if (opts.bars) await this.effect('letterbox', { size: opts.bars === true ? 2.39 : opts.bars });
+    if (this.ended || (this.game.scene && this.game.scene !== this)) return;
+    validateReflection({ strength: opts.ssr });
+    if (opts.ao !== undefined && (!Number.isFinite(opts.ao) || opts.ao < 0))
+      throw RangeError('Ambient occlusion strength must be non-negative');
+    this.cinematicOff();
+    const before = new Map(r.post);
+    const glow = r.glow;
+    const { focusGoal, focusNow, focusSpeed } = this.camera;
+    const installed = new Map<string, import('../engine3d/postinfo').PostOptions>();
+    const pending: Promise<void>[] = [];
+    const apply = (name: EffectName, options?: EffectOptions) => {
+      // effect registers settings synchronously before loading the shared shader module.
+      pending.push(this.effect(name, options));
+      installed.set(name, r.post.get(name)!);
+    };
+    const cinemaGlow = r.glow ??= { strength: 0.45, radius: 0.5, threshold: 0.9 };
+    this.restoreCinema = () => {
+      const current = this.game.renderer;
+      for (const [name, settings] of installed) {
+        if (current.post.get(name) !== settings) continue;
+        const original = before.get(name);
+        if (original) current.post.set(name, original);
+        else current.post.delete(name);
+      }
+      if (current.glow === cinemaGlow) current.glow = glow;
+      if (opts.focus !== undefined) Object.assign(this.camera, { focusGoal, focusNow, focusSpeed });
+    };
+    if (opts.ssr) apply('ssr', { strength: opts.ssr });
+    if (opts.ao) apply('ao', { strength: opts.ao });
+    apply('smooth');
+    if (opts.grade !== false) apply('grade', { preset: opts.grade ?? 'film' });
+    if (opts.rays !== false) apply('godRays', { strength: 1 });
+    if (opts.blur !== false) apply('motionBlur', { strength: 0.6 });
+    apply('chromatic', { strength: opts.fringe ?? 0.35 });
+    apply('film', { strength: opts.grain ?? 0.15 });
+    apply('vignette', { strength: opts.vignette ?? 0.45 });
+    if (opts.bars) apply('letterbox', { size: opts.bars === true ? 2.39 : opts.bars });
     if (opts.focus !== undefined) {
-      await this.effect('focus', { focus: 10, blur: 0.45, anamorphic: opts.anamorphic });
+      apply('focus', { focus: 10, blur: 0.45, anamorphic: opts.anamorphic });
       this.camera.focusOn(opts.focus);
     }
+    await Promise.all(pending);
   }
 
-  /** Switch the film look off again (glow stays if you switched it on yourself). */
+  private restoreCinema?: () => void;
+
+  /** Restore the effects, glow and focus settings that preceded cinematic mode. */
   cinematicOff(): void {
-    for (const n of ['smooth', 'grade', 'godRays', 'motionBlur', 'chromatic', 'film', 'vignette', 'letterbox', 'focus'] as EffectName[]) this.effectOff(n);
-    this.camera.focusGoal = null;
+    this.restoreCinema?.();
+    this.restoreCinema = undefined;
   }
 
   /** @internal camera.focusOn() switches the focus effect on if it is off */
@@ -1466,8 +1707,7 @@ export class Scene3D {
     const { addVRButton, vrSupported } = await import('./xr');
     // VR runs on WebGL 2: on a headset a WebGPU game switches over before the button appears.
     if (this.game.rendererName === 'webgpu' && (await vrSupported())) await this.game.useWebGl();
-    const btn = await addVRButton(this.game, this.game.hud);
-    this.cleanups.push(() => btn.remove());
+    if (!this.ended) await addVRButton(this.game, this.game.hud, this.signal);
   }
 
   /**
@@ -1650,7 +1890,13 @@ export class Scene3D {
   private material(look: Look): StandardMaterial {
     const m = new StandardMaterial();
     m.setColor(look.color ?? '#ffffff');
+    m.finish = finish(look);
+    if (look.normalMap) m.normalMap = this.texture(look.normalMap, look.repeat ?? 1, false);
     if (look.texture) m.map = this.texture(look.texture, look.repeat ?? 1);
+    m.depthTest = look.depthTest ?? true;
+    m.depthWrite = look.depthWrite ?? true;
+    m.doubleSided = look.doubleSided ?? false;
+    m.alphaCutoff = look.alphaCutoff ?? 0;
     m.opacity = look.opacity ?? 1;
     m.transparent = m.opacity < 1;
     m.wireframe = !!look.wireframe;
@@ -1669,11 +1915,12 @@ export class Scene3D {
     return m;
   }
 
-  private texture(url: string, repeat: number): Texture {
-    const key = `${url}|${repeat}`;
+  private texture(url: string, repeat: number, srgb = true): Texture {
+    const key = `${url}|${repeat}|${srgb}`;
     let t = this.textures.get(key);
     if (!t) {
       t = Texture.fromUrl(url);
+      t.srgb = srgb;
       t.wrap = 'repeat';
       t.repeat = [repeat, repeat];
       this.textures.set(key, t);
@@ -1719,6 +1966,7 @@ export class Scene3D {
   get ended(): boolean { return this.loads.signal.aborted; }
 
   teardown(): void {
+    this.restoreCinema = undefined;
     this.loads.abort(); // stop models and sounds still downloading for this scene
     this.destroy();
     this.motion.kill();

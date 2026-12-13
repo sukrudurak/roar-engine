@@ -1,25 +1,25 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:fa9430de-fbf6-441a-a73e-0d78d358d9be",
+  "serialNumber": "urn:uuid:e559a9de-d204-43ef-b9ea-a6521006bd1a",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-12T23:09:19.575Z",
+    "timestamp": "2026-12-13T17:58:07.840Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "roar-engine scripts/sbom.mjs",
-          "version": "0.3.2"
+          "version": "0.4.0"
         }
       ]
     },
     "component": {
       "type": "library",
-      "bom-ref": "pkg:npm/roar-engine@0.3.2",
+      "bom-ref": "pkg:npm/roar-engine@0.4.0",
       "name": "roar-engine",
-      "version": "0.3.2",
-      "purl": "pkg:npm/roar-engine@0.3.2",
+      "version": "0.4.0",
+      "purl": "pkg:npm/roar-engine@0.4.0",
       "licenses": [
         {
           "license": {
@@ -398,7 +398,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:npm/roar-engine@0.3.2",
+      "ref": "pkg:npm/roar-engine@0.4.0",
       "dependsOn": [
         "pkg:npm/@dimforge/rapier2d-compat@0.21.0",
         "pkg:npm/@dimforge/rapier3d-compat@0.21.0",

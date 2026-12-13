@@ -83,6 +83,43 @@ float linearDepth(vec2 uv) {
 `;
 
 const FS: Record<PostName | 'copy', string> = {
+  // Reconstruct view-space normals from the closer neighbours to avoid crossing silhouettes.
+  ssr: HEAD + DEPTH + /* glsl */ `
+uniform vec2 uLens;
+uniform float uReach;
+vec3 pointAt(vec2 uv) {
+  return vec3((uv*2.0-1.0)/uLens,1.0)*linearDepth(uv);
+}
+vec3 slope(vec3 p,vec2 offset) {
+  vec3 a = pointAt(vUv+offset)-p, b = p-pointAt(vUv-offset);
+  return abs(a.z)<abs(b.z) ? a : b;
+}
+void main() {
+  vec3 p = pointAt(vUv);
+  outColor = texture(uTex,vUv);
+  if (p.z>=uFar*0.99 || uStrength<=0.0) return;
+  vec3 n = cross(slope(p,vec2(1.0/uRes.x,0.0)),slope(p,vec2(0.0,1.0/uRes.y)));
+  if (dot(n,n)<1e-20) return;
+  vec3 ray = reflect(normalize(p),normalize(n));
+  float prev = 0.0;
+  for (int i=1;i<=32;i++) {
+    float t = float(i)/32.0;
+    float dist = uReach*t*t;
+    vec3 hit = p+ray*dist;
+    if (hit.z<=uNear) break;
+    vec2 uv = (hit.xy*uLens/hit.z+1.0)*0.5;
+    vec2 edge = min(uv,1.0-uv);
+    if (min(edge.x,edge.y)<=0.0) break;
+    float gap = hit.z-linearDepth(uv);
+    if (gap>0.0 && prev<0.0 && gap<0.03+uReach*t/16.0) {
+      float fade = smoothstep(0.0,0.08,min(edge.x,edge.y))*(1.0-t*t);
+      outColor.rgb = mix(outColor.rgb,textureLod(uTex,uv,0.0).rgb,uStrength*fade);
+      break;
+    }
+    prev = gap;
+  }
+}`,
+
   // Soft shadows in corners and creases, worked out from the depth picture.
   ao: HEAD + DEPTH + /* glsl */ `
 uniform float uRadius;
@@ -159,7 +196,7 @@ void main() {
   vec4 world = uInvViewProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
   world /= world.w;
   vec4 prev = uPrevViewProj * world;
-  vec2 prevUv = prev.xy / prev.w * 0.5 + 0.5;
+  vec2 prevUv = prev.w > 0.0001 ? prev.xy / prev.w * 0.5 + 0.5 : vUv;
   vec2 vel = clamp((vUv - prevUv) * uStrength, vec2(-0.04), vec2(0.04));
   vec3 sum = vec3(0.0);
   for (int i = 0; i < 10; i++) sum += texture(uTex, vUv - vel * (float(i) / 9.0 - 0.5)).rgb;
@@ -305,6 +342,19 @@ void main() {
   outColor = vec4(mix(c, clamp(g, 0.0, 1.0), uStrength), 1.0);
 }`,
 
+  posterise: HEAD + /* glsl */ `
+uniform float uSize;
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  float n = clamp(floor(uSize), 2.0, 256.0) - 1.0;
+  outColor = vec4(mix(c, floor(c * n + 0.5) / n, uStrength), 1.0);
+}`,
+  invert: HEAD + /* glsl */ `
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  outColor = vec4(mix(c, vec3(1.0) - c, uStrength), 1.0);
+}`,
+
   // Warm brown old-photo colours.
   sepia: HEAD + /* glsl */ `
 void main() {
@@ -364,6 +414,7 @@ export class PostChain {
     if (this.a && this.w === w && this.h === h) return;
     const H = this.host;
     for (const t of [this.a, this.b, this.mask, this.prev]) if (t) H.deleteTarget(t);
+    this.prevViewProj = undefined;
     this.a = H.makeTarget(w, h, true);
     this.b = H.makeTarget(w, h, true);
     this.mask = H.makeTarget(w, h, true);
@@ -379,6 +430,7 @@ export class PostChain {
   }
 
   private prevViewProj?: Float32Array;
+  private motionSettings?: PostOptions;
 
   run(effects: Map<string, PostOptions>, depth: WebGLTexture, camera: Camera, time: number, sun?: { dir: [number, number, number]; color: [number, number, number] }): void {
     const H = this.host, gl = H.gl;
@@ -410,10 +462,14 @@ export class PostChain {
       gl.uniform2f(H.loc(p, 'uRes'), this.w, this.h);
       gl.uniform1f(H.loc(p, 'uTime'), time);
       gl.uniform1f(H.loc(p, 'uStrength'), o.strength ?? 1);
-      if (name === 'ao' || name === 'focus' || name === 'godRays' || name === 'motionBlur') {
+      if (name === 'ssr' || name === 'ao' || name === 'focus' || name === 'godRays' || name === 'motionBlur') {
         H.bindTex(p, 'uDepth', depth, 1);
         gl.uniform1f(H.loc(p, 'uNear'), camera.near);
         gl.uniform1f(H.loc(p, 'uFar'), camera.far);
+      }
+      if (name === 'ssr') {
+        gl.uniform2f(H.loc(p, 'uLens'), camera.projection[0], camera.projection[5]);
+        gl.uniform1f(H.loc(p, 'uReach'), Math.min(camera.far, o.radius ?? 12));
       }
       if (name === 'ao') gl.uniform1f(H.loc(p, 'uRadius'), o.radius ?? 0.5);
       if (name === 'focus') { gl.uniform1f(H.loc(p, 'uFocus'), o.focus ?? 10); gl.uniform1f(H.loc(p, 'uBlur'), o.blur ?? 1); gl.uniform1f(H.loc(p, 'uOval'), o.anamorphic ? 1.8 : 1); }
@@ -433,7 +489,7 @@ export class PostChain {
       if (name === 'motionBlur') {
         const vp = mulMat(camera.projection, camera.view);
         gl.uniformMatrix4fv(H.loc(p, 'uInvViewProj'), false, invert(vp));
-        gl.uniformMatrix4fv(H.loc(p, 'uPrevViewProj'), false, this.prevViewProj ?? vp);
+        gl.uniformMatrix4fv(H.loc(p, 'uPrevViewProj'), false, (this.motionSettings === effects.get('motionBlur') && this.prevViewProj) || vp);
       }
       if (name === 'grade') {
         const gr = GRADES[o.preset ?? 'film'] ?? GRADES.film;
@@ -448,7 +504,7 @@ export class PostChain {
         gl.uniform1f(H.loc(p, 'uWidth'), o.size ?? 2);
       }
       if (name === 'trail') H.bindTex(p, 'uPrev', this.prev!.tex, 1);
-      if (name === 'pixel' || name === 'dots' || name === 'halftone') gl.uniform1f(H.loc(p, 'uSize'), o.size ?? (name === 'pixel' ? 6 : 6));
+      if (name === 'pixel' || name === 'dots' || name === 'halftone' || name === 'posterise') gl.uniform1f(H.loc(p, 'uSize'), o.size ?? (name === 'pixel' ? 6 : 6));
       if (name === 'film') gl.uniform1i(H.loc(p, 'uGrey'), o.grey ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       // The trail remembers this frame for the next one.
@@ -459,7 +515,8 @@ export class PostChain {
       }
       if (!last) [src, dst] = [dst, src];
     });
-    this.prevViewProj = mulMat(camera.projection, camera.view);
+    this.motionSettings = effects.get('motionBlur');
+    this.prevViewProj = this.motionSettings ? mulMat(camera.projection, camera.view) : undefined;
     gl.enable(gl.DEPTH_TEST);
   }
 

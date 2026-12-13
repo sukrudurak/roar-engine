@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME,
+  args: [
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--enable-unsafe-webgpu',
+    '--enable-features=Vulkan',
+    '--use-vulkan=swiftshader',
+    '--use-webgpu-adapter=swiftshader',
+  ],
+});
+try {
+  const p = await browser.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (e) => {
+    if (e.type() === 'error' || /validation error|shader compilation/i.test(e.text())) errors.push(e.text());
+  });
+  // Load only the engine on the same origin as the studio.
+  await p.route('**/studio.html', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }),
+  );
+  await p.goto(process.env.BASE + '/studio.html');
+  const samples = [];
+  for (const renderer of ['webgl', 'webgpu'])
+    samples.push(
+      await p.evaluate(async (renderer) => {
+        const { Game3D, Scene3D } = await import('/dist/3d.js');
+        const g = new Game3D({ width: 128, height: 128, renderer }),
+          s = new Scene3D();
+        await g.start(s);
+        s.sky('#386aaa');
+        const r = g.renderer;
+        const sample = async () => {
+          const frame = g.rendererName === 'webgpu' ? r.capture() : null;
+          r.render(s.world, s.camera.cam);
+          if (frame) return [...(await frame).data.slice((63 * 128 + 64) * 4, (63 * 128 + 64) * 4 + 3)];
+          const gl = r.getContext(),
+            out = new Uint8Array(4);
+          gl.readPixels(64, 64, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+          return [...out.slice(0, 3)];
+        };
+        const result = [g.rendererName];
+        s.camera.moveTo(0, 0, 4).lookAt(0, 0, 0);
+        s.sun(1, 2, 3, { shadows: false });
+        await s.reflections(0.6);
+        const m = s.sphere(0, 0, 0, 1, { color: '#a1401d', rough: 0.45 });
+        result.push(await sample());
+        for (const setting of [
+          { clearcoat: 1, coatRoughness: 0.6 },
+          { transmission: 0.7, ior: 1.7 },
+          { iridescence: 1 },
+          { anisotropy: 0.75 },
+          { scatter: 0.8 },
+        ]) {
+          m.finish(setting);
+          result.push(await sample());
+        }
+        const { Texture } = await s.tool('roar');
+        const c = document.createElement('canvas');
+        c.width = c.height = 4;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#4ad4ec';
+        ctx.fillRect(0, 0, 4, 4);
+        const map = new Texture(c);
+        map.srgb = false;
+        m.obj.material.normalMap = map;
+        result.push(await sample());
+        s.world.skyPicture = map;
+        s.world.skyBackground = false;
+        result.push(await sample());
+        // Compare a striped wall through a clear sphere before and after bending the rays.
+        s.world.skyPicture = null;
+        s.world.envStrength = 0;
+        m.obj.material.normalMap = null;
+        m.color = '#ffffff';
+        m.finish({ transmission: 1, clearcoat: 0, anisotropy: 0, iridescence: 0, scatter: 0, ior: 1.5 });
+        for (let i = -8; i <= 8; i++)
+          s.box(
+            i * 0.28,
+            0,
+            -2,
+            { x: 0.28, y: 8, z: 0.1 },
+            { color: i % 2 ? '#ed2615' : '#1423ff', unlit: true },
+          );
+        async function pixels() {
+          const frame = g.rendererName === 'webgpu' ? r.capture() : null;
+          r.render(s.world, s.camera.cam);
+          if (frame) return (await frame).data;
+          const gl = r.getContext(),
+            bytes = new Uint8Array(128 * 128 * 4);
+          gl.readPixels(0, 0, 128, 128, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+          if (gl.getError()) throw Error('WebGL readback failed');
+          return bytes;
+        }
+        const changed = (a, b) => {
+          let count = 0;
+          for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 40) count++;
+          return count;
+        };
+        const original = await pixels();
+        m.finish({ thickness: 1 });
+        const bent = await pixels();
+        m.finish({ thickness: 0 });
+        const restored = await pixels();
+        const metrics = [changed(original, bent), changed(original, restored)];
+        m.visible = false;
+        s.camera.moveTo(0, 2, 5).lookAt(0, 0, 0);
+        s.ground(20, { color: '#404040', unlit: true });
+        await s.effect('ssr', { strength: 0 });
+        const plain = await pixels();
+        await s.effect('ssr', { strength: 1 });
+        const reflected = await pixels();
+        metrics.push(changed(plain, reflected));
+        await s.cinematic({ ao: 0.5, ssr: 0.6, focus: 4, grade: 'tealOrange', grain: 0 });
+        m.visible = true;
+        m.y = 1;
+        m.finish({ thickness: 1.3 });
+        s.world.skyPicture = map;
+        s.world.envStrength = 0.4;
+        await pixels();
+        s.camera.moveTo(0.3, 2, 5).lookAt(0, 0, 0);
+        await pixels();
+        s.cinematicOff();
+        if (r.post.size !== 1 || r.post.get('ssr')?.strength !== 1 || r.glow || s.camera.focusGoal !== null)
+          throw Error('Cinematic mode did not restore the previous settings');
+        const failed = await s.effect('ssr', { radius: -1 }).then(
+          () => false,
+          (e) => e instanceof RangeError,
+        );
+        if (!failed || r.post.get('ssr')?.strength !== 1)
+          throw Error('Invalid reflection settings were applied');
+        // Exercise both multisample targets after a resize.
+        r.setSize(96, 96, false);
+        const capture = g.rendererName === 'webgpu' ? r.capture() : null;
+        r.render(s.world, s.camera.cam);
+        if (capture) await capture;
+        else if (r.getContext().getError()) throw Error('Resized reflection target failed');
+        await g.destroy();
+
+        if (metrics[0] < 100 || metrics[1] > 5 || metrics[2] < 100)
+          throw Error('Unexpected changed pixel counts for refraction, reset and reflections ' + metrics);
+
+        return result;
+      }, renderer),
+    );
+
+  const [[gl, ...a], [gpu, ...b]] = samples;
+  assert.equal(gl, 'webgl');
+  const distance = (x, y) => Math.max(...x.map((v, i) => Math.abs(v - y[i])));
+  for (const i of [1, 2, 3, 4, 6, 7])
+    assert.ok(distance(a[i], a[i - 1]) >= 3, 'Expected a visible change at sample ' + i);
+  if (gpu === 'webgpu') {
+    const delta = Math.max(...a.map((v, i) => distance(v, b[i])));
+    assert.ok(delta <= 12, 'Maximum WebGL/WebGPU channel difference ' + delta);
+    console.log('Material samples passed on both renderers. Maximum channel difference', delta);
+  } else console.log('Material samples passed on WebGL. WebGPU unavailable, comparison skipped.');
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

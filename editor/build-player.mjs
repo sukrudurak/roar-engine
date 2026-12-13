@@ -51,6 +51,24 @@ const noPhysics3D = {
   },
 };
 
+// Strip redundant spaces and line comments from marked shader strings in exported games.
+// Keep line breaks for shader directives and leave the development build readable.
+const compactShaders = {
+  name: 'compact-shaders',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]engine3d[\\/](?:shaders|post|gpu[\\/](?:wgsl|effects))\.ts$/ }, ({ path }) => ({
+      loader: 'ts',
+      contents: readFileSync(path, 'utf8').replace(
+        /((?:\/\* (?:glsl|wgsl) \*\/ |fx\()`)([^`]*)(`)/g,
+        (_, start, source, end) => start + source
+          .replace(/[ \t]*\/\/[^\r\n]*/g, '')
+          .replace(/^[ \t]+/gm, '')
+          .replace(/[ \t]*([,;=(){}])[ \t]*/g, '$1') + end,
+      ),
+    }));
+  },
+};
+
 for (const [file, plugins, entry] of [
   ['roar-player.js', [noPhysics, loopGuardFromFile], 'player.ts'],
   ['roar-player-physics.js', [loopGuardFromFile], 'player.ts'],
@@ -73,7 +91,7 @@ for (const [file, plugins, entry] of [
     outfile: out + file,
     // The Draco decoder mentions node:fs for Node only; browsers never reach it.
     external: ['node:fs'],
-    plugins,
+    plugins: [...plugins, compactShaders],
     logLevel: 'warning',
   });
 }

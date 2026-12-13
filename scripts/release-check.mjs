@@ -33,7 +33,7 @@ check(String(pkg.repository?.url ?? pkg.repository).includes(repo) && String(pkg
 check(['dist', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'sbom.cdx.json'].every((f) => pkg.files.includes(f)), 'files: dist, README, LICENSE, THIRD_PARTY_NOTICES.md and the SBOM');
 check(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'no runtime dependencies (one package; third-party code is bundled)');
 const exp = pkg.exports ?? {};
-check(['.', './3d', './motion'].every((k) => exp[k]?.import?.types && exp[k]?.require?.types?.endsWith('.d.cts')), 'every entry point has ES-module and CommonJS types');
+check(['.', './3d', './motion', './kinetic'].every((k) => exp[k]?.import?.types && exp[k]?.require?.types?.endsWith('.d.cts')), 'every entry point has ES-module and CommonJS types');
 
 console.log('Licences and notices');
 const licence = read('LICENSE');
@@ -75,6 +75,7 @@ check(/check-runs|required checks/i.test(publish), 'the publish workflow require
 console.log('Package integrity');
 const packed = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8' }))[0];
 check(packed.files.length > 0 && packed.files.every((f) => !/^(src|tests|demo|editor|scripts|rig)\//.test(f.path)), `${packed.files.length} files would be published, none from src, tests, demo, editor, scripts or rig`);
+check(packed.files.every(f=>! /^(graphics|fixtures|\.upstream|atlas)\//.test(f.path)), 'the npm package excludes generated course assets and compatibility code');
 const fileHash = createHash('sha256').update(packed.files.map((f) => `${f.path}:${f.size}`).join('\n')).digest('hex').slice(0, 16);
 console.log(`  (package ${(packed.size / 1048576).toFixed(1)} MB packed; file list fingerprint ${fileHash}; npm's own integrity: ${packed.integrity.slice(0, 30)}…)`);
 

@@ -1,3 +1,4 @@
+import type { Finish } from './finish';
 /**
  * Roar 3D scene building blocks: nodes, geometry, textures, materials,
  * meshes, lights, cameras and the scene itself.
@@ -419,6 +420,12 @@ export class Texture {
 // =====================================================================
 
 export class StandardMaterial {
+  finish?: Required<Finish>;
+  normalMap: Texture | null = null;
+  get refractive(): boolean {
+    return this.kind === 'standard' && !this.unlit && !!this.finish?.transmission && !!this.finish.thickness;
+  }
+  get blended(): boolean { return this.transparent || (!this.unlit && !!this.finish?.transmission); }
   /** standard = lit surface; mirror and water reflect the world (see Reflector). */
   kind: 'standard' | 'mirror' | 'water' | 'flame' = 'standard';
   /** Dirt, scuffs and dull spots (0–1). */
@@ -555,8 +562,8 @@ export class HemisphereLight extends Light {
 }
 
 export class DirectionalLight extends Light {
-  readonly target = new Node3D();
-  shadow = { area: 25, mapSize: 2048, bias: -0.0005, normalBias: 0.02, near: 0.5, far: 200 };
+  target = new Node3D();
+  shadow = { softness: 1, area: 25, mapSize: 2048, bias: -0.0005, normalBias: 0.02, near: 0.5, far: 200 };
 }
 
 export class PointLight extends Light {
@@ -566,7 +573,7 @@ export class PointLight extends Light {
 }
 
 export class SpotLight extends Light {
-  readonly target = new Node3D();
+  target = new Node3D();
   angle = Math.PI / 6;
   penumbra = 0.4;
   constructor(color: number | string, intensity: number, public range = 0) { super(color, intensity); }

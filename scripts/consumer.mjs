@@ -41,9 +41,13 @@ console.log('Files the package refers to');
 const pkgDir = join(app, 'node_modules/roar-engine');
 const exportsMap = installed.exports;
 const targets = [];
+function checkExport(v) {
+  if (typeof v === 'string') targets.push(v.split('*')[0]);
+  else for (const nested of Object.values(v)) checkExport(nested);
+}
 for (const v of Object.values(exportsMap)) {
-  if (typeof v === 'string') targets.push(v);
-  else for (const c of Object.values(v)) for (const f of Object.values(c)) targets.push(f);
+  checkExport(v);
+
 }
 check(targets.every((t) => existsSync(join(pkgDir, t))), `every file named in "exports" exists (${targets.length})`);
 const jsFiles = readdirSync(join(pkgDir, 'dist')).filter((f) => /\.(c?js)$/.test(f));
@@ -71,9 +75,20 @@ check(v.out.trim() === 'same', `VERSION matches the package version (${v.out.tri
 
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
-import { Game3D, Scene3D, type LoadBudget } from 'roar-engine/3d';
+import { Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
 class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } update(dt: number) { this.input.axisX() * dt; } }
-class World extends Scene3D { create() { this.box(0, 1, 0, 1); } }
+class World extends Scene3D {
+  async create() {
+    const finish: Finish = { clearcoat: 1 };
+    this.box(0, 1, 0, 1).finish(finish);
+    await this.effect('ssr', { radius: 8, strength: 0.4 });
+    await this.cinematic({ ssr: 0.4, ao: 0.6 });
+    this.cinematicOff();
+    const { bezier } = await this.curves();
+    const path = bezier([{x:0,y:0},{x:1,y:1}]);
+    await this.sweep([[0,0],[1,0],[0,1]], path);
+  }
+}
 const issues: Issue[] = validateProject({});
 const r = explainExpr('1 / 0', {});
 const budget: Partial<LoadBudget> = { vertices: 10 };
@@ -136,7 +151,7 @@ if (build.ok) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   for (const [name, launcher] of [['Chromium', chromium], ['Firefox', firefox], ['WebKit', webkit]]) {
-    const browser = await launcher.launch(launcher === chromium ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : launcher === firefox ? { headless: !process.env.DISPLAY } : {});
+    const browser = await launcher.launch(launcher === chromium ? { executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : launcher === firefox ? { headless: !process.env.DISPLAY } : {});
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

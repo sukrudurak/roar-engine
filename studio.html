@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roar.js • Shape studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101420;color:#fff;font:16px system-ui;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+header,footer{display:flex;align-items:center;gap:1rem;padding:1rem 4vw;flex-wrap:wrap}header{border-bottom:1px solid #31394b}
+b{color:#ff8956;letter-spacing:.1em}a{color:#bfe3cf;margin-left:auto}button,select{border:1px solid #51566b;border-radius:8px;padding:.75em;background:#22293a;color:white;font:inherit;cursor:pointer}
+main{position:relative;min-height:0;overflow:hidden}footer{justify-content:center}canvas{display:block}output{color:#d4ccff}button:hover{background:#384462}
+section{display:grid;min-height:0;grid-template-columns:minmax(0,1fr) auto}
+aside{width:clamp(238px,25vw,320px);background:#151926;overflow:auto;border-left:1px solid #31394b;padding:20px}
+aside h2{font-size:16px;margin:0 0 16px}aside select{width:100%;margin-bottom:10px}aside label{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:13px;gap:5px;margin:11px 0;color:#e3e6f0}
+aside input{width:100%;accent-color:#ff8956;margin:0;grid-column:1/-1}aside input[type=color]{grid-column:2;width:48px;height:26px;padding:0;border:none;background:none}
+aside span{font-variant-numeric:tabular-nums;color:#ffab87}aside button{width:100%;margin-top:4px}
+#edit{margin-left:auto;padding:.45em .85em;font-size:14px}#edit[aria-expanded=true]{background:#bfe3cf;color:#151926}
+@media(max-width:660px){section{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}aside{width:auto;max-height:29vh;border-top:1px solid #31394b;padding:12px 5vw}header,footer{gap:.5rem;padding:10px 4vw;font-size:13px}button,select{font-size:13px;padding:.6em}header a{display:none}}
+</style>
+<header><b>ROAR.JS</b> Shape studio <button id="edit" aria-controls="surface" aria-expanded="false">Materials</button><a href="./atlas/">Explore 50 physics lessons ↗</a></header>
+<section><main></main>
+<aside hidden id="surface" aria-label="Material editor">
+<h2>Surface finish</h2>
+<select id="lighting" aria-label="Preview scene">
+<option value="plain">Studio lighting</option>
+<option value="room">Reflection room</option>
+<option value="film">Cinematic room</option>
+</select>
+<select id="preset" aria-label="Material preset"></select>
+<label>Colour<input id="swatch" type="color"></label>
+<div id="settings"></div><button id="reset">Reset preset</button>
+</aside></section>
+<footer><select aria-label="Model"><option>Knot</option><option>Teapot</option><option>Crystal</option><option>Vase</option><option>Wave</option><option>Rounded box</option><option>Experiment 04</option><option>Spiral</option><option>Twisted loft</option><option>Live stage</option><option>Bézier sweep</option><option>Spline loop</option><option>NURBS sail</option><option>Material preview</option></select>
+<button id="spin">Pause</button><button id="wire">Wireframe</button><select aria-label="Export format" id="format"><option>GLB</option><option>OBJ</option><option>PLY</option><option>STL</option><option>VTK</option></select><button id="save">Export mesh</button><output aria-live="polite">Loading…</output></footer>
+<script type="module">
+import {Game3D,Scene3D} from './dist/3d.js';
+const select=document.querySelector('footer select'), status=document.querySelector('footer output');
+const pause=document.querySelector('#spin'), wire=document.querySelector('#wire');
+const save=document.querySelector('#save'),format=document.querySelector('#format');
+const game=new Game3D({parent:'main',renderer:'webgl',shadows:false});
+let playing=true, lines=false;
+if (!new URLSearchParams(location.search).has('lab')) {
+  document.querySelector('header a').hidden=true;
+  select.options[6].disabled=true;
+  select.options[6].hidden=true;
+}
+const panel=document.querySelector('#surface'),edit=document.querySelector('#edit');
+const preset=document.querySelector('#preset'),swatch=document.querySelector('#swatch');
+const fields=[
+ ['rough','Roughness',1,.36],['metal','Metalness',1,0],['clearcoat','Clearcoat',1,0],
+ ['coatRoughness','Coat roughness',1,.15],['transmission','Transmission',1,0],
+ ['thickness','Glass thickness',3,0],
+ ['ior','Refractive index',2.5,1.5,1],['iridescence','Iridescence',1,0],
+ ['filmThickness','Film thickness · nm',1000,400,0,1],['anisotropy','Anisotropy',1,0],
+ ['anisotropyRotation','Brush angle · rad',6.28,0],['scatter','Soft scattering',1,0],['reflection','Reflection',3,1]
+];
+const finishes={
+ 'Glazed ceramic':{color:'#2468a1',rough:.38,clearcoat:1,coatRoughness:.17},
+ 'Brushed copper':{color:'#ef9661',metal:1,anisotropy:.94,rough:.39,anisotropyRotation:.75},
+ 'Opal film':{color:'#6061aa',iridescence:1,filmThickness:330,rough:.18,clearcoat:.5},
+ 'Tinted glass':{color:'#9beedc',transmission:.87,thickness:1.45,rough:.08,clearcoat:.35,ior:1.52},
+ 'Warm wax':{color:'#ed855f',scatter:.92,rough:.72,ior:1.32}
+};
+for(const name of Object.keys(finishes))preset.add(new Option(name,name));
+const lighting=document.querySelector('#lighting');
+lighting.onchange=()=>show();
+const sliders={};
+for(const [key,name,max,initial,min=0,step=.01] of fields){
+ const label=document.createElement('label'),readout=document.createElement('span'),input=document.createElement('input');
+ Object.assign(input,{type:'range',min,max,step,value:initial});input.setAttribute('aria-label',name);
+ label.append(name,readout,input);document.querySelector('#settings').append(label);
+ sliders[key]={input,readout};input.oninput=updateFinish;
+}
+function settings(){
+ const result={};
+ for(const [key,{input,readout}] of Object.entries(sliders)){
+  result[key]=input.valueAsNumber;readout.textContent=result[key].toFixed(key==='filmThickness'?0:2);
+ }
+ return result;
+}
+function updateFinish(){
+ const {rough,metal,...finish}=settings(),item=game.scene?.item;
+ if(!item||panel.hidden)return;
+ item.color=swatch.value;item.finish(finish);
+ item.obj.material.roughness=rough;item.obj.material.metalness=metal;
+}
+function reset(){
+ const style=finishes[preset.value];swatch.value=style.color;
+ for(const [key,,,initial] of fields)sliders[key].input.value=style[key]??initial;
+ updateFinish();
+}
+
+preset.onchange=reset;swatch.oninput=updateFinish;document.querySelector('#reset').onclick=reset;reset();
+let previous=0;
+edit.onclick=()=>{if(panel.hidden){previous=select.selectedIndex;select.selectedIndex=13;}else select.selectedIndex=previous;show()};
+class Gallery extends Scene3D {
+ async sample(){
+  const {Texture}=await this.tool('roar');
+  if(this.ended)return;
+  // Local reflection panorama with warm and cool softboxes.
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext('2d'),light=ctx.createLinearGradient(0,0,0,512);
+  for(const [at,c] of [[0,'#b0c0e0'],[.45,'#242941'],[.54,'#101529'],[1,'#64728b']])light.addColorStop(at,c);
+  ctx.fillStyle=light;ctx.fillRect(0,0,1024,512);
+  for(const [x,y,w,h,c] of [[80,99,70,210,'#ffe2bd'],[360,90,132,150,'#ffffff'],[665,150,25,160,'#ffdfc4'],[880,62,96,200,'#bcdfff']]){
+   ctx.fillStyle=c;ctx.fillRect(x,y,w,h);
+  }
+  const env=new Texture(canvas);
+  this.world.skyPicture=env;this.world.skyBackground=false;this.world.envStrength=1.5;
+  this.signal.addEventListener('abort',()=>this.game.renderer.disposeTexture(env),{once:true});
+  if(lighting.value!=='plain'){
+   this.box(0,-1.74,0,{x:24,y:.2,z:24},{color:'#373952',rough:.19});
+   // Vertical light panels make the change in direction through the sphere easy to see.
+   const palette=['#ff9259','#ffd4ac','#75e6d3','#aea5ff'];
+   for(let i=-8;i<=8;i++){
+    this.box(i*.92,1,-4.5,{x:.34,y:5.3,z:.18},{color:palette[(i+8)%4],unlit:true});
+   }
+   if(lighting.value==='film'){
+    await this.cinematic({ssr:.32,ao:.65,grade:'tealOrange',rays:false,grain:.04});
+   }else await this.effect('ssr',{strength:.55});
+   if(this.ended)return;
+  }
+  const {rough,metal,...finish}=settings();
+  return this.sphere(0,0,0,1.62,{color:swatch.value,rough,metal,...finish,wireframe:lines});
+ }
+ async liveStage(){
+  const panel=await this.stage(0,0,0,{width:5.2,height:2.925,background:'#192940'});
+  const view=panel.stage;
+  view.light(4,5,6,'#ffece0',3.2);
+  view.light(-4,-1,3,'#c8baff',2);
+  const centre=view.box(0,0,0,1.5,{color:'#ff6b2c',rough:.24});
+  const planets=Array.from({length:8},(_,i)=>view.sphere(0,0,0,.21,{color:['#bfe3cf','#d4ccff','#ffc9a6'][i%3]}));
+  await view.effects({name:'film',strength:.08},{name:'vignette',strength:.4});
+  let angle=0;
+  view.everyFrame(dt=>{
+   if(playing)angle+=dt*.75;
+   centre.rotation.set(.45,angle,.35);
+   planets.forEach((orb,i)=>{
+    const t=angle+Math.PI*i/4;
+    orb.position.set(2.8*Math.cos(t),1.14*Math.sin(t),1.4*Math.sin(t));
+   });
+  });
+  return panel;
+ }
+ async create(){
+  this.sky('#151e30');this.skyLight('#fffaff','#98afe0',1.5);this.sun(5,8,6,{strength:2.4});
+  const look={color:['#ff8046','#bfe3cf','#d4ccff','#ffc9a6','#66dbde','#ff8046','#fff','#bfe3cf','#d4ccff','#fff','#ff915e','#77e2bd','#b6a4ff'][select.selectedIndex],metal:.18,rough:.34,wireframe:lines};
+  const make=[
+    ()=>this.knot(0,0,0,1,.32,look),
+    ()=>this.solid('teapot',0,0,0,[1.2],look),
+    ()=>this.solid('icosahedron',0,0,0,[1.65],look),
+    ()=>this.vase(0,0,0,[[0,-1.45],[.68,-1.45],[1.18,-.6],[1,.12],[.48,.8],[.48,1.2],[.7,1.36]],look),
+    ()=>this.surface((u,v)=>({x:3.4*u-1.7,y:.5*Math.sin(u*10+v*4),z:1.5-3*v}),look),
+    ()=>this.roundedBox(0,0,0,2.5,.42,look),
+    ()=>this.experiment("projectile",0,0,0,5.2,2.925),
+    ()=>this.tube(t=>({x:1.1*Math.cos(t*22),y:3*t-1.5,z:1.1*Math.sin(t*22)}),.14,look,false,160),
+    ()=>this.loft(Array.from({length:45},(_,i)=>Array.from({length:6},(_,j)=>{
+      const t=j*Math.PI/3+i*.047,r=1.25-.4*Math.sin(i*Math.PI/44);
+      return {x:r*Math.cos(t),y:i/15-1.45,z:r*Math.sin(t)};
+    })),look),
+    ()=>this.liveStage(),
+    async()=>{
+      const {bezier}=await this.curves();
+      const path=bezier([{x:-1.45,y:-1,z:0},{x:-1.4,y:2.5,z:-2},{x:1.4,y:-2.5,z:2},{x:1.45,y:1,z:0}]);
+      const profile=Array.from({length:12},(_,i)=>{
+        const radius=i%2?.25:.47,a=i*Math.PI/6;
+        return [radius*Math.cos(a),radius*Math.sin(a)];
+      });
+      return this.sweep(profile,path,look,128);
+    },
+    async()=>{
+      const {spline}=await this.curves();
+      const path=spline(Array.from({length:12},(_,i)=>{
+        const a=i*Math.PI/6;
+        return {x:1.55*Math.cos(a),y:.62*Math.sin(3*a),z:1.55*Math.sin(a)};
+      }),true);
+      return this.sweep([[-.2,-.14],[.2,-.14],[.2,.14],[-.2,.14]],path,look,192,true);
+    },
+    async()=>{
+      const {nurbsSurface}=await this.curves();
+      const axis={degree:2,knots:[0,0,0,1,1,1]};
+      const grid=[-1,0,1].map(x=>[-1,0,1].map(z=>({
+        x:1.4*x,y:x*z*1.3+(x===0&&z===0?.85:0),z:1.4*z,w:x===0&&z===0?3:1
+      })));
+      return this.surface(nurbsSurface(axis,axis,grid),{...look,doubleSided:true},48,48);
+    },
+    ()=>this.sample()
+  ];
+  const i=select.selectedIndex;
+  this.item=await make[i]();
+  if(this.ended)return;
+  const screen=i===6||i===9;
+  wire.disabled=save.disabled=format.disabled=screen;
+  this.camera.moveTo(0,screen?0:1.75,Math.max(5.5,6.5*this.game.height/this.game.width)).lookAt(0,0,0);
+  this.orbit({x:0,y:0,z:0});
+  status.textContent=this.item.lesson?.title ?? (this.item.stage?'Live stage':'Drag to orbit');
+ }
+ update(dt){
+  if(!this.item)return;
+  if(this.item.controls)this.item.controls.playing=playing;
+  else if(playing&&!this.item.stage)this.item.ry+=dt*26;
+ }
+}
+save.onclick=async()=>{
+ const scene=game.scene,type=format.value.toLowerCase(),name=select.value;
+ if(!scene?.item)return;
+ try{
+  const blob=await scene.exportMesh(type,scene.item);
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);
+  link.download='Roar-'+name.replaceAll(' ','-')+'.'+type;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+ }catch(error){status.textContent=error.message;}
+};
+function show(){panel.hidden=select.selectedIndex!==13;edit.setAttribute('aria-expanded',String(!panel.hidden));save.disabled=true;status.textContent='Loading…';game.start(Gallery).catch(e=>status.textContent=e.message);}
+select.onchange=show;
+new ResizeObserver(()=>window.dispatchEvent(new Event('resize'))).observe(document.querySelector('main'));
+wire.onclick=()=>{lines=!lines;wire.textContent=lines?'Solid':'Wireframe';show()};
+pause.onclick=()=>{playing=!playing;pause.textContent=playing?'Pause':'Play'};
+show();
+</script></html>

@@ -1,3 +1,4 @@
+import { baseFinish } from './finish';
 /**
  * Roar's own WebGL 2 renderer.
  * Draws a Scene through a Camera: shadows → main pass → (optional glow) → screen.
@@ -11,7 +12,7 @@ import {
 import * as S from './shaders';
 import type { PostChain, PostHost, PostOptions } from './post';
 
-interface GpuGeometry { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; version: number; count: number; indexType: number | null; edgeBuf?: WebGLBuffer; edgeCount?: number; }
+interface GpuGeometry { instanceVersion: number; vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; version: number; count: number; indexType: number | null; edgeBuf?: WebGLBuffer; edgeCount?: number; }
 interface GpuTexture { tex: WebGLTexture; version: number; }
 interface Program {
   prog: WebGLProgram;
@@ -79,6 +80,7 @@ export class Renderer {
   private shadowMat: Mat4 = mat4.create();
   private hasFloatTargets: boolean;
   private anisoExt: any;
+  private backdrop?: WebGLTexture;
   private hdr?: { msFbo: WebGLFramebuffer; msRb: WebGLRenderbuffer; depthRb: WebGLRenderbuffer; resolve: RenderTarget; depthFbo: WebGLFramebuffer; depthTex: WebGLTexture; w: number; h: number };
   private glowTargets: { a: RenderTarget; b: RenderTarget }[] = [];
   private bright?: RenderTarget;
@@ -102,6 +104,7 @@ export class Renderer {
     this.quadVao = quad;
   }
 
+  getContext(): WebGL2RenderingContext { return this.gl; }
   get domElement(): HTMLCanvasElement { return this.canvas; }
 
   setPixelRatio(r: number): void { this.pixelRatio = r; this.setSize(this.width, this.height, false); }
@@ -181,19 +184,20 @@ export class Renderer {
       return;
     }
     const usePost = this.post.size > 0 && !!this.postChain;
-    const useGlow = (!!this.glow && this.hasFloatTargets) || usePost;
+    const glass = lists.meshes.some(m => m.material.refractive);
+    const useGlow = (!!this.glow && this.hasFloatTargets) || usePost || glass;
     const W = this.canvas.width, H = this.canvas.height;
     if (useGlow) {
       this.ensureHdr(W, H);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdr!.msFbo);
     } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
-    this.drawWorld(scene, camera, lists, lights, useGlow, false);
+    this.drawWorld(scene, camera, lists, lights, useGlow, false, glass);
     if (useGlow) this.finishGlow(W, H, camera, usePost);
   }
 
   /** Clear, sky, solid things, then see-through things far to near — into whatever is bound. */
-  private drawWorld(scene: Scene, camera: Camera, lists: { meshes: Mesh[]; points: Points[]; sprites: Sprite[]; lines: Line[] }, lights: any, hdr: boolean, reflection: boolean): void {
+  private drawWorld(scene: Scene, camera: Camera, lists: { meshes: Mesh[]; points: Points[]; sprites: Sprite[]; lines: Line[] }, lights: any, hdr: boolean, reflection: boolean, glass = false): void {
     const gl = this.gl;
     // A new pass: one camera, one set of lights. Values that are the same for every object are sent once per
     // program in each pass (sending them for every object was most of the processor time in big scenes).
@@ -218,12 +222,21 @@ export class Renderer {
     };
     // In a mirror's own picture, mirrors and water are left out (no endless mirror-in-mirror).
     const meshes = reflection ? lists.meshes.filter((m) => m.material.kind !== 'mirror' && m.material.kind !== 'water') : lists.meshes;
-    const opaque = meshes.filter((m) => !m.material.transparent);
-    const transparent = meshes.filter((m) => m.material.transparent);
+    const opaque = meshes.filter((m) => !m.material.blended);
+    const transparent = meshes.filter((m) => m.material.blended);
 
     gl.disable(gl.BLEND);
     for (const m of opaque) this.drawMesh(m, scene, camera, camPos, lights, hdr);
     for (const l of lists.lines.filter((l) => !l.material.transparent)) this.drawLine(l, camera, hdr);
+
+    // Snapshot opaque colour once. The transparent pass still depth-tests against the original MSAA target.
+    if (glass) {
+      const { resolve, msFbo, w, h } = this.hdr!;
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolve.fbo);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, msFbo);
+      this.backdrop = resolve.tex;
+    }
 
     // Transparent things, far to near.
     type T = { n: Node3D; z: number; draw: () => void };
@@ -236,6 +249,7 @@ export class Renderer {
     later.sort((a, b) => a.z - b.z);
     gl.enable(gl.BLEND);
     for (const t of later) t.draw();
+    this.backdrop = undefined;
     gl.disable(gl.BLEND);
     gl.depthMask(true);
   }
@@ -614,6 +628,9 @@ export class Renderer {
     const psIndex = ps ? L.pts.slice(0, S.MAX_POINT).indexOf(ps.light) : -1;
     if (psIndex >= 0) defs.push('POINT_SHADOW');
     if (mat.wear > 0 || mat.rust > 0) defs.push('WEATHER');
+    if (mat.finish || mat.normalMap) defs.push('PHYSICAL');
+    if (mat.normalMap?.source) defs.push('NORMAL_MAP');
+    if (mat.refractive && this.backdrop) defs.push('REFRACT');
     const sky = scene.sky;
     const cloudShadow = sky && (sky.shadows ?? 0) > 0 && (sky.clouds > 0 || sky.storm > 0) && m.receiveShadow;
     if (cloudShadow) defs.push('CLOUD_SHADOW');
@@ -660,13 +677,25 @@ export class Renderer {
     // This object
     this.uMat4(p, 'uModel', m.worldMatrix);
     gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(this.normalScratch, m.worldMatrix));
-    const rep = mat.map?.repeat ?? [1, 1];
+    const rep = mat.map?.repeat ?? mat.normalMap?.repeat ?? [1, 1];
     gl.uniform2f(this.loc(p, 'uUvRepeat'), rep[0], rep[1]);
     if (mat.sway > 0) { gl.uniform1f(this.loc(p, 'uSway'), mat.sway); gl.uniform1f(this.loc(p, 'uSwayTime'), this.time); }
 
     // Material
     gl.uniform3fv(this.loc(p, 'uColor'), mat.color);
     gl.uniform1f(this.loc(p, 'uOpacity'), mat.opacity);
+    if (mat.finish || mat.normalMap) {
+      const v = mat.finish ?? baseFinish;
+      gl.uniform4f(this.loc(p,'uCoat'), v.clearcoat, v.coatRoughness, v.ior, v.transmission);
+      gl.uniform4f(this.loc(p,'uFilm'), v.iridescence, v.filmThickness, v.anisotropy, v.anisotropyRotation);
+      gl.uniform4f(this.loc(p,'uSurface'), v.scatter, v.reflection, v.normalScale, v.thickness);
+      if (mat.refractive && this.backdrop) this.bindTex(p, 'uBackdrop', this.backdrop, 6);
+      if (mat.normalMap?.source) {
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, this.texture(mat.normalMap));
+        gl.uniform1i(this.loc(p,'uNormalMap'), 5);
+      }
+    }
     gl.uniform1f(this.loc(p, 'uMetalness'), mat.metalness);
     gl.uniform1f(this.loc(p, 'uRoughness'), mat.roughness);
     gl.uniform3f(this.loc(p, 'uEmissive'), mat.emissive[0] * mat.emissiveIntensity, mat.emissive[1] * mat.emissiveIntensity, mat.emissive[2] * mat.emissiveIntensity);
@@ -683,7 +712,7 @@ export class Renderer {
       p.shadowPass = this.passId;
       const sl = L.shadowLight as DirectionalLight;
       this.uMat4(p, 'uShadowMat', this.shadowMat);
-      gl.uniform2f(this.loc(p, 'uShadowTexel'), 1 / this.shadowSize, 1 / this.shadowSize);
+      gl.uniform2f(this.loc(p, 'uShadowTexel'), sl.shadow.softness / this.shadowSize, sl.shadow.softness / this.shadowSize);
       gl.uniform1f(this.loc(p, 'uShadowBias'), sl.shadow.bias);
       gl.uniform1f(this.loc(p, 'uShadowNormalBias'), sl.shadow.normalBias);
     }
@@ -710,8 +739,8 @@ export class Renderer {
     // State
     if (mat.doubleSided) gl.disable(gl.CULL_FACE);
     else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
-    gl.depthMask(mat.transparent ? false : mat.depthWrite);
-    if (mat.transparent) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(mat.blended ? false : mat.depthWrite);
+    if (mat.blended) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     if (!mat.depthTest) gl.disable(gl.DEPTH_TEST);
     this.drawGeometry(m.geometry, m instanceof InstancedMesh ? m : undefined, mat.wireframe);
@@ -1070,8 +1099,8 @@ export class Renderer {
     const gl = this.gl;
     const key: object = inst ?? geo;
     let g = this.geometries.get(key);
-    const version = geo.version * 100000 + (inst?.instanceVersion ?? 0);
-    if (g && g.version === version) return g;
+    const version = geo.version, instanceVersion = inst?.instanceVersion ?? 0;
+    if (g && g.version === version && g.instanceVersion === instanceVersion) return g;
     if (g) { g.buffers.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(g.vao); }
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -1122,7 +1151,7 @@ export class Renderer {
       count = geo.index.length;
     }
     gl.bindVertexArray(null);
-    g = { vao, buffers, version, count, indexType };
+    g = { vao, buffers, instanceVersion, version, count, indexType };
     this.geometries.set(key, g);
     return g;
   }

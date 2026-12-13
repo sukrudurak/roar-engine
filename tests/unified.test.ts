@@ -1,0 +1,316 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as geometry from '../src/engine3d/procedural';
+import { exportMesh } from '../src/engine3d/meshExport';
+import { convertObject } from '../src/engine3d/adopt';
+import { parseArtwork } from '../src/engine3d/artwork';
+import { InstancedMesh, Mesh, Node3D, StandardMaterial, shapes } from '../src/engine3d/scene';
+import { mat4 } from '../src/engine3d/math';
+import { KineticPlayer } from '../src/kinetic';
+
+const kinds = ['sphere','box','teapot','torusKnot','roundedBox','dodecahedron','capsule','plane','ring','circle','tetrahedron','octahedron','icosahedron','cylinder','cone','torus'];
+test('Native topology, finite attributes and index bounds',()=>{
+  const ring = [0,1,2,3].map(i=>({x:Math.cos(i*Math.PI/2),y:0,z:Math.sin(i*Math.PI/2)}));
+  const meshes = [
+    ...kinds.map(name=>geometry.solid(name,[])),
+    geometry.roundedBox(1,0),geometry.pipe(ring,.1,false),geometry.pipe(ring,.1,true),
+    geometry.loft([ring,ring.map(p=>({...p,y:1}))]),
+    geometry.tube(t=>({x:t,y:t*t,z:0})),geometry.vase([[0,0],[1,.5],[.5,1]]),
+    geometry.extrude([[0,0],[0,2],[1,1],[2,2],[2,0],[0,0]],.2),
+  ];
+  for(const mesh of meshes){
+    assert.ok(mesh.position.every(Number.isFinite));
+    assert.ok(mesh.normal!.every(Number.isFinite));
+    assert.equal(mesh.uv!.length,mesh.vertexCount*2);
+    assert.ok(mesh.index!.every(i=>i<mesh.vertexCount));
+    assert.ok(mesh.index!.length>0&&mesh.index!.length%3===0);
+  }
+  assert.throws(()=>geometry.solid('sphere',[1,4096,4096]));
+  assert.throws(()=>geometry.solid('ring',[2,1]));
+  assert.throws(()=>geometry.solid('unknown',[]));
+  assert.throws(()=>geometry.solid('box',[NaN]));
+  assert.throws(()=>geometry.pipe([],1,false));
+  assert.throws(()=>geometry.hull(ring));
+  assert.throws(()=>geometry.loft([ring,[]]));
+  assert.throws(()=>geometry.extrude([[0,0],[0,1],[0,2]],1));
+  assert.throws(()=>geometry.vase([]));
+  assert.throws(()=>geometry.tube(()=>ring[0]));
+});
+test('Static exporters preserve reflected instances and ignore hidden nodes', async()=>{
+  const root=new Node3D(), geo=shapes.box();
+  const instances=new InstancedMesh(geo,new StandardMaterial(),2);
+  const m=mat4.create();m[0]=-1;m[12]=6;instances.setMatrixAt(1,m);
+  const hidden=new Mesh(geo,new StandardMaterial());hidden.visible=false;
+  root.add(instances,hidden);
+  const obj=await (await exportMesh(root,'obj')).text();
+  assert.equal(obj.match(/^f /gm)?.length,24);
+  assert.match(obj,/^v 6\.5 /m);
+  assert.match(await (await exportMesh(root,'ply')).text(),/element face 24/);
+  assert.equal((await exportMesh(root,'stl')).size,84+50*24);
+  await assert.rejects(exportMesh(hidden,'obj'));
+});
+test('Mesh adoption preserves colours, transforms, bones and stepped animation',()=>{
+  const bone={name:'joint',position:{x:1,y:2,z:3}};
+  const attr=(size:number,values:number[])=>({itemSize:size,count:3,getX:(i:number)=>values[i],getY:()=>0,getZ:(i:number)=>i===2?1:0,getW:()=>0});
+  const mesh={name:'body',geometry:{attributes:{position:attr(3,[0,1,0]),uv:attr(2,[0,1,0]),color:attr(3,[1,1,1]),skinWeight:attr(4,[1,1,1]),skinIndex:{...attr(4,[0,0,0]),getZ:()=>0}}},
+    material:{color:{r:1,g:.5,b:.25}},skeleton:{bones:[bone],boneInverses:[{elements:Array.from(mat4.create())}]}};
+  const clip={name:'rise',tracks:[{name:'joint.position',times:[0,1],values:[0,0,0,0,1,0],getInterpolation:()=>2300}]};
+  const model=convertObject({children:[bone,mesh]},[clip])!;
+  assert.equal(model.clips[0].tracks[0].node,model.scene.children[0].children[0]);
+  const binding = (name:string) => convertObject({children:[bone]}, [
+    { ...clip, tracks:[{ ...clip.tracks[0], name }] }
+  ]);
+  const named = binding('body.bones[joint].position')!;
+  assert.equal(named.clips[0].tracks[0].node, named.scene.children[0].children[0]);
+  assert.equal(binding('.bones['.repeat(20000) + '.position'), null);
+  assert.equal(model.clips[0].tracks[0].interpolation,'STEP');
+  assert.equal(convertObject({children:[mesh]}),null);
+  assert.throws(()=>convertObject({children:[bone,bone]}));
+  assert.throws(()=>convertObject({children:[bone]},[{...clip,tracks:[{...clip.tracks[0],times:[1,0]}]}]));
+});
+test('Static readers validate face sizes and reject truncated models',async()=>{
+  const encode=(s:string)=>new TextEncoder().encode(s).buffer;
+  const vtk='ASCII\nDATASET POLYDATA\nPOINTS 3 float\n0 0 0 1 0 0 0 1 0\nPOLYGONS 1 4\n3 0 1 2';
+  const usd='#usda 1.0\ndef Mesh "A" { point3f[] points = [(0,0,0),(1,0,0),(0,1,0)] int[] faceVertexCounts = [3] int[] faceVertexIndices = [0,1,2] }';
+  const wrl='IndexedFaceSet { coord Coordinate { point [0 0 0,1 0 0,0 1 0] } coordIndex [0 1 2 -1] }';
+  for(const [type,source] of [['vtk',vtk],['usda',usd],['wrl',wrl]]){
+    assert.equal((await parseArtwork(type,encode(source))).vertexCount,3);
+  }
+  await assert.rejects(parseArtwork('vtk',encode(vtk+' 8')));
+  for(const ext of ['3ds','md2','usdz','amf'])await assert.rejects(parseArtwork(ext,encode('PK')));
+});
+test('Shader cache rejects invalid capacity and releases resources on loss and disposal',()=>{
+  let deletes=0,draws=0;
+  const canvas=new EventTarget();
+  const gl=new Proxy({canvas,createProgram:()=>({}),createShader:()=>({}),getProgramParameter:()=>true,getShaderParameter:()=>true,
+    deleteProgram:()=>deletes++,drawArrays:()=>draws++,isContextLost:()=>false},{get:(obj,key)=>Reflect.get(obj,key)??(()=>null)}) as unknown as WebGL2RenderingContext;
+  assert.throws(()=>new KineticPlayer(gl,0));
+  const player=new KineticPlayer(gl,1);
+  player.draw('one',0,1);player.draw('one',1,2);player.draw('two',2,3);
+  assert.equal(draws,3);assert.equal(deletes,1);
+  canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));
+  assert.equal(deletes,2);
+  player.draw('one',0,1);player.dispose();player.dispose();
+  assert.equal(deletes,3);assert.throws(()=>player.draw('one',0,1));
+});
+
+import {section} from '../src/engine3d/sections';
+import {Vec3} from '../src/engine3d/math';
+import {AnimationPlayer,Clip} from '../src/engine3d/animation';
+import {cloneTree,parseGLTF} from '../src/engine3d/gltf';
+import {DirectionalLight,AmbientLight,SpotLight,PointLight,HemisphereLight} from '../src/engine3d/scene';
+import {startVR} from '../src/world3d/xr';
+
+test('Native sections face outwards and fit their subdivision budgets',()=>{
+ const cases:[string,unknown[]][]=[
+  ['box',[1,2,3,2,3,4]],['cylinder',[1,2,2,7,4,false,.2,5]],['cone',[1,3,16,4,true]],
+  ['sphere',[2,16,8,.2,5,0,Math.PI]],['capsule',[1,2,4,12,3]],['torus',[2,.5,8,24,4,.1,4]],
+  ['lathe',[[[1,0],[2,1],[1,2]],16,0,3]],['icosahedron',[2,2]],['tetrahedron',[1,0]],
+  ['polyhedron',[[1,0,0,0,1,0,0,0,1],[0,1,2],2,3]]
+ ];
+ for(const [kind,args] of cases){
+  const g=section(kind,args)!;
+  const read=(data:Float32Array,i:number)=>new Vec3(...data.slice(3*i,3*i+3));
+  assert.ok(g.uv!.every(Number.isFinite));
+  assert.ok(g.index!.length>0);
+  for(let k=0;k<g.index!.length;k+=3){
+   const [i,j,l]=g.index!.slice(k,k+3);
+   const a=read(g.position,i),b=read(g.position,j),c=read(g.position,l);
+   assert.ok(b.sub(a).cross(c.sub(a)).dot(read(g.normal!,i))>0,kind);
+  }
+ }
+ assert.equal(section('text',[]),null);
+ for(const [kind,args] of [['sphere',[1,4096,4096,0]],['box',[1,2,3,500,500,500]],['torus',[1,2,3,4,Infinity]],['cone',[-1,2,3,4]],['icosahedron',[1,500]],['polyhedron',[[1,1,1],[0,1,2]]]] as [string,unknown[]][])
+   assert.throws(()=>section(kind,args));
+});
+
+test('Cubic tracks use time-scaled tangents, normalise rotation and preserve copied targets',()=>{
+ const track={name:'bone.position',times:[0,2],values:[0,0,0, 0,0,0, 4,0,0, 0,0,0, 2,0,0, 0,0,0],createInterpolant:{isInterpolantFactoryMethodGLTFCubicSpline:true}};
+ const model=convertObject({children:[{name:'bone'}]},[{name:'walk',tracks:[track]}])!;
+ const clone=cloneTree(model.scene,model.clips);
+ const bone=clone.scene.children[0].children[0];
+ const player=new AnimationPlayer();
+ player.play(clone.clips[0],{fade:0,loop:false});
+ player.update(0);assert.equal(bone.position.x,0);
+ player.update(1);assert.equal(bone.position.x,2);
+ assert.equal(model.scene.children[0].children[0].position.x,0);
+ player.update(1);assert.equal(bone.position.x,2);
+ const rotation=new Clip('turn',[{node:bone,path:'rotation',interpolation:'CUBICSPLINE',times:new Float32Array([0,1]),values:new Float32Array([0,0,0,0,0,0,0,1,0,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0])}]);
+ player.play(rotation,{fade:0});player.update(.5);
+ assert.ok(Math.abs(Math.hypot(...bone.quaternion)-1)<1e-6&&bone.quaternion[1]>0);
+ assert.throws(()=>convertObject({children:[{name:'bone'}]},[{tracks:[{...track,values:[1,2]}]}]));
+});
+
+test('glTF rejects truncated cubic data before playback',async()=>{
+ const json={asset:{version:'2.0'},nodes:[{}],accessors:[{type:'SCALAR',componentType:5126,count:1},{type:'VEC3',componentType:5126,count:1}],animations:[{channels:[{sampler:0,target:{node:0,path:'translation'}}],samplers:[{input:0,output:1,interpolation:'CUBICSPLINE'}]}]};
+ await assert.rejects(parseGLTF(new TextEncoder().encode(JSON.stringify(json)).buffer),/invalid samples/);
+});
+
+test('A copied scene keeps light targets, instance buffers, surface flags and static matrices',()=>{
+ const target={name:'goal',position:{x:1,y:2,z:3}},color={r:.2,g:.3,b:.7};
+ const attr={itemSize:3,count:3,getX:(i:number)=>+(i===1),getY:(i:number)=>+(i===2),getZ:()=>0};
+ const instance={isInstancedMesh:true,count:2,instanceMatrix:{array:[...mat4.create(),...mat4.create()],itemSize:16},instanceColor:attr,geometry:{attributes:{position:attr}},material:{alphaTest:.4,depthTest:false,depthWrite:false,side:2},matrixAutoUpdate:false,matrix:{elements:[...mat4.create()]}};
+ instance.instanceMatrix.array[28]=7;
+ const lights=['Directional','Spot','Ambient','Point','Hemisphere'].map(type=>({isLight:true,['is'+type+'Light']:true,color,groundColor:color,intensity:3,castShadow:true,distance:9,target,angle:.4,penumbra:.2}));
+ const source=convertObject({children:[instance,target,...lights]})!.scene;
+ const [batch,goal,sun,spot,ambient,point,sky]=cloneTree(source,[]).scene.children[0].children;
+ assert.ok(batch instanceof InstancedMesh && sun instanceof DirectionalLight && spot instanceof SpotLight && ambient instanceof AmbientLight && point instanceof PointLight && sky instanceof HemisphereLight);
+ assert.equal(sun.target,goal);assert.equal(spot.target,goal);assert.equal(point.range,9);assert.equal(spot.angle,.4);
+ assert.deepEqual(sky.groundColor,[.2,.3,.7]);assert.equal(sun.castShadow,true);
+ assert.equal(batch.matrixAuto,false);assert.equal(batch.instanceColor![3],1);assert.equal(batch.instanceMatrix[28],7);
+ batch.instanceMatrix[28]=10;assert.equal((source.children[0].children[0] as InstancedMesh).instanceMatrix[28],7);
+ assert.equal(batch.material.alphaCutoff,.4);assert.equal(batch.material.doubleSided,true);
+ assert.equal(batch.material.depthTest,false);assert.equal(batch.material.depthWrite,false);
+ assert.throws(()=>convertObject({...instance,count:3}),/instance/);
+ assert.equal(convertObject({children:[{isLight:true}]}),null);
+});
+
+test('Native VTK exports transformed triangles and reads big-endian binary POLYDATA',async()=>{
+ const mesh=new Mesh(shapes.box(),new StandardMaterial());mesh.position.x=7;
+ const blob=await exportMesh(mesh,'vtk');
+ const g=await parseArtwork('vtk',await blob.arrayBuffer());
+ assert.equal(g.index!.length,36);assert.equal(g.sphereCenter.x,7);
+ await assert.rejects(parseArtwork('vtk',await blob.arrayBuffer(),{vertices:2}),/too much/);
+ const p=Buffer.alloc(36);p.writeFloatBE(1,12);p.writeFloatBE(1,28);
+ const cells=Buffer.alloc(16);[3,0,1,2].forEach((v,i)=>cells.writeUInt32BE(v,4*i));
+ const data=Uint8Array.from(Buffer.concat([Buffer.from('# vtk DataFile Version 3.0\nRoar\nBINARY\nDATASET POLYDATA\nPOINTS 3 float\n'),p,Buffer.from('\nPOLYGONS 1 4\n'),cells])).buffer;
+ assert.deepEqual([...(await parseArtwork('vtk',data)).index!],[0,1,2]);
+ await assert.rejects(parseArtwork('vtk',data.slice(0,-1)));
+});
+
+test('Ending a scene closes its VR session even during initialisation',async()=>{
+ const previous=['window','navigator'].map(key=>Object.getOwnPropertyDescriptor(globalThis,key));
+ let ends=0,notifications=0;
+ const session=Object.assign(new EventTarget(),{
+  requestReferenceSpace:async()=>({}),requestAnimationFrame:()=>1,updateRenderState:()=>{},
+  end:async()=>{ends++;session.dispatchEvent(new Event('end'));},
+ });
+ try{
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{xr:{requestSession:async()=>session}}});
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{XRWebGLLayer:class{}}});
+  const game={renderer:{gl:{},target:null},xrActive:false,isDestroyed:false};
+  const abort=new AbortController();
+  await startVR(game as any,()=>notifications++,abort.signal);
+  assert.ok(game.xrActive);abort.abort();assert.equal(game.xrActive,false);
+  assert.equal(ends,1);assert.equal(notifications,1);
+  const next=new AbortController();
+  const pending=startVR(game as any,()=>notifications++,next.signal);
+  next.abort();assert.equal(await pending,null);assert.equal(ends,2);assert.equal(notifications,1);
+  session.requestReferenceSpace=async()=>{throw Error('No space')};
+  await assert.rejects(startVR(game as any,()=>{}),/No space/);
+  assert.equal(ends,3);
+ }finally{
+  ['window','navigator'].forEach((key,i)=>{if(previous[i])Object.defineProperty(globalThis,key,previous[i]!);else Reflect.deleteProperty(globalThis,key);});
+ }
+});
+
+import { bezier, spline, nurbsCurve, nurbsSurface, nurbsVolume } from '../src/engine3d/curves';
+import { fill, sweepProfile } from '../src/engine3d/profiles';
+
+test('Rational splines preserve a quarter circle and copy the source controls',()=>{
+ const q={degree:2,knots:[0,0,0,1,1,1]},controls=[{x:1,y:0},{x:1,y:1,w:Math.SQRT1_2},{x:0,y:1}];
+ const arc=nurbsCurve(q,controls);
+ controls[0].x=11;q.knots[3]=.5;
+ for(const p of arc.getSpacedPoints(20))assert.ok(Math.abs(p.length()-1)<1e-10);
+ assert.ok(Math.abs(arc.getLength()-Math.PI/2)<1e-5);
+ assert.ok(Math.abs(arc.getTangentAt(.25).dot(arc.getPointAt(.25)))<1e-6);
+ assert.throws(()=>arc.getPoint(NaN));assert.throws(()=>arc.getPointAt(-1));
+ assert.throws(()=>arc.getSpacedPoints(0));
+ const line=bezier([{x:0,y:0},{x:0,y:0},{x:4,y:0}]);
+ assert.ok(Math.abs(line.getPointAt(.5).x-2)<1e-5);
+ assert.equal(line.getPoint(.5).x,1);
+ assert.throws(()=>spline([{x:0,y:0},{x:0,y:0}]));
+ assert.throws(()=>bezier([]));
+});
+
+test('Tensor-product grids, repeated knots and invalid spline input',()=>{
+ const a={degree:1,knots:[2,2,4,4]};
+ const rows=[0,1].map(x=>[0,1].map(y=>[0,1].map(z=>({x,y,z}))));
+ const volume=nurbsVolume(a,a,a,rows),patch=nurbsSurface(a,a,rows.map(r=>r.map(c=>c[0])));
+ assert.deepEqual(volume(.25,.5,.75),new Vec3(.25,.5,.75));
+ assert.deepEqual(patch(.25,.5),new Vec3(.25,.5,0));
+ const kink=nurbsCurve({degree:2,knots:[0,0,0,.5,.5,1,1,1]},[0,1,2,3,4].map(x=>({x,y:x*x})));
+ assert.deepEqual(kink.getPoint(.5),new Vec3(2,4,0));
+ assert.throws(()=>nurbsCurve(a,[{x:0,y:1}]));
+ assert.throws(()=>nurbsCurve(a,[{x:0,y:0},{x:1,y:0,w:0}]));
+ assert.throws(()=>nurbsCurve({...a,knots:[0,0,1,0]},[]));
+ assert.throws(()=>nurbsCurve({...a,knots:[0,0,0,1,1]},[]));
+ assert.throws(()=>nurbsCurve({...a,degree:30},[]));
+ assert.throws(()=>nurbsCurve({...a,knots:new Array(10000).fill(0)},[]));
+ assert.throws(()=>nurbsVolume(...([1,2,3].map(()=>({degree:1,knots:Array.from({length:100},(_,i)=>i)})) as [typeof a,typeof a,typeof a]),[]));
+});
+
+test('Flat polygons and straight sweeps have correct area, volume and cap orientation',()=>{
+ const outline:[number,number][]=[[0,0],[0,2],[1,1],[2,2],[2,0],[0,0]];
+ const path=bezier([{x:0,y:0,z:0},{x:0,y:0,z:4}]);
+ for(const g of [fill(outline),sweepProfile(outline,path,8)]){
+  let area=0,volume=0;
+  const point=(i:number)=>new Vec3(...g.position.slice(3*i,3*i+3));
+  for(let i=0;i<g.index!.length;i+=3){
+   const [a,b,c]=Array.from(g.index!.slice(i,i+3),point);
+   const n=b.sub(a).cross(c.sub(a));
+   area+=n.length()/2;volume+=a.dot(n)/6;
+  }
+  if(g.max.z===0){assert.equal(area,3);assert.equal(g.normal![2],1);}
+  else assert.ok(Math.abs(volume-12)<1e-6);
+ }
+ assert.throws(()=>sweepProfile(outline,path,8,true));
+ assert.throws(()=>sweepProfile(outline,bezier([{x:1,y:1},{x:1,y:1}])));
+});
+
+test('Closed sweeps reconnect both positions and normals along the seam',()=>{
+ const curve=spline([0,1,2,3,4,5].map(i=>({x:Math.cos(i*Math.PI/3),y:Math.sin(i*Math.PI/3),z:i%2*.4})),true);
+ const mesh=sweepProfile([[-.1,-.1],[.1,-.1],[.1,.1],[-.1,.1]],curve,80,true);
+ for(const data of [mesh.position,mesh.normal!])for(let side=0;side<4;side++){
+  const offset=side*81*6;
+  for(let i=0;i<6;i++)assert.ok(Math.abs(data[offset+i]-data[offset+80*6+i])<1e-5);
+ }
+ assert.equal(mesh.index!.length,4*80*6);
+});
+
+import { baseFinish, finish } from '../src/engine3d/finish';
+
+test('Surface edits preserve defaults, validate ranges and leave shared settings intact', () => {
+  assert.equal(finish(baseFinish), undefined);
+  const glass = finish({ transmission: 0.7, ior: 1.52 });
+  assert.equal(finish({ ior: 1.52 }, glass), glass);
+  const edited = finish({ transmission: 0 }, glass);
+  assert.equal(glass?.transmission, 0.7);
+  assert.equal(edited?.transmission, 0);
+  assert.equal(edited?.ior, 1.52);
+  for (const invalid of [{ clearcoat: 2 }, { ior: 0 }, { scatter: NaN }, { normalScale: Infinity }])
+    assert.throws(() => finish(invalid), RangeError);
+});
+
+test('Physical surface factors survive native GLB export and loading', async () => {
+  const mat = new StandardMaterial();
+  assert.equal(mat.blended, false);
+  mat.finish = finish({ clearcoat: 0.8, coatRoughness: 0.1, transmission: 0.6, thickness: 1.45, ior: 1.52,
+    iridescence: 0.35, filmThickness: 340, anisotropy: 0.5, anisotropyRotation: -1 });
+  assert.equal(mat.refractive, true);
+  assert.equal(mat.blended, true);
+  mat.unlit = true;
+  assert.equal(mat.refractive, false);
+  assert.equal(mat.blended, false);
+  mat.unlit = false;
+  const blob = await exportMesh(new Mesh(shapes.box(), mat), 'glb');
+  const model = await parseGLTF(await blob.arrayBuffer());
+  const loaded: StandardMaterial[] = [];
+  model.scene.traverse(node => { if (node instanceof Mesh) loaded.push(node.material); });
+  assert.equal(loaded.length, 1);
+  assert.deepEqual(loaded[0].finish, mat.finish);
+  assert.equal(loaded[0].transparent, false);
+});
+
+import { ORDER, validateReflection } from '../src/engine3d/postinfo';
+
+test('Screen-space reflections use valid distances and run before focus and grading', () => {
+  validateReflection({});
+  validateReflection({ radius: 1, strength: 0 });
+  validateReflection({ radius: 12, strength: 1 });
+  for (const radius of [0, -1, Infinity, NaN]) assert.throws(() => validateReflection({ radius }), RangeError);
+  for (const strength of [-1, 1.1, NaN]) assert.throws(() => validateReflection({ strength }), RangeError);
+  assert.ok(ORDER.indexOf('ao') < ORDER.indexOf('ssr'));
+  assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('focus'));
+  assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('grade'));
+});

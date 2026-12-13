@@ -6,6 +6,10 @@
 
 # Roar.js
 
+**Unified development build** · [Native features and optional migration guide](STUDIO.md) · [Open the native gallery over HTTP](studio.html)
+
+The Scene3D API includes native procedural geometry, mesh export and live stages. Run the gallery without Three.js. Roar Lab lessons and specialised graphics add-ons require separate preparation. These changes are under review and are unpublished.
+
 [![Tests](https://github.com/sukrudurak/roar-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/sukrudurak/roar-engine/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sukrudurak/roar-engine/actions/workflows/codeql.yml/badge.svg)](https://github.com/sukrudurak/roar-engine/actions/workflows/codeql.yml)
 [![Deploy](https://github.com/sukrudurak/roar-engine/actions/workflows/pages.yml/badge.svg)](https://github.com/sukrudurak/roar-engine/actions/workflows/pages.yml)
