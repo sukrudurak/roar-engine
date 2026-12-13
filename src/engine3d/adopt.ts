@@ -1,0 +1,196 @@
+import { Node3D, Mesh, SkinnedMesh, Skeleton, StandardMaterial } from './scene';
+import { Clip, type Track } from './animation';
+import { copyTriangles, type TriangleBuffer } from './buffer';
+import { mat4 } from './math';
+import { budgetFor } from './fetchfile';
+import type { LoadedModel } from './gltf';
+
+type RGB = { r: number; g: number; b: number };
+type XYZ = { x: number; y: number; z: number };
+type Attribute = NonNullable<TriangleBuffer['attributes']['position']>;
+interface Source {
+  name?: string;
+  uuid?: string;
+  children?: Source[];
+  visible?: boolean;
+  isLight?: boolean;
+  isCamera?: boolean;
+  isInstancedMesh?: boolean;
+  isPoints?: boolean;
+  isLine?: boolean;
+  position?: XYZ;
+  quaternion?: XYZ & { w: number };
+  scale?: XYZ;
+  rotation?: XYZ;
+  matrixAutoUpdate?: boolean;
+  matrix?: { elements: number[] };
+  geometry?: TriangleBuffer & {
+    attributes: { skinIndex?: Attribute; skinWeight?: Attribute };
+    morphAttributes?: object;
+  };
+  material?: {
+    color?: RGB;
+    emissive?: RGB;
+    emissiveIntensity?: number;
+    roughness?: number;
+    metalness?: number;
+    opacity?: number;
+    transparent?: boolean;
+    side?: number;
+    wireframe?: boolean;
+    isMeshBasicMaterial?: boolean;
+    map?: unknown;
+    roughnessMap?: unknown;
+    metalnessMap?: unknown;
+    alphaMap?: unknown;
+    aoMap?: unknown;
+    normalMap?: unknown;
+    emissiveMap?: unknown;
+    isShaderMaterial?: boolean;
+    vertexColors?: boolean;
+  };
+  skeleton?: { bones: Source[]; boneInverses: { elements: number[] }[] };
+  bindMatrix?: { elements: number[] };
+  animations?: SourceClip[];
+}
+interface SourceClip {
+  name: string;
+  tracks: { name: string; times: ArrayLike<number>; values: ArrayLike<number>; getInterpolation?: () => number }[];
+}
+class NeedsAdapter extends Error {}
+function rgb(c: RGB): [number, number, number] {
+  return [c.r, c.g, c.b];
+}
+
+/** Import ordinary transform trees, triangle meshes, bone weights and TRS clips directly. */
+export function convertObject(input: unknown, animations?: unknown[]): LoadedModel | null {
+  const source = input as Source;
+  if (
+    !source ||
+    typeof source !== 'object' ||
+    Array.isArray(source) ||
+    !('geometry' in source || 'children' in source || 'position' in source || 'isObject3D' in source)
+  )
+    throw TypeError('Expected a mesh, a scene tree, an actor or GLB data');
+  const nodes = new Map<Source, Node3D>(),
+    names = new Map<string, Node3D>();
+  const budget = budgetFor();
+  function visit(s: Source, depth: number): Node3D {
+    if (!s || typeof s !== 'object' || nodes.has(s) || depth > 256 || nodes.size >= 100000)
+      throw Error('Invalid scene hierarchy');
+    if (s.isLight || s.isCamera || s.isInstancedMesh || s.isLine || s.isPoints) throw new NeedsAdapter();
+    let node: Node3D;
+    if (s.geometry) {
+      const g = s.geometry,
+        m = s.material;
+      if (
+        Array.isArray(m) ||
+        m?.roughnessMap ||
+        m?.metalnessMap ||
+        m?.alphaMap ||
+        m?.aoMap ||
+        m?.map ||
+        m?.normalMap ||
+        m?.emissiveMap ||
+        m?.isShaderMaterial ||
+        Object.keys(g.morphAttributes ?? {}).length
+      )
+        throw new NeedsAdapter();
+      const count = g.attributes.position?.count ?? 0;
+      budget.spend('vertices', count);
+      budget.spend('indices', g.index?.count ?? count);
+      const geo = copyTriangles(g),
+        mat = new StandardMaterial();
+      if (m?.color) mat.color = rgb(m.color);
+      if (m?.emissive) mat.emissive = rgb(m.emissive);
+      mat.emissiveIntensity = m?.emissiveIntensity ?? 1;
+      mat.roughness = m?.roughness ?? 0.6;
+      mat.metalness = m?.metalness ?? 0;
+      mat.opacity = m?.opacity ?? 1;
+      mat.transparent = m?.transparent ?? mat.opacity < 1;
+      mat.vertexColors = !!geo.color && (m?.vertexColors ?? true);
+      mat.doubleSided = m?.side === 2;
+      mat.unlit = !!m?.isMeshBasicMaterial;
+      mat.wireframe = !!m?.wireframe;
+      node = s.skeleton ? new SkinnedMesh(geo, mat) : new Mesh(geo, mat);
+      if (s.skeleton) {
+        const { skinIndex: j, skinWeight: w } = g.attributes;
+        if (!j || !w || [j, w].some((a) => a.count !== count || a.itemSize !== 4))
+          throw Error('Invalid skin attributes');
+        geo.joints = new Uint16Array(count * 4);
+        geo.weights = new Float32Array(count * 4);
+        for (let i = 0; i < count; i++) {
+          const ids = [j.getX(i), j.getY(i), j.getZ(i), j.getW(i)];
+          const weights = [w.getX(i), w.getY(i), w.getZ(i), w.getW(i)];
+          if (
+            ids.some((id) => !Number.isInteger(id) || id < 0 || id >= s.skeleton!.bones.length || id > 65535) ||
+            weights.some((v) => !Number.isFinite(v) || v < 0)
+          )
+            throw Error('Invalid bone influence');
+          geo.joints.set(ids, 4 * i);
+          geo.weights.set(weights, 4 * i);
+        }
+      }
+    } else node = new Node3D();
+    nodes.set(s, node);
+    node.name = s.name ?? '';
+    node.visible = s.visible ?? true;
+    if (s.name) names.set(s.name, node);
+    if (s.uuid) names.set(s.uuid, node);
+    if (s.position) node.position.copy(s.position);
+    if (s.scale) node.scale.copy(s.scale);
+    if (s.quaternion) {
+      const q = s.quaternion;
+      node.useQuaternion = true;
+      node.quaternion.set([q.x, q.y, q.z, q.w]);
+    } else if (s.rotation) node.rotation.set(s.rotation.x, s.rotation.y, s.rotation.z);
+    if (s.matrixAutoUpdate === false && s.matrix) {
+      node.matrixAuto = false;
+      node.matrix.set(s.matrix.elements);
+    }
+    for (const child of s.children ?? []) node.add(visit(child, depth + 1));
+    return node;
+  }
+  try {
+    const root = visit(source, 0);
+    for (const [s, node] of nodes) {
+      if (!(node instanceof SkinnedMesh) || !s.skeleton) continue;
+      const { bones, boneInverses } = s.skeleton;
+      if (bones.length !== boneInverses.length || bones.some((b) => !nodes.has(b))) throw new NeedsAdapter();
+      const bind = s.bindMatrix ? new Float32Array(s.bindMatrix.elements) : mat4.create();
+      node.skeleton = new Skeleton(
+        bones.map((b) => nodes.get(b)!),
+        boneInverses.map((m) => mat4.multiply(mat4.create(), new Float32Array(m.elements), bind)),
+      );
+    }
+    const clips = ((animations ?? source.animations ?? []) as SourceClip[]).map((clip, i) => {
+      const tracks = clip.tracks.map((track): Track => {
+        const match = /^(.*)\.(position|scale|quaternion)$/.exec(track.name);
+        if (!match) throw new NeedsAdapter();
+        const target = match[1].replace(/^.*\.bones\[([^\]]+)\]$/, '$1');
+        const node = target ? names.get(target) : root;
+        const mode = track.getInterpolation?.() ?? 2301;
+        if (!node || ![2300, 2301].includes(mode)) throw new NeedsAdapter();
+        const path = match[2] === 'quaternion' ? 'rotation' : match[2] === 'position' ? 'translation' : 'scale';
+        budget.spend('animationValues', track.values.length);
+        if (!track.times.length || track.values.length !== track.times.length * (path === 'rotation' ? 4 : 3))
+          throw Error('Invalid animation dimensions');
+        const times = Float32Array.from(track.times),
+          values = Float32Array.from(track.values);
+        if (
+          !values.every(Number.isFinite) ||
+          times.some((time, k) => !Number.isFinite(time) || time < 0 || (k > 0 && time <= times[k - 1]))
+        )
+          throw Error('Invalid animation samples');
+        return { node, path, times, values, interpolation: mode === 2300 ? 'STEP' : 'LINEAR' };
+      });
+      return new Clip(clip.name || String(i), tracks);
+    });
+    const scene = new Node3D();
+    scene.add(root);
+    return { scene, clips };
+  } catch (error) {
+    if (error instanceof NeedsAdapter) return null;
+    throw error;
+  }
+}

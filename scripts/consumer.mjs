@@ -41,9 +41,13 @@ console.log('Files the package refers to');
 const pkgDir = join(app, 'node_modules/roar-engine');
 const exportsMap = installed.exports;
 const targets = [];
+function checkExport(v) {
+  if (typeof v === 'string') targets.push(v.split('*')[0]);
+  else for (const nested of Object.values(v)) checkExport(nested);
+}
 for (const v of Object.values(exportsMap)) {
-  if (typeof v === 'string') targets.push(v);
-  else for (const c of Object.values(v)) for (const f of Object.values(c)) targets.push(f);
+  checkExport(v);
+
 }
 check(targets.every((t) => existsSync(join(pkgDir, t))), `every file named in "exports" exists (${targets.length})`);
 const jsFiles = readdirSync(join(pkgDir, 'dist')).filter((f) => /\.(c?js)$/.test(f));
@@ -136,7 +140,7 @@ if (build.ok) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   for (const [name, launcher] of [['Chromium', chromium], ['Firefox', firefox], ['WebKit', webkit]]) {
-    const browser = await launcher.launch(launcher === chromium ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : launcher === firefox ? { headless: !process.env.DISPLAY } : {});
+    const browser = await launcher.launch(launcher === chromium ? { executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : launcher === firefox ? { headless: !process.env.DISPLAY } : {});
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

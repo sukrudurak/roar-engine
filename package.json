@@ -1,7 +1,7 @@
 {
   "name": "roar-engine",
   "version": "0.3.2",
-  "description": "Roar.js \u2014 a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
+  "description": "Roar.js — a friendly web game engine for everyone: developers, vibe coders, AI code agents and learners. 2D and 3D.",
   "keywords": [
     "2d",
     "3d",
@@ -65,16 +65,30 @@
         "default": "./dist/motion.cjs"
       }
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./kinetic": {
+      "import": {
+        "types": "./dist/kinetic.d.ts",
+        "default": "./dist/kinetic.js"
+      },
+      "require": {
+        "types": "./dist/kinetic.d.cts",
+        "default": "./dist/kinetic.cjs"
+      }
+    }
   },
   "files": [
     "dist",
     "README.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    "sbom.cdx.json"
+    "sbom.cdx.json",
+    "STUDIO.md"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./graphics/core/**",
+    "./graphics/addons/**"
+  ],
   "scripts": {
     "build": "tsup && node scripts/trim-maps.mjs",
     "dev": "vite demo",
@@ -86,11 +100,11 @@
     "e2e:ci": "xvfb-run -a node scripts/e2e.mjs",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts tests/input.test.ts tests/camera3d.test.ts tests/editorsafety.test.ts tests/hfauth.test.ts tests/scripting.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs .test-build/input.test.mjs .test-build/camera3d.test.mjs .test-build/editorsafety.test.mjs .test-build/hfauth.test.mjs .test-build/scripting.test.mjs",
+    "test": "esbuild tests/unified.test.ts tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts tests/input.test.ts tests/camera3d.test.ts tests/editorsafety.test.ts tests/hfauth.test.ts tests/scripting.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/unified.test.mjs .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs .test-build/input.test.mjs .test-build/camera3d.test.mjs .test-build/editorsafety.test.mjs .test-build/hfauth.test.mjs .test-build/scripting.test.mjs",
     "editor": "node editor/build-player.mjs && vite editor",
     "check": "tsc --noEmit && tsc -p editor/tsconfig.json",
-    "test:build": "esbuild tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts tests/input.test.ts tests/camera3d.test.ts tests/editorsafety.test.ts tests/hfauth.test.ts tests/scripting.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning --sourcemap",
-    "coverage": "npm run test:build && c8 --exclude-after-remap -x 'node_modules/**' -x 'tests/**' -x 'editor/**' -x 'scripts/**' --all --src src -x 'demo/**' -x 'rig/**' -x '**/*.d.ts' -x 'dist/**' -x 'demo-dist/**' -x '.test-build/**' -x 'coverage/**' --reporter=text-summary --reporter=json-summary --report-dir=coverage node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs .test-build/input.test.mjs .test-build/camera3d.test.mjs .test-build/editorsafety.test.mjs .test-build/hfauth.test.mjs .test-build/scripting.test.mjs",
+    "test:build": "esbuild tests/unified.test.ts tests/motion.test.ts tests/two.test.ts tests/events.test.ts tests/portals.test.ts tests/loaders.test.ts tests/physics3d.test.ts tests/joints3d.test.ts tests/compressed.test.ts tests/fbx.test.ts tests/nature.test.ts tests/ai.test.ts tests/wgsl.test.ts tests/project3d.test.ts tests/expr.test.ts tests/fetchfile.test.ts tests/core.test.ts tests/loopguard.test.ts tests/eventschema.test.ts tests/validate.test.ts tests/loaderfuzz.test.ts tests/input.test.ts tests/camera3d.test.ts tests/editorsafety.test.ts tests/hfauth.test.ts tests/scripting.test.ts --bundle --platform=node --loader:.wasm=binary --target=node20 \"--banner:js=import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);const __dirname=import.meta.dirname,__filename=import.meta.filename;\" --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning --sourcemap",
+    "coverage": "npm run test:build && c8 --exclude-after-remap -x 'node_modules/**' -x 'tests/**' -x 'editor/**' -x 'scripts/**' --all --src src -x 'demo/**' -x 'rig/**' -x '**/*.d.ts' -x 'dist/**' -x 'demo-dist/**' -x '.test-build/**' -x 'coverage/**' --reporter=text-summary --reporter=json-summary --report-dir=coverage node --test .test-build/motion.test.mjs .test-build/two.test.mjs .test-build/events.test.mjs .test-build/portals.test.mjs .test-build/loaders.test.mjs .test-build/physics3d.test.mjs .test-build/joints3d.test.mjs .test-build/compressed.test.mjs .test-build/fbx.test.mjs .test-build/nature.test.mjs .test-build/ai.test.mjs .test-build/wgsl.test.mjs .test-build/project3d.test.mjs .test-build/expr.test.mjs .test-build/fetchfile.test.mjs .test-build/core.test.mjs .test-build/loopguard.test.mjs .test-build/eventschema.test.mjs .test-build/validate.test.mjs .test-build/loaderfuzz.test.mjs .test-build/input.test.mjs .test-build/camera3d.test.mjs .test-build/editorsafety.test.mjs .test-build/hfauth.test.mjs .test-build/scripting.test.mjs .test-build/unified.test.mjs",
     "stress": "node scripts/stress.mjs",
     "renderers": "node scripts/renderers.mjs",
     "sbom": "node scripts/sbom.mjs",
@@ -99,7 +113,12 @@
     "consumer": "node scripts/consumer.mjs",
     "e2e:editor": "node scripts/e2e-editor.mjs",
     "ui:audit": "node scripts/ui-audit.mjs",
-    "featherfall": "node scripts/featherfall.mjs"
+    "featherfall": "node scripts/featherfall.mjs",
+    "test:studio": "node --test tests/native.test.mjs tests/independence.test.mjs tests/standalone.test.mjs tests/studio.test.mjs && node scripts/check-graphics.mjs",
+    "test:studio:browser": "node scripts/test-browser.mjs full",
+    "check:native": "node scripts/check-native.mjs && npm run test:native",
+    "test:native": "node --test tests/native.test.mjs tests/independence.test.mjs tests/standalone.test.mjs",
+    "test:native:browser": "node scripts/test-browser.mjs core"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",

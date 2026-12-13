@@ -1,3 +1,6 @@
+import * as native from '../engine3d/procedural';
+import { graphics, lab, type StageOptions, type Stage, type Experiment } from './extensions';
+import { copyTriangles, type TriangleBuffer } from '../engine3d/buffer';
 import { Vec3, DEG, mat4, quat, colorToLinear } from '../engine3d/math';
 import {
   AmbientLight,
@@ -609,6 +612,165 @@ export class Scene3D {
     const actor = this.add(new Actor3D(root, clips));
     actor.shadows(opts.shadows !== false, opts.shadows !== false);
     return actor;
+  }
+
+  /** Show a live canvas on a native 3D plane. Return false from paint to skip an upload. */
+  screen(canvas: HTMLCanvasElement, x: number, y: number, z: number, width: number, height: number,
+    paint: (dt: number) => boolean | void, dispose?: () => void): Actor3D {
+    const actor = this.shape(shapes.plane(width, height), x, y, z, {unlit: true, shadows: false});
+    const texture = new Texture(canvas);
+    texture.wrap = 'clamp';
+    (actor.obj as Mesh).material.map = texture;
+    const stop = () => {
+      this.game.onFrame.delete(tick);
+      this.signal.removeEventListener('abort', stop);
+      this.game.renderer.disposeTexture(texture);
+      dispose?.();
+    };
+    const tick = (dt: number) => {
+      if (!actor.alive) return stop();
+      if (actor.visible && paint(dt) !== false) texture.version++;
+    };
+    this.signal.addEventListener('abort', stop, {once: true});
+    this.game.onFrame.add(tick);
+    return actor;
+  }
+
+  /** Build a native solid. Specialised add-on geometry is available through advancedSolid. */
+  solid(kind:string,x:number,y:number,z:number,args:number[]=[],look:Look={}):Actor3D {
+    return this.shape(native.solid(kind,args),x,y,z,look);
+  }
+
+  knot(x:number,y:number,z:number,radius=1,thickness=.25,look:Look={}):Actor3D {
+    return this.shape(native.knot(radius,thickness),x,y,z,look);
+  }
+
+  roundedBox(x:number,y:number,z:number,size:number|Vec3Like=1,rounding=.1,look:Look={}):Actor3D {
+    return this.shape(native.roundedBox(size,rounding),x,y,z,look);
+  }
+
+  pipe(points:Vec3Like[],radius=.1,look:Look={},closed=false):Actor3D {
+    return this.shape(native.pipe(points,radius,closed),0,0,0,look);
+  }
+
+  vase(x:number,y:number,z:number,profile:[number,number][],look:Look={}):Actor3D {
+    return this.shape(native.vase(profile),x,y,z,look);
+  }
+
+  extrude(x:number,y:number,z:number,outline:[number,number][],depth=.2,look:Look={}):Actor3D {
+    return this.shape(native.extrude(outline,depth),x,y,z,look);
+  }
+
+  hull(points:Vec3Like[],look:Look={}):Actor3D {
+    return this.shape(native.hull(points),0,0,0,look);
+  }
+
+  surface(point:(u:number,v:number)=>Vec3Like,look:Look={},columns=48,rows=48):Actor3D {
+    return this.shape(native.surface(point,columns,rows),0,0,0,look);
+  }
+
+  /** Load a Roar Lab lesson by number or shader name. */
+  async experiment(id:number|string,x=0,y=0,z=0,width?:number,height?:number):Promise<Actor3D & Experiment> {
+    return (await lab()).experiment(this,id,x,y,z,width,height);
+  }
+
+  /** Advanced renderers run on a separate canvas. */
+  async stage(x=0,y=0,z=0,options:StageOptions={}):Promise<Actor3D & {stage:Stage}> {
+    if(options.backend==='compatibility')return (await graphics()).stage(this,x,y,z,options);
+    return (await import('../engine3d/stage')).stage(this,x,y,z,options);
+  }
+
+  async tool(name:string):Promise<Record<string,any>> {
+    if(name==='postprocessing/FilmPass')return {FilmPass:(await import('../engine3d/stage')).FilmPass};
+    if(name==='roar')return import('../engine3d/index');
+    return (await graphics()).tool(name.replace(/^compatibility\//,''));
+  }
+
+  /** Join consecutive cross-sections to build a shell. */
+  loft(sections:Vec3Like[][],look:Look={},closed=true):Actor3D {
+    return this.shape(native.loft(sections,closed),0,0,0,look);
+  }
+
+  /** Sweep a tube along a parametric path. */
+  tube(path:(t:number)=>Vec3Like,radius=.1,look:Look={},closed=false,segments=64,sides=12):Actor3D {
+    return this.shape(native.tube(path,segments,radius,sides,closed),0,0,0,look);
+  }
+
+  /** Export static geometry to a Blob without triggering a browser download. */
+  async exportMesh(format:import('../engine3d/meshExport').MeshFormat='glb',actor?:Actor3D):Promise<Blob>{
+    const {exportMesh}=await import('../engine3d/meshExport');
+    return exportMesh(actor?.obj??this.world,format);
+  }
+
+  async advancedSolid(kind:string,x:number,y:number,z:number,args:unknown[]=[],look:Look={}):Promise<Actor3D> {
+    if(kind.startsWith('compatibility/'))return (await graphics()).advancedSolid(this,kind.slice(14),x,y,z,args,look);
+    if(kind==='convex'&&Array.isArray(args[0]))return this.hull(args[0],look).moveTo(x,y,z);
+    if(kind==='lathe'&&Array.isArray(args[0])&&args.length<=2){
+      const profile:[number,number][]=args[0].map(p=>[p.x??p[0],p.y??p[1]]);
+      return this.shape(native.vase(profile,args[1] as number|undefined),x,y,z,look);
+    }
+    if(kind==='parametric'&&typeof args[0]==='function'){
+      const fn=args[0];
+      return this.surface((u,v)=>{const out=new Vec3();return fn(u,v,out)??out;},look,
+        Number(args[1]??48),Number(args[2]??48)).moveTo(x,y,z);
+    }
+    if(kind==='tube'&&typeof (args[0] as any)?.getPointAt==='function'){
+      return this.tube(t=>(args[0] as any).getPointAt(t),Number(args[2]??1),look,Boolean(args[4]),
+        Number(args[1]??64),Number(args[3]??8)).moveTo(x,y,z);
+    }
+    const argc:Record<string,number>={box:3,sphere:3,cylinder:4,cone:3,capsule:4,plane:4,torus:4,torusKnot:6,roundedBox:5,circle:4,ring:6,icosahedron:1,tetrahedron:1,dodecahedron:1,octahedron:1,teapot:2};
+    if(Object.prototype.hasOwnProperty.call(argc,kind)&&args.length<=argc[kind]&&args.every(n=>typeof n==='number'))
+      return this.solid(kind,x,y,z,args as number[],look);
+    return (await graphics()).advancedSolid(this,kind,x,y,z,args,look);
+  }
+
+  async adopt(object:unknown,clips?:unknown[]):Promise<Actor3D> {
+    if(object instanceof Actor3D)return this.copy(object);
+    if(object instanceof Node3D){
+      const {cloneTree}=await import('../engine3d/gltf');
+      const model=cloneTree(object,(clips??[]) as import('../engine3d/animation').Clip[]);
+      return this.add(new Actor3D(model.scene,model.clips));
+    }
+    if(object instanceof ArrayBuffer)return this.fromGLB(object);
+    const {convertObject}=await import('../engine3d/adopt');
+    this.signal.throwIfAborted();
+    const model=convertObject(object,clips);
+    if(model)return this.add(new Actor3D(model.scene,model.clips)).shadows(true,true);
+    return (await graphics()).adopt(this,object,clips);
+  }
+
+  /** Native formats use Roar's own loader. Only use optional loaders for trusted files. */
+  async artwork(url:string,x=0,y=0,z=0,look:Look={},mode:'native'|'compatibility'='native'):Promise<Actor3D> {
+    if (/\.(glb|gltf|obj|stl|ply|fbx)$/i.test(url.split(/[?#]/)[0])) return this.model(url,x,y,z,{look});
+    const ext=url.split(/[?#]/)[0].split('.').pop()!.toLowerCase();
+    if(mode==='native'&&['3ds','md2','vtk','dae','3mf','amf','kmz','wrl','vrml','usd','usda','usdz'].includes(ext)){
+      const {parseArtwork}=await import('../engine3d/artwork');
+      const data=await fetchBytes(url,{signal:this.signal,maxBytes:64*1024*1024});
+      if(ext==='usd'&&new TextDecoder().decode(data.slice(0,8))==='PXR-USDC')
+        return (await graphics()).artwork(this,url,x,y,z,look);
+      const geo=await parseArtwork(ext,data);
+      this.signal.throwIfAborted();
+      return this.shape(geo,x,y,z,look);
+    }
+    return (await graphics()).artwork(this,url,x,y,z,look);
+  }
+
+  /** Adopt triangle geometry as a native actor, with a fresh Roar material. */
+  mesh(data: TriangleBuffer, x = 0, y = 0, z = 0, look: Look = {}): Actor3D {
+    const geo = copyTriangles(data);
+    const actor = this.shape(geo, x, y, z, geo.color ? {color: '#ffffff', ...look} : look);
+    if (geo.color) (actor.obj as Mesh).material.vertexColors = true;
+    return actor;
+  }
+
+  /** Read a binary model directly from memory. Keeps the scene's loading limits. */
+  async fromGLB(bytes: ArrayBuffer, budget?: Partial<import('../engine3d/fetchfile').LoadBudget>): Promise<Actor3D> {
+    const signal = this.loads.signal;
+    signal.throwIfAborted();
+    gltfModule ??= import('../engine3d/gltf');
+    const {scene, clips} = await (await gltfModule).parseGLTF(bytes, '', {signal, budget});
+    signal.throwIfAborted();
+    return this.add(new Actor3D(scene, clips)).shadows(true, true);
   }
 
   /** Make a copy of an actor (works with animated models too). Use await. */

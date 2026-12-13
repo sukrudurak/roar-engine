@@ -102,6 +102,7 @@ export class Renderer {
     this.quadVao = quad;
   }
 
+  getContext(): WebGL2RenderingContext { return this.gl; }
   get domElement(): HTMLCanvasElement { return this.canvas; }
 
   setPixelRatio(r: number): void { this.pixelRatio = r; this.setSize(this.width, this.height, false); }

@@ -1,0 +1,145 @@
+# Roar Engine • Native 3D and Roar Lab
+
+## Run the examples
+
+From the repository root with Node 22 run `npm ci` then `npm run build`. Serve this folder using `py -m http.server 8080 --bind 127.0.0.1` on Windows or `python3 -m http.server 8080 --bind 127.0.0.1` on Linux or macOS.
+
+- [Shape studio](http://127.0.0.1:8080/studio.html) runs without optional assets. Drag to orbit, pause motion or toggle wireframe. Use Export mesh to save a shape as GLB, OBJ, STL or PLY. The experiment and live stage are animated displays so their mesh export controls are disabled.
+- After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](http://127.0.0.1:8080/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
+- Preparing the optional graphics modules generates TOOLS.md with 506 registered modules.
+
+Use a current WebGL 2 browser. Opening the HTML directly from a file manager can block module and shader loading. Stop the server with Ctrl+C.
+
+## Write your first scene
+
+Put this in a new HTML file beside studio.html and open it through the same server. In an installed local build you can also import these names from `roar-engine/3d`.
+
+```html
+<!doctype html>
+<style>body { margin:0 }</style>
+<script type="module">
+import { Game3D, Scene3D } from './dist/3d.js';
+
+class Lesson extends Scene3D {
+  async create() {
+    this.sky('#152033');
+    this.skyLight('#ffffff', '#98afe0', 1.5);
+    this.sun(5, 8, 6, { strength: 2 });
+    this.camera.moveTo(0, 1, 9).lookAt(0, 0, 0);
+    const knot = this.knot(-2.5, 0, 0, 0.8, 0.2, { color: '#ff8046' });
+    knot.spin.y = 35;
+    const board = await this.experiment("projectile", 1.75, 0, 0, 4.8, 2.7);
+    board.controls.speed = 0.5;
+    board.controls.value = board.lesson.initial;
+    this.orbit({ x: 0, y: 0, z: 0 });
+  }
+}
+new Game3D().start(Lesson);
+</script>
+```
+
+## Choose a feature
+
+| Task | Roar.js call | Result |
+| --- | --- | --- |
+| Copy positions, normals, UVs and colours | `this.mesh(buffer, x, y, z, look)` | Native triangle actor with a single Roar material |
+| Read an in-memory model | `await this.fromGLB(bytes)` | Native model and supported clips |
+| Display a canvas | `this.screen(canvas, x, y, z, w, h, paint, dispose)` | Native actor with a live texture. Return false from paint(dt) to skip an upload |
+| Draw an experiment | `await this.experiment("projectile", x, y, z)` | Native screen actor with controls for time, value, yaw in radians, playing and speed |
+| Make geometry | `this.solid('icosahedron', 0, 1, 0, [1], look)` | Native mesh. Arguments in brackets follow the geometry constructor |
+| Make a tube | `this.pipe([{x:0,y:0,z:0},{x:1,y:2,z:0}], .1, look)` | Native curved tube |
+| Make a vase | `this.vase(0,0,0,[[0,0],[1,.4],[.5,2]],look)` | Revolved radius and height pairs |
+| Extrude an outline | `this.extrude(0,0,0,[[0,0],[1,0],[0,1]],.2,look)` | Solid triangle prism |
+| Shape helpers | `knot`, `roundedBox`, `hull`, `surface` | See dist/3d.d.ts for arguments |
+| Convert an existing compatible object | `await this.adopt(object, clips)` | Native transform tree, vertex attributes, supported bones and animation tracks |
+| Load trusted assets | `await this.artwork(url, x, y, z)` | Native model loaders and additional static triangle readers described below |
+| Load an advanced module | `await this.tool('controls/OrbitControls')` | Optional original module exports. Use compatible cameras and objects |
+| Access graphics namespaces | `await this.tool('graphics')`, `await this.tool('webgpu')`, `await this.tool('tsl')` | Optional low-level graphics, WebGPU and node shading APIs |
+| Use an advanced renderer | `await this.stage(0,0,0)` | Native screen with a separate scene, renderer and camera |
+
+## Native and optional features
+
+All new methods are available on the standard Scene3D class. The native package contains no Three.js runtime or adapted graphics source. The main game renderer, geometry, cameras, actor lifecycle, animation, optional physics and all 50 separately prepared Lab experiments work without the graphics folder. Roar still uses its existing non-Three.js libraries including PixiJS and Rapier.
+
+The native solid names are box, sphere, cylinder, cone, capsule, plane, circle, ring, torus, torusKnot, roundedBox, teapot, tetrahedron, octahedron, icosahedron and dodecahedron. These are independent implementations. The teapot has an original profile. Use the dedicated helpers for pipes, revolved profiles, extrusions, hulls and surfaces. These helpers do not implement every optional argument in the upstream geometry constructors. Extrusions accept simple polygons without holes. Hulls require at least four non-coplanar points.
+
+Use a number from 1 to 50 or the shader filename without its numeric prefix or extension for experiment(). Additional names include projectile, gravity, pendulum and blackbody. The gravity shortcut opens free fall.
+
+## Additional native methods
+
+- `this.tube(t => ({x:t, y:t*t, z:0}), .1)` creates a tube around a parametric curve. Use `this.loft(sections)` to connect matching rings of 3D points.
+- `await this.exportMesh('obj', actor)` returns a Blob. Leave out the actor to export the world. The static OBJ, PLY and STL writers include visible triangle positions, transforms and instances. They do not bake skeletal poses or retain materials, UVs or animation. The existing GLB exporter retains supported materials.
+- `await this.adopt(tree, clips)` directly converts supported scene trees, interleaved buffers, normalised vertex colours, skin weights, inverse bind matrices and position, quaternion or scale tracks. Linear and stepped interpolation are supported. More complex inputs such as material arrays, texture maps and morph targets can require the optional exporter. No full material or morph fidelity is guaranteed.
+- `await this.tool('roar')` opens Roar's own low-level scene, geometry, math, loader and control classes. The stage API accepts native nodes. Use `view.effects('sepia', {name:'vignette', strength:.3})` to select effects or `view.effects()` to clear them. Each call replaces the previous set. The renderer controls pass order.
+- `this.advancedSolid()` uses native geometry for supported numeric arguments and for basic convex, lathe, parametric and tube inputs. Other constructors may require the optional pack.
+
+### Static mesh import
+
+For full materials and scene hierarchies use GLB when possible. Additional static readers provide a geometry preview in a single Roar material. The extra readers combine mesh sections in source coordinates. Scene transforms, assembly instances, material groups, textures, embedded cameras, animation and original units may be lost. Faces use fan triangulation so concave faces can render incorrectly.
+
+| Input | Native reader scope |
+| --- | --- |
+| 3DS | Triangle chunks and matching UV lists |
+| MD2 | First frame and UV coordinates |
+| VTK | Legacy ASCII POLYDATA with polygons |
+| VRML or WRL | IndexedFaceSet with inline coordinates |
+| 3MF and AMF | Triangle lists in plain or compressed XML |
+| COLLADA and KMZ | Position arrays and polygons in DAE or a zipped DAE |
+| USD, USDA and USDZ | Text USD mesh arrays, including USDA inside a ZIP. Binary USDC still needs compatibility code |
+
+These readers accept files up to 64 MiB with a maximum of 32 MiB for the selected compressed member. XML readers need a browser DOM. The archive reader supports stored and deflated files through the browser decompression API. Use trusted files.
+
+## Optional compatibility pack
+
+The generated graphics folder must sit beside dist. The optional pack contains adapted Three.js 0.187.0 source and supporting libraries. It remains necessary for the full original add-on collection, the low-level node shading API and some specialised materials, controls and import options.
+
+To request the original implementation explicitly, use `await this.stage(0,0,0,{backend:'compatibility'})`, `await this.tool('compatibility/postprocessing/FilmPass')`, `await this.advancedSolid('compatibility/teapot',0,0,0,[1])` or `await this.artwork(url,0,0,0,{},'compatibility')`. Preserve both sides of a renderer-specific workflow together. The old Studio3D class in graphics/studio.js retains the compatibility renderer and original geometry constructors. Run `node graphics/enable.mjs` before packing if you require the original npm subpaths. It adds the corresponding exports to package.json.
+
+For static web deployment keep dist and atlas together if using lessons. Include graphics only if used. For bundled applications copy these optional assets so ../atlas/player.js and ../graphics/bridge.js resolve relative to the emitted 3D chunk. A simple way to preserve all paths is to serve the supplied folders directly. The editor's standalone exported player does not automatically include these folders.
+
+### Advanced effects in a Roar scene
+
+Use the following inside an async create method with the camera looking at the origin.
+
+```js
+const panel = await this.stage(0, 0, 0, { pixels: 640 });
+const view = panel.stage;
+view.light();
+const cube = view.box(0, 0, 0, 2, { color: '#ff8046' });
+view.everyFrame(dt => cube.rotation.y += dt);
+const { FilmPass } = await this.tool('postprocessing/FilmPass');
+await view.effects(new FilmPass(.15));
+```
+
+Use view.own(resource) for custom disposable resources. The screen is one Roar actor. Its internal objects use the separate renderer and do not have Roar collisions or picking. Use adopt for a transferable model. Keep screen counts low because each stage or experiment allocates a graphics context. Native GPU stages use Roar effects. Optional GPU stages use the original node pipeline.
+
+### Scope and limits
+
+- The optional pack contains the supplied runtime source and add-ons. Upstream editor, documentation site, example assets and development infrastructure are excluded. The Roar visual editor has no new authoring panels.
+- Material groups, custom shaders, advanced material extensions and unsupported animation channels can be lost during conversion. Use a stage to retain specialised rendering. Lines and points need their own renderer or Roar line and point helpers. A mesh snapshot does not track later edits.
+- The optional loaders can follow linked resources and do not all apply the native download limits. Only load trusted assets. Some optional decoders require configuration or companion files. Use the supplied directory layout for static hosting. Bundlers must serve the atlas/shaders directory relative to graphics/experiments.js or map its asset URL.
+- Keep all original notices. The Atlas archive has third-party notices but no overall course licence. Check permission before distributing course content. The package SBOM excludes optional assets. No public release has been made.
+
+## Optional setup from source
+
+Use a fresh checkout. Run either group independently in the repository root. The first group prepares the lessons. The second prepares the compatibility modules and seven sample files. Both use pinned upstream revisions. The generated files are ignored by Git. Keep them out of published packages.
+
+```sh
+git clone https://github.com/gokayfem/kinetic-atlas.git .upstream/atlas
+git -C .upstream/atlas checkout 19dc3916e71f0243de419728b0842aaaf1839829
+node scripts/prepare-atlas.mjs
+```
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/mrdoob/three.js.git .upstream/graphics
+git -C .upstream/graphics sparse-checkout set src examples/jsm examples/models
+git -C .upstream/graphics checkout 6574ba78797f754e9527e05b3dbe8e20a6e63edd
+npm ci --prefix scripts/optional --ignore-scripts --legacy-peer-deps
+node scripts/optional/prepare.mjs
+```
+
+## Verification
+
+After building, run `npm run check`, `npm run coverage`, `npm run coverage:check` and `npm run check:native`. The last command inspects the npm payload and runs the engine with only dist available.
+
+Install Chromium with `npx playwright install chromium`. Run `npm run test:native:browser` for the gallery. With both sets of optional files prepared, run `npm run test:studio` and `npm run test:studio:browser`. The browser scripts start and stop their own local server. A successful module import does not establish native feature parity.

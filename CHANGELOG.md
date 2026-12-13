@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next (on GitHub, not yet on npm)
 
+- Native 3D gallery, procedural shapes, live stages, mesh export and a kinetic player. See [STUDIO.md](STUDIO.md) for optional lessons and specialised graphics support.
 - **New front page:** a live 3D scene drawn by Roar's own renderer (drag it, click the shapes, change the time of day), feature tabs, clearer words and one main button: Open the editor
 - **Editor on phones:** the welcome card and every window now fit the screen and can be closed; the top bar scrolls sideways instead of hiding Export and Help
 - **Editor for keyboards and screen readers:** Esc closes New, Export and Help; focus stays inside an open window and returns afterwards; a clear focus ring; named regions, headings and dropdowns

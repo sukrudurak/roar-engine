@@ -527,3 +527,13 @@ their public demos on Hugging Face (`trellis-community/TRELLIS`, `microsoft/TREL
 The front page of the website uses the Bricolage Grotesque typeface for headings. It is **not** part of the `roar-engine` npm package or of exported games.
 
 Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage). Licensed under the SIL Open Font License, Version 1.1. The full licence text is in `demo/public/fonts/OFL.txt`.
+
+## Optional graphics and lesson files
+
+The following files are generated locally only when requested. They are excluded from the npm package.
+
+The graphics/core and graphics/addons trees derive from the supplied Three.js development archive, version 0.187.0. Copyright © 2010–2026 three.js authors. See graphics/LICENSE for the MIT terms. Imports have been adapted to local paths. Preserve the notices embedded in the add-ons and their supporting libraries.
+
+The local bundles under graphics/support contain opentype.js 1.3.4, mp4box 2.3.0 and three-mesh-bvh 0.10.1. Corresponding licences and notices for supporting dependencies are in that directory.
+
+The Kinetic Atlas lesson files came from the supplied gokayfem/kinetic-atlas archive. Changes in atlas/index.html and atlas/assets connect the original lessons and instruments to the Roar player. Keep atlas/licenses, atlas/assets/fonts/OFL.txt and the shader headers. The supplied archive contains third-party notices but no overall licence for the course content. Check redistribution permission before public distribution. Linked videos are hosted externally.
