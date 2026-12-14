@@ -1,4 +1,4 @@
-import { CharacterInteractions, TraversalAnimator } from '../src/animation';
+import { CharacterControls, CharacterInteractions, TraversalAnimator } from '../src/animation';
 import {
   AnimationController,
   Game3D,
@@ -25,7 +25,12 @@ class Course extends Scene3D {
     this.chase.transition({ distance, shoulder: this.shoulder, lift: distance * 0.35 });
   }
   yaw = 180;
+  private controls = new CharacterControls();
+  destroy() {
+    this.controls.dispose();
+  }
   async create() {
+    this.controls.bind(el('controls'), el('stick'));
     this.sky('#24354a');
     this.skyLight('#fffbef', '#91a9cf', 1);
     this.sun(5, 8, 4, { strength: 2 });
@@ -202,6 +207,18 @@ class Course extends Scene3D {
       el('view').textContent = this.first ? 'Third person' : 'First person';
     };
     const station = el('station') as HTMLSelectElement;
+    const mobile = matchMedia('(pointer: coarse), (max-width: 720px)');
+    const touchGuides = [
+      'Drag the stick to move. Hold Crouch under the beam and ride the platform.',
+      'Move forward and hold Climb at the rail and ledge.',
+      'Hold Climb to rise or Dive to descend. Move forward at the top.',
+      'Walk into the pool. Hold Dive to sink and release to float up.',
+      'Tap Pick up to lift the parcel. Walk and tap Put down to release it.',
+      'Grip the crate and move forward or back. Tap Let go to release it.',
+      'Tap Sit down at the bench. Tap again to stand.',
+      'Open the door and tap again to close it.',
+      'Tap Fall. Once settled, tap Stand and walk away.',
+    ];
     const guides = [
       el('guide').textContent!,
       'Walk forward holding F to vault the orange rail and climb the mint ledge.',
@@ -214,7 +231,7 @@ class Course extends Scene3D {
       'Press K to fall. Once settled, press K again to stand and walk away.',
     ];
     const reset = () => {
-      el('guide').textContent = guides[station.selectedIndex];
+      el('guide').textContent = (mobile.matches ? touchGuides : guides)[station.selectedIndex];
       station.blur();
       motor.ragdoll?.cancel();
       actions.reset();
@@ -233,12 +250,14 @@ class Course extends Scene3D {
       this.chase.cut();
       hero.moveTo(Number(station.value), 0.02, 5);
     };
+    el('guide').textContent = (mobile.matches ? touchGuides : guides)[station.selectedIndex];
     station.onchange = reset;
     el('reset').onclick = reset;
   }
   update(dt: number) {
     if (!this.motor) return;
-    const input = this.input;
+    this.turntable.ry += 25 * dt;
+    const input = this.controls.sample(this.input);
     if (input.wasPressed('KeyK')) el('fall').click();
     this.poses.restore();
     if (this.motor.ragdoll) return;
@@ -250,7 +269,6 @@ class Course extends Scene3D {
       this.chase.shake(0.045, 0.22);
     }
     if (input.wasPressed('KeyH')) el('interact').click();
-    this.turntable.ry += 25 * dt;
     if (!this.first) {
       if (input.wasPressed('KeyL')) {
         this.locked = !this.locked;
@@ -267,10 +285,10 @@ class Course extends Scene3D {
         this.frameShot();
       }
     }
-    if (!this.locked) this.yaw += (Number(input.isDown('KeyQ')) - Number(input.isDown('KeyE'))) * dt * 105;
+    if (!this.locked) this.yaw += input.turn * dt * 105;
     const a = ((this.first ? this.yaw : this.chase.yaw) * Math.PI) / 180,
-      x = input.axisX(),
-      z = input.axisY();
+      x = input.x,
+      z = input.y;
     const dx = -x * Math.cos(a) - z * Math.sin(a),
       dz = x * Math.sin(a) - z * Math.cos(a);
     const action = this.actions.current?.kind;

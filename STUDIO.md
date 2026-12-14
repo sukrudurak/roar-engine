@@ -785,7 +785,7 @@ A physical grip uses a spring and a force limit at the world's fixed timestep. T
 - Default capacity is 20 kg for carrying and 80 kg for dragging. Default force limits are 450 N and 650 N respectively. Adjust `height`, `distance`, `side` and `reach` in metres. Releasing, removing either actor or exceeding reach ends the hold. Use fixed rotation for parcels that must stay upright.
 - Press **J** in the course to stumble. `motor.stagger(x, z)` takes a horizontal change of speed in m/s. The character controller resolves collisions and restores `motor.balance` on the ground. Passing the motor to TraversalAnimator also applies the recovery pose.
 
-### Character falls and recovery
+### Phase 3V — character falls and recovery
 
 In Character course choose **Fall and recover**. Use K or the Fall button on clear ground.
 After the character lands, press K again to stand. Reset returns to the selected station.
@@ -805,3 +805,30 @@ a torso with a head collider and eight limb segments joined by ball joints. The 
 have no anatomical limits and ragdolls ignore one another. Recovery checks the surface
 below the hips and space for the standing capsule before blending back to animation.
 Use `fall.cancel()` before teleporting to a safe spawn point.
+
+### Phase 3W — touch and gamepad controls
+
+On a phone, drag the left stick to walk and hold a button with a second finger.
+The action above the course changes when you approach a prop. Use Dive to descend a ladder.
+
+With a standard browser gamepad, move with the left stick or directional pad and turn
+with the right stick. The four face buttons use their physical positions.
+
+| Control | Action |
+| --- | --- |
+| Bottom / right | Jump / roll |
+| Left / top | Interact / fall or stand |
+| Left / right shoulder | Descend / climb |
+| Left / right trigger | Crouch / sprint |
+| Left / right stick click | Slide / stumble |
+| Back / Start | Switch shoulder / lock camera |
+
+Import `CharacterControls` from `roar-engine/animation`. Create one instance per player.
+Call `controls.sample(this.input)` once per frame to read x, y, turn, isDown and wasPressed.
+Forward is negative y. Pass a specific gamepad as the second argument or null to disable
+gamepad input. The default is the first connected controller with standard mapping.
+
+For touch, call `controls.bind(container, stick)` with a stick element and a container of
+buttons such as `<button data-key="Space">Jump</button>`. Set `touch-action: none` on the
+stick and buttons. The stick exposes CSS offsets `--stick-x` and `--stick-y` for its thumb.
+Call `controls.dispose()` when the scene closes.

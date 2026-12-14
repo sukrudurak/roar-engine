@@ -70,6 +70,64 @@
           overflow: auto;
         }
       }
+      #controls { display: none; }
+      @media (pointer: coarse), (max-width: 720px) {
+        aside, footer {
+          padding: 8px;
+          left: 8px;
+          max-width: calc(100vw - 16px);
+          font-size: 13px;
+        }
+        aside { top: 8px; width: 350px; max-height: 38vh; overflow: auto; }
+        aside h1, aside p:not(#guide), #shot, aside label:last-of-type, #impact { display: none; }
+        aside button, select, footer button { padding: 6px 8px; min-height: 38px; }
+        output { margin-left: 4px; }
+        footer { bottom: max(176px, calc(170px + env(safe-area-inset-bottom))); gap: 10px; }
+        #controls {
+          position: fixed;
+          z-index: 5;
+          display: flex;
+          bottom: max(12px, env(safe-area-inset-bottom));
+          left: 10px;
+          right: 10px;
+          justify-content: space-between;
+          align-items: end;
+          pointer-events: none;
+          user-select: none;
+          -webkit-user-select: none;
+          -webkit-touch-callout: none;
+        }
+        #controls button, #stick {
+          pointer-events: auto;
+          touch-action: none;
+          background: #14253ee6;
+          border: 1px solid #96b1da;
+        }
+        #stick {
+          width: min(34vw, 126px);
+          aspect-ratio: 1;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+        }
+        #stick::before {
+          content: '';
+          width: 38%;
+          aspect-ratio: 1;
+          background: #80ebcc;
+          border-radius: 50%;
+          position: relative;
+          left: var(--stick-x, 0%);
+          top: var(--stick-y, 0%);
+        }
+        #keys { display: grid; grid-template-columns: repeat(3, min(19vw, 66px)); gap: 4px; }
+        #controls button { padding: 0; height: 46px; font-size: 13px; }
+        #controls button.held { background: #80ebcc; color: #101929; }
+      }
+      @media (pointer: coarse) and (orientation: landscape), (max-width: 720px) and (orientation: landscape) {
+        footer { left: auto; right: 8px; top: 8px; bottom: auto; }
+        aside { width: min(41vw, 320px); max-height: calc(100vh - 170px); }
+      }
     </style>
   </head>
   <body>
@@ -103,6 +161,14 @@
       <button id="view">First person</button><button id="reset">Reset</button
       ><a href="./rig.html">Roar Rig</a>
     </footer>
+    <section id="controls" aria-label="Touch controls">
+      <div id="stick" role="img" aria-label="Drag to move"></div>
+      <div id="keys">
+        <button data-key="KeyQ">Turn ↶</button><button data-key="ShiftLeft">Sprint</button><button data-key="KeyE">Turn ↷</button>
+        <button data-key="KeyF">Climb</button><button data-key="Space">Jump</button><button data-key="KeyG">Dive ↓</button>
+        <button data-key="KeyR">Roll</button><button data-key="KeyC">Crouch</button><button data-key="KeyB">Slide</button>
+      </div>
+    </section>
     <script type="module" src="./character.ts"></script>
   </body>
 </html>

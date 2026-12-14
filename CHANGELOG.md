@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Play the Character course with a touch stick, action buttons or a standard gamepad using CharacterControls.
 - Add jointed character falls, headroom checks and a smooth return to walking. Try K in the Character course.
 - Add dynamic carrying, gravity-driven drops, mass-sensitive movement, dragging and stumble recovery to the Character course.
 - Add native character interactions for carrying, pushing, pulling, seating and hinged doors. Try the four new stations in Character course.
