@@ -500,7 +500,7 @@ Save the returned text as UTF-8 JSON. Use `readAnimationProject(text)` for basic
 
 ### Edit an animation graph
 
-Run `npm run dev` and open `/animator.html` on the local demo server or choose **Animation graph** from the Rig demo. The preview uses the bundled T-pose hero and WebGL. The green state follows playback. Selecting another state shows its settings without changing playback.
+Run `npm run dev` and open `/animator.html` on the local demo server or choose **Animation graph** from the Rig demo. The WebGL preview starts with the bundled T-pose hero. The green state follows playback. Selecting another state shows its settings without changing playback.
 
 1. Set **speed** to 1 and choose **Fire Greet**. The hero walks, waves once and returns to walking. Set speed to 0 to return to Idle.
 2. Choose **+ State** and name it Rest. Choose a clip and rate then press **Apply**. Drag the state to arrange the graph.
@@ -516,8 +516,19 @@ The editor preserves imported blend trees, masks, layers and root motion setting
 Select a clip state in **Animation graph**. The timeline below the inspector shows the selected state in seconds. Drag the slider to pause on a pose or choose **Jump to key** for an exact time. Scrubbing does not fire markers.
 
 - Choose a node and track. Edit X, Y and Z for translation or scale. Rotation uses a four-component quaternion. Roar normalises rotations and rejects a zero quaternion.
-- Choose **Set key** to insert or replace a key at the playhead. **Delete key** removes the selected key while keeping at least one. **Reset track** restores the model's original keys. Linear and step tracks retain their interpolation. Cubic spline tracks can be previewed but remain read-only.
+- Choose **Set key** to insert or replace a key at the playhead. **Delete key** removes the selected key while keeping at least one. **Reset track** restores the model's original keys. Editing an existing cubic key preserves its tangents. A new cubic key starts with flat tangents.
 - To mark a footstep, scrub to contact, enter a name and choose **Add marker**. Select a saved marker to jump to it. Scrub or rename it then choose **Update marker**. Choose **Resume** to test playback. The latest event appears below the controls.
-- **Save JSON** includes edited tracks in version 2. Marker-only changes to version 1 files keep version 1. The same runtime functions read both versions. Use a matching model with the same clip names, track order, node names and paths.
+- **Save JSON** uses version 3 for cubic keys or changes to interpolation. The runtime still reads version 1 projects and version 2 key edits. Use a matching model with the same clip names, track order, node names and paths.
 
-Track edits belong to the selected state. Other states and blends keep their original clips. The timeline keeps the clip length fixed. Reset edited tracks before switching the state's source clip. Remove associated markers and track edits before deleting a state.
+Track edits belong to the selected state. Other states and blends keep their original clips. Change playback duration with **Set duration**. Roar adjusts the state rate and leaves source times unchanged. Reset edited tracks before switching the state's source clip. Remove associated markers and track edits before deleting a state.
+
+### Shape a curve and preview a different model
+
+1. Choose a track and an axis. The chart plots a single component against source seconds. Rotation curves show quaternion components before playback normalisation.
+2. Choose **Step**, **Linear** or **Cubic**. Switching away from cubic discards tangent data on that track. Use **Undo** to recover it. Select a point on a cubic curve and drag a purple handle vertically. The handle times stay one third of the way into each segment to match the runtime's cubic Hermite interpolation.
+3. **Ease in** starts slowly. **Ease out** finishes slowly. **Ease both** flattens both ends. These controls affect segments touching selected keys or all segments if the selection is empty.
+4. Shift-click points to select several. Drag to change their time and current component together. Choose **Snap** to align the leading dragged key to a frame. Zoom up to 8× and scroll horizontally for finer changes.
+5. **Copy** stores complete keys including every component. Move the playhead and choose **Paste** on a matching track type. The destination interpolation applies. Overlapping keys and times beyond the clip are rejected.
+6. Save the current JSON before choosing **Open GLB**. Confirm to switch to a local animated GLB with unique clip names. A successful switch starts a new graph and clears undo history. Open the matching JSON afterwards to restore earlier edits. Model bytes stay separate from the project.
+
+Version 3 tracks can set `interpolation` to `STEP`, `LINEAR` or `CUBICSPLINE`. Each cubic key stores an incoming tangent, the value and an outgoing tangent in that order. Tangents are rates per source second.

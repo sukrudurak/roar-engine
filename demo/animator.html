@@ -288,6 +288,30 @@
       width: 104px;
       margin-left: 4px;
     }
+    #curveView {
+      overflow-x: auto;
+      background: #101827;
+      margin: 12px 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    #chart {
+      position: relative;
+      width: max-content;
+    }
+    #curve {
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    #needle {
+      position: absolute;
+      top: 0;
+      bottom: 20px;
+      width: 1px;
+      background: #ffca74;
+      pointer-events: none;
+    }
   </style>
   <header>
     <div>
@@ -296,7 +320,9 @@
     </div>
     <nav>
       <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button>
-      <button id="open">Open JSON</button><input type="file" id="file" accept=".json" hidden />
+      <button id="loadModel" disabled>Open GLB</button
+      ><input type="file" hidden id="modelFile" accept=".glb" /><button id="open">Open JSON</button
+      ><input type="file" id="file" accept=".json" hidden />
       <button class="primary" id="save">Save JSON</button>
     </nav>
   </header>
@@ -335,6 +361,61 @@
           <select id="track" aria-label="Animation track"></select>
           <select id="keys" aria-label="Jump to key"></select>
           <button id="resetTrack">Reset track</button>
+        </div>
+        <div class="row">
+          <label
+            >Axis
+            <select id="axis">
+              <option>X</option>
+              <option>Y</option>
+              <option>Z</option>
+              <option>W</option>
+            </select></label
+          >
+          <select id="interpolation" aria-label="Interpolation">
+            <option value="STEP">Step</option>
+            <option value="LINEAR">Linear</option>
+            <option value="CUBICSPLINE">Cubic</option>
+          </select>
+          <button id="easeIn">Ease in</button><button id="easeOut">Ease out</button
+          ><button id="smooth">Ease both</button>
+        </div>
+        <div id="curveView">
+          <div id="chart">
+            <canvas id="curve" aria-label="Component curve"></canvas><span id="needle"></span>
+          </div>
+        </div>
+        <p>
+          Drag points to edit. Shift-click to select several. Drag purple handles vertically to adjust the
+          slope.
+        </p>
+        <div class="row">
+          <label
+            >Zoom
+            <select id="zoom">
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+              <option value="8">8×</option>
+            </select></label
+          >
+          <label
+            >Snap
+            <select id="snap">
+              <option value="0">Off</option>
+              <option>24</option>
+              <option>25</option>
+              <option>30</option>
+              <option>60</option>
+            </select>
+            fps</label
+          >
+          <button id="copyKeys">Copy</button><button id="pasteKeys">Paste</button
+          ><button id="removeKeys">Remove keys</button><small id="selection"></small>
+        </div>
+        <div class="row">
+          <label>Playback seconds <input type="number" id="duration" step="any" min="0.001" /></label
+          ><button id="retime">Set duration</button><small>Curve times use source seconds.</small>
         </div>
         <div class="row" id="components"></div>
         <div class="row">
@@ -384,7 +465,8 @@
       </div>
       <div id="preview"></div>
       <div class="pad row">
-        <button id="pause">Pause</button><button id="restart">Restart</button><small>T-pose hero</small>
+        <button id="pause">Pause</button><button id="restart">Restart</button
+        ><small id="modelName">T-pose hero</small>
       </div>
       <article>
         <h2>Test inputs</h2>

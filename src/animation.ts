@@ -9,7 +9,7 @@ import type { RootMotionOptions } from './world3d/rootMotion';
 import { Clip, type TrackPath, uniqueClip } from './engine3d/animation';
 
 export interface AnimationProject {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   tracks?: AnimationTrackEdit[];
   entry: string;
   states: Record<string, AnimationState>;
@@ -38,13 +38,15 @@ export interface AnimationTrackEdit {
   index: number;
   node: string;
   path: TrackPath;
+  /** Version 3 allows explicit interpolation. Cubic keys store incoming tangent, value and outgoing tangent. */
+  interpolation?: 'STEP' | 'LINEAR' | 'CUBICSPLINE';
   times: number[];
   values: number[];
 }
 
 function validateTracks(project: Record<string, unknown>) {
   if (project.version === 1) return check(project.tracks === undefined, 'track edits require version 2');
-  check(project.version === 2, 'unsupported version');
+  check(project.version === 2 || project.version === 3, 'unsupported version');
   list(project.tracks);
   for (const t of project.tracks) {
     object(t);
@@ -55,7 +57,12 @@ function validateTracks(project: Record<string, unknown>) {
     );
     check(t.path === 'translation' || t.path === 'rotation' || t.path === 'scale', 'invalid path');
     list(t.times);
-    const size = t.path === 'rotation' ? 4 : 3;
+    check(
+      t.interpolation === undefined ||
+        (project.version === 3 && ['STEP', 'LINEAR', 'CUBICSPLINE'].some((mode) => t.interpolation === mode)),
+      'invalid interpolation',
+    );
+    const size = (t.path === 'rotation' ? 4 : 3) * (t.interpolation === 'CUBICSPLINE' ? 3 : 1);
     const values = t.values;
     check(
       t.times.length && Array.isArray(values) && values.length === size * t.times.length,
@@ -94,20 +101,28 @@ function editedClips(actor: Actor3D, data: AnimationProject) {
     }
     const track = clip.tracks[index];
     check(
-      track && track.path === path && track.node.name === node && track.interpolation !== 'CUBICSPLINE',
+      track &&
+        track.path === path &&
+        track.node.name === node &&
+        (edit.interpolation !== undefined || track.interpolation !== 'CUBICSPLINE'),
       'incompatible track',
     );
     const times = new Float32Array(edit.times);
     check(times[times.length - 1] <= clip.duration, 'key exceeds clip duration');
     const values = new Float32Array(edit.values);
+    const interpolation = edit.interpolation ?? track.interpolation;
     if (path === 'rotation') {
-      for (let i = 0; i < values.length; i += 4) {
+      for (
+        let i = interpolation === 'CUBICSPLINE' ? 4 : 0;
+        i < values.length;
+        i += interpolation === 'CUBICSPLINE' ? 12 : 4
+      ) {
         const length = Math.hypot(...values.subarray(i, i + 4));
         check(length > 0, 'zero rotation quaternion');
         for (let j = i; j < i + 4; j++) values[j] /= length;
       }
     }
-    clip.tracks[index] = { ...track, times, values };
+    clip.tracks[index] = { ...track, times, values, interpolation };
   }
   return clips;
 }

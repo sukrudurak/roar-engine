@@ -229,6 +229,54 @@ async function run(name, launcher, contextOpts, base) {
         Math.abs(Number(await page.locator('#components input').first().inputValue()) - 0.123) < 0.00001,
         'reopened marker seeks to the edited pose and pauses playback');
 
+      await page.click('#smooth');
+      await page.waitForFunction(() => document.querySelector('#mode').textContent.includes('CUBICSPLINE'));
+      await page.selectOption('#snap', '30');
+      await page.locator('#curve').scrollIntoViewIfNeeded();
+      const chart = await page.locator('#curve').boundingBox();
+      const seconds = Number(await page.locator('#scrub').getAttribute('max'));
+      const px = (s) => chart.x + 24 + (chart.width - 48) * s / seconds;
+      await page.mouse.click(px(0.5), chart.y + 22);
+      await page.mouse.move(px(0.5 + (seconds - 0.5) / 3), chart.y + 22);
+      await page.mouse.down();
+      await page.mouse.move(px(0.5 + (seconds - 0.5) / 3), chart.y + 64, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForFunction(() => document.querySelector('#selection').textContent === '0 selected');
+      await page.mouse.move(px(0.5), chart.y + 22);
+      await page.mouse.down();
+      await page.mouse.move(px(0.701), chart.y + 22, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForFunction(() => Math.abs(document.querySelector('#scrub').valueAsNumber - 0.7) < 0.001);
+      await page.mouse.click(px(Number(await page.locator('#keys option').nth(1).getAttribute('value'))), chart.y + 188);
+      await page.keyboard.down('Shift');
+      await page.mouse.click(px(0.7), chart.y + 22);
+      await page.keyboard.up('Shift');
+      check(await page.locator('#selection').textContent() === '2 selected', 'curve supports multi-selection');
+      await page.click('#copyKeys');
+      await page.locator('#scrub').fill('1');
+      await page.click('#pasteKeys');
+      await page.waitForFunction(() => document.querySelector('#keys').options.length === 6);
+      await page.fill('#duration', '4');
+      await page.click('#retime');
+      await page.waitForFunction((length) => Math.abs(document.querySelector('#inspector input[type=number]').valueAsNumber - length / 4) < 0.001, seconds);
+      const curveDownload = page.waitForEvent('download');
+      await page.click('#save');
+      const curveFile = await readFile(await (await curveDownload).path());
+      const curves = JSON.parse(curveFile);
+      check(curves.version === 3 && curves.tracks[0].interpolation === 'CUBICSPLINE' &&
+        curves.tracks[0].values[15] < 0 && curves.tracks[0].times.length === 5,
+        'cubic handles, snapped dragging and pasted keys survive export');
+      await page.click('#resetTrack');
+      await page.waitForSelector('#resetTrack:disabled');
+      await openGraph(curveFile);
+      await page.locator('.node').filter({ hasText: 'Idle' }).click();
+      await page.waitForSelector('#resetTrack:enabled');
+      check(await page.locator('#interpolation').inputValue() === 'CUBICSPLINE', 'curve project reopens');
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.setInputFiles('#modelFile', join(root,'models/rig/a-pose-hero-rigged.glb'));
+      await page.waitForFunction(() => document.querySelector('#modelName').textContent === 'a-pose-hero-rigged.glb');
+      check(await page.locator('#undo').isDisabled(), 'local GLB starts a fresh graph');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

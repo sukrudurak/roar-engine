@@ -1204,3 +1204,24 @@ test('Timeline keys affect one state only and survive reopening without changing
   assert.equal(player.state, 'original');
   assert.equal(arm.position.x, 12);
 });
+
+test('Curve projects preserve tangents and sample cubic values without normalising quaternion tangents', async () => {
+  const { actor, arm } = layeredActor();
+  const project: AnimationProject = {
+    version: 3, entry: 'custom', states: { custom: { clip: 'Gesture', speed: 0.5 } },
+    tracks: [
+      { state: 'custom', index: 1, node: 'Arm', path: 'translation', interpolation: 'CUBICSPLINE',
+        times: [0,1], values: [0,0,0, 0,0,0, 4,0,0, 0,0,0, 8,0,0, 0,0,0] },
+      { state: 'custom', index: 2, node: 'Hand', path: 'rotation', interpolation: 'CUBICSPLINE',
+        times: [0], values: [0,0,0,0, 0,0,0,2, 0,0,4,0] },
+    ],
+  };
+  const ready = await prepareAnimationProject(actor, saveAnimationProject(project));
+  ready.start().pause().seek(0.5);
+  assert.equal(arm.position.x, 4.5);
+  assert.deepEqual([...ready.clipFor('custom').tracks[2].values], [0,0,0,0, 0,0,0,1, 0,0,4,0]);
+  assert.throws(() => saveAnimationProject({ ...project, version: 2 }));
+  const first = project.tracks![0];
+  for (const patch of [{ interpolation: 'BAD' }, { values: [0,0,0,1,1,1] }])
+    assert.throws(() => readAnimationProject(JSON.stringify({ ...project, tracks: [{ ...first, ...patch }] })));
+});

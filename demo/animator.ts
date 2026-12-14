@@ -1,3 +1,4 @@
+import { curve, snap } from './curve';
 import { sample } from '../src/engine3d/animation';
 import {
   Game3D,
@@ -76,16 +77,23 @@ async function install(
   mode: 'edit' | 'undo' | 'redo' | 'initial' | 'restart' = 'edit',
   focus = selected,
   seekTime?: number,
+  replacement?: Actor3D,
 ) {
   if (busy || !actor) return;
   busy = true;
   try {
-    const ready = await prepareAnimationProject(actor, next, {
+    const ready = await prepareAnimationProject(replacement ?? actor, next, {
       marker: (m) => {
         el('lastEvent').textContent = m.state + ' · ' + m.name + ' at ' + m.time.toFixed(3) + 's';
       },
     });
     const previous = data;
+    if (replacement) {
+      actor.destroy();
+      actor = replacement;
+      past.length = future.length = 0;
+      previousState = '';
+    }
     actor.moveTo(0, 0, 0);
     player = ready.start();
     clipFor = ready.clipFor;
@@ -109,7 +117,7 @@ async function install(
     render();
     main.inert = false;
     msg(
-      mode === 'initial'
+      mode === 'initial' && !replacement
         ? 'Try Greet or set speed to 1 to walk.'
         : 'Preview ready · ' + Object.keys(data.states).length + ' states',
     );
@@ -234,9 +242,14 @@ function timeline(id: string) {
     el('components').append(label(axis, input));
     return input;
   });
-  el('mode').textContent = cubic
-    ? 'Cubic spline · read only'
-    : t.interpolation + (size === 4 ? ' · Quaternion' : '');
+  el('mode').textContent = t.interpolation + (size === 4 ? ' · Quaternion' : '');
+  field('duration').value = String(clip.duration / (data.states[id].speed ?? 1));
+  el('retime').onclick = () =>
+    modify((d) => {
+      const seconds = field('duration').valueAsNumber;
+      if (!Number.isFinite(seconds) || seconds <= 0) throw Error('Enter a positive duration.');
+      d.states[id].speed = clip.duration / seconds;
+    });
   scrub.max = String(clip.duration);
   let cursor = -1;
   const out = new Float32Array(size);
@@ -248,11 +261,11 @@ function timeline(id: string) {
     el('clock').textContent = time.toFixed(3) + ' / ' + clip.duration.toFixed(3) + ' s';
     sample(t, time, out);
     inputs.forEach((input, j) => {
-      input.disabled = cubic || !paused;
+      input.disabled = !paused;
       input.value = String(out[j]);
     });
-    field('putKey').disabled = cubic || !paused;
-    field('dropKey').disabled = cubic || !paused || cursor < 0 || t.times.length === 1;
+    field('putKey').disabled = !paused;
+    field('dropKey').disabled = !paused || cursor < 0 || t.times.length === 1;
     field('putMarker').disabled = !paused;
   }
   function seek(time: number) {
@@ -260,7 +273,7 @@ function timeline(id: string) {
     el('pause').textContent = 'Resume';
     updateTimeline();
   }
-  scrub.oninput = () => seek(scrub.valueAsNumber);
+  scrub.oninput = () => seek(snap(scrub.valueAsNumber, clip.duration));
   keys.onchange = () => {
     if (keys.value) seek(Number(keys.value));
   };
@@ -278,27 +291,49 @@ function timeline(id: string) {
     const time = player.state === id ? player.time : 0;
     edit(fn, id, time);
   }
+  function storeTrack(
+    times: number[],
+    values: number[],
+    interpolation: typeof t.interpolation,
+    time: number,
+  ) {
+    edit(
+      (d) => {
+        const tracks = d.tracks?.filter((e) => !matches(e)) ?? [];
+        const source = actor.clips.find((c) => c.name === clip.name)!.tracks[i];
+        const explicit = interpolation === 'CUBICSPLINE' || interpolation !== source.interpolation;
+        if (times.length)
+          tracks.push({
+            state: id,
+            index: i,
+            node: t.node.name,
+            path: t.path,
+            times,
+            values,
+            ...(explicit ? { interpolation } : {}),
+          });
+        d.version = tracks.some((e) => e.interpolation) ? 3 : tracks.length ? 2 : 1;
+        d.tracks = tracks.length ? tracks : undefined;
+      },
+      id,
+      time,
+    );
+  }
+  const needle = curve(t, clip.duration, seek, storeTrack, (message) => msg(message, true));
   function changeKey(action: 'set' | 'delete' | 'reset') {
-    modify((d) => {
-      const tracks = d.tracks?.filter((e) => !matches(e)) ?? [];
-      if (action !== 'reset') {
-        const times = Array.from(t.times),
-          values = Array.from(t.values);
-        const time = Math.fround(player.time);
-        const next = times.findIndex((v) => v >= time);
-        const at = next === -1 ? times.length : next;
-        const remove = cursor >= 0 ? 1 : 0;
-        times.splice(at, remove, ...(action === 'set' ? [time] : []));
-        values.splice(
-          at * size,
-          remove * size,
-          ...(action === 'set' ? inputs.map((input) => input.valueAsNumber) : []),
-        );
-        tracks.push({ state: id, index: i, node: t.node.name, path: t.path, times, values });
-      }
-      d.version = tracks.length ? 2 : 1;
-      d.tracks = tracks.length ? tracks : undefined;
-    });
+    const time = player.state === id ? Math.fround(player.time) : 0;
+    if (action === 'reset') return storeTrack([], [], t.interpolation, time);
+    const times = Array.from(t.times),
+      values = Array.from(t.values);
+    const next = times.findIndex((v) => v >= time);
+    const at = next === -1 ? times.length : next;
+    const stride = cubic ? size * 3 : size;
+    const remove = cursor >= 0 ? 1 : 0;
+    const key = remove ? values.slice(at * stride, (at + 1) * stride) : new Array(stride).fill(0);
+    key.splice(cubic ? size : 0, size, ...inputs.map((input) => input.valueAsNumber));
+    times.splice(at, remove, ...(action === 'set' ? [time] : []));
+    values.splice(at * stride, remove * stride, ...(action === 'set' ? key : []));
+    storeTrack(times, values, t.interpolation, time);
   }
   el('putKey').onclick = () => changeKey('set');
   el('dropKey').onclick = () => changeKey('delete');
@@ -319,6 +354,7 @@ function timeline(id: string) {
     const time = player.state === id ? player.time : 0;
     const paused = player.paused && player.state === id;
     if (time !== lastTime || paused !== wasPaused) {
+      needle(time);
       draw(time);
       lastTime = time;
       wasPaused = paused;
@@ -571,6 +607,37 @@ class Preview extends Scene3D {
     this.camera.moveTo(0, 1.3, 3.2).lookAt(0, 0.88, 0);
     actor = await this.model('./models/rig/t-pose-hero-rigged.glb');
     await install(initial, 'initial');
+    field('loadModel').disabled = false;
+    el('loadModel').onclick = () => field('modelFile').click();
+    field('modelFile').onchange = async () => {
+      const file = field('modelFile').files?.[0];
+      field('modelFile').value = '';
+      if (!file || busy) return;
+      if (
+        !confirm(
+          'Switch models and clear the current graph and undo history? Save JSON first to keep your work.',
+        )
+      )
+        return;
+      const url = URL.createObjectURL(file);
+      let candidate: Actor3D | undefined;
+      document.body.inert = true;
+      try {
+        candidate = await this.model(url + '#.glb');
+        const clips = candidate.animations;
+        if (!clips.length || new Set(clips).size !== clips.length)
+          throw Error('Choose an animated GLB with unique clip names.');
+        const states = Object.fromEntries(clips.map((clip) => [clip, { clip }]));
+        await install({ version: 1, entry: clips[0], states }, 'initial', clips[0], undefined, candidate);
+        if (candidate === actor) el('modelName').textContent = file.name;
+      } catch (e) {
+        problem(e);
+      } finally {
+        if (candidate && candidate !== actor) candidate.destroy();
+        URL.revokeObjectURL(url);
+        document.body.inert = false;
+      }
+    };
   }
   update() {
     updateTimeline();
