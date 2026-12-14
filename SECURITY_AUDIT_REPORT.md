@@ -24,7 +24,7 @@ Date: 12 December 2026. Code: `stab/pr9-final-integration`. Related documents: [
 - Every GitHub Action is pinned to a commit SHA; `persist-credentials: false`; the Pages write permissions are limited to the deploy job.
 - npm publishing uses trusted publishing, which gives signed provenance and stores no token. Versions are staged and the owner approves each one.
 - Publishing and the website deploy are gated: Tests and CodeQL must have passed on the same commit (`scripts/require-checks.mjs`).
-- **Open:** `main` has no branch protection or rulesets (ROAR-042). The steps for the owner are in [docs/RELEASING.md](docs/RELEASING.md).
+- **Done:** the "Protect main" ruleset is active (ROAR-042): no deletion or force push, pull requests required, and Tests and CodeQL checks must pass. The steps are in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## 3. Threat model (summary)
 
@@ -56,7 +56,7 @@ Date: 12 December 2026. Code: `stab/pr9-final-integration`. Related documents: [
 | ROAR-029 | Bundled licences not all credited | Fixed but awaiting independent verification |
 | ROAR-034 | No resource limits in Play | Fixed but awaiting independent verification |
 | ROAR-038 | Token sent to a server-supplied URL | Fixed but awaiting independent verification |
-| ROAR-042 | No branch protection | **Open (owner action)** |
+| ROAR-042 | No branch protection | Fixed but awaiting independent verification (ruleset active) |
 | ROAR-043 | Exported games have full page access | Accepted limitation |
 
 ## 5. Regression tests for security
@@ -80,5 +80,5 @@ Date: 12 December 2026. Code: `stab/pr9-final-integration`. Related documents: [
 
 ## 7. Unresolved
 
-- ROAR-042: branch protection must be turned on by the owner.
+- ROAR-042: done; the ruleset was checked on 14 December 2026.
 - No independent security review of these changes has taken place yet.
