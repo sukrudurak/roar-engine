@@ -248,3 +248,441 @@ node scripts/optional/prepare.mjs
 After building, run `npm run check`, `npm run coverage`, `npm run coverage:check` and `npm run check:native`. The last command inspects the npm payload and runs the engine with only dist available.
 
 Install Chromium with `npx playwright install chromium`. Run `npm run test:native:browser` for the gallery. With both sets of optional files prepared, run `npm run test:studio` and `npm run test:studio:browser`. The browser scripts start and stop their own local server. A successful module import does not establish native feature parity.
+
+## Character animation states
+
+Import `AnimationController` from `roar-engine/3d`. Check `actor.animations` for the exact clip names in your model. This example assumes it has Idle, Run and Jump clips.
+
+```js
+const movement = new AnimationController(actor, {
+  idle: { clip: 'Idle' },
+  run: { clip: 'Run', fade: 0.15, speed: 1.2 },
+  jump: { clip: 'Jump', next: 'idle' }
+});
+movement.play('idle');
+```
+
+Call `movement.play('run')` when movement begins. Repeating the same state keeps its current time. Use `movement.play('run', true)` for an explicit restart. A jump with a next state plays once and then returns to idle. Calling another state interrupts the jump. If you check movement on every frame, skip that check during a jump you want to finish.
+
+The actor already advances playback. For a pose preview use `movement.pause().seek(0.4)` to show the pose at 0.4 seconds. Seeking ends any current crossfade and clamps the time to the clip length. Call `movement.resume()` to continue. A state with `loop: false` and no next state holds the final pose. Inspect `state`, `time`, `duration`, `paused` and `finished` to update your interface.
+
+Calling `actor.play()` or `actor.stop()` directly releases the controller. A controller that has lost control cannot pause or stop another controller's playback.
+
+### Bone controls and two-bone inverse kinematics
+
+Open the Rig demo at `rig.html`. Choose **Walk** and **Reach**. Each character follows an orange ball with its left hand. Select **Pause** and drag the slider to inspect the elbow. **Show bones** makes the joint positions visible.
+
+Import `CharacterRig` from `roar-engine/3d` and create it once after loading your model. Check `rig.bones` for unique names. Both demo characters use the following names.
+
+```ts
+const rig = new CharacterRig(actor);
+actor.play('Walk');
+actor.onUpdate = () => {
+  const shoulder = rig.position('mixamorig:LeftArm');
+  const target = { x: shoulder.x + 0.22, y: shoulder.y + 0.1, z: shoulder.z + 0.27 };
+  const pole = { x: shoulder.x + 0.4, y: shoulder.y - 1, z: shoulder.z };
+  rig.reach('mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand', target, { pole });
+};
+```
+
+The target and optional pole are world positions. The pole guides the elbow or knee towards one side. The solver rotates the first two joints without stretching the limb. A target beyond either reach limit returns `false` and the limb moves as close as possible. The optional `weight` blends from the current pose at 0 to the full solution at 1. Apply it after the clip updates each frame. Repeated blends on a paused pose can accumulate.
+
+Use a direct parent, child and grandchild chain with non-zero offsets. The two rotating joints need positive uniform scales. Missing or ambiguous names and invalid chains raise a `RangeError`.
+
+For manual posing, `rig.setRotation(name, x, y, z)` sets local XYZ angles in degrees. Use `rig.reset(name)` to restore a single rotation or `rig.reset()` to restore all rotations captured at construction. A playing clip can overwrite those rotations on its next update.
+
+### Transfer an animation between characters
+
+In the Rig demo, select **Wave** to play each character's own clip. Choose **Transfer wave** to play the left character's wave on both models. Pause and drag the slider to compare their poses.
+
+Create a `CharacterRig` for each actor before starting any animations. This captures each skeleton's rest pose. The receiving actor can start with no animations.
+
+```ts
+import { CharacterRig } from 'roar-engine/3d';
+
+const source = new CharacterRig(firstActor);
+const target = new CharacterRig(secondActor);
+const wave = target.retargetFrom(source, 'Wave', { name: 'Transferred Wave' });
+secondActor.play(wave);
+```
+
+Roar copies the change in each joint's local rotation from its rest pose. The receiving skeleton keeps its own limb lengths and scales. Key times, clip duration and stepped, linear or cubic interpolation carry over. You can use the returned name with `AnimationController` too.
+
+By default, Roar matches unique bone names exactly and skips unmatched bones. For different names, map the source names to the receiving names. Set a mapping to `null` to leave a bone out. To copy hip movement, choose the source hip bone and scale its displacement from rest. For example, if the receiving character's legs are 80% as long in local units, try the following.
+
+```ts
+const walk = target.retargetFrom(source, 'Walk', {
+  name: 'Shorter walk',
+  bones: { 'mixamorig:Hips': 'Pelvis', 'mixamorig:LeftHand': null },
+  translation: { bone: 'mixamorig:Hips', scale: 0.8 }
+});
+secondActor.play(walk);
+```
+
+The optional translation needs a matching position track. It moves the specified joint inside the model. It does not move the actor through the scene. Use rigs with compatible local axes and corresponding joint roles. Name mapping alone cannot correct reversed axes or guarantee foot contact. Missing clips, duplicate destination clip names, conflicting mappings and transfers with no usable tracks raise a `RangeError` before changing the receiving actor.
+
+### Move a character with root motion
+
+Select **Stride** in the Rig demo. The original Walk animation cycles in place. Stride is a separate copy with a hip track that travels 1.2 units forwards. Each character moves that distance once. Selecting another clip resets the demo positions.
+
+To use motion already recorded in a model, pass a third argument to `AnimationController`. Create the controller in the rest pose after importing or transferring all clips. Choose a uniquely named descendant of the actor with a translation track.
+
+```ts
+import { AnimationController } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, {
+  idle: { clip: 'Idle' },
+  run: { clip: 'Run' }
+}, { bone: 'mixamorig:Hips', axes: 'xz' });
+
+movement.play('run');
+```
+
+Roar measures the change in the selected local channels each frame and returns those channels to their rest values on the bone. The actor moves according to its orientation and scale. The default `xz` keeps vertical bobbing in the skeleton. Select `x`, `y`, `z` or `xyz` to choose other channels. Rotation remains in the pose. An in-place cycle produces no net travel.
+
+Loop boundaries preserve the distance travelled. During crossfades Roar blends each clip's displacement by its current weight. A clip without the selected track contributes zero. Pausing and seeking change no actor coordinates. Direct calls to `actor.play()` or `actor.stop()` release the controller and its root motion.
+
+For a physics-driven actor, supply an `apply(delta)` callback in the same options object. It receives a displacement in the actor parent's coordinates each playback step. Pass that displacement to your movement or collision system. The callback takes responsibility for movement. Avoid applying a second velocity or gravity along a channel already driven by the clip.
+
+### Walk and wave with a bone mask
+
+In the Rig demo, select **Walk** and turn on **Arm wave**. Pause and move **Wave strength** to compare the two poses. The right arm follows the wave while the legs keep walking. Turn on **Reach** to guide the left hand towards its target at the same time.
+
+Start the base state before adding a layer. The layer name is yours to choose. The clip and joint names must match the model. Inspect `actor.animations` and `new CharacterRig(actor).bones` to find them.
+
+```ts
+const movement = new AnimationController(actor, { walk: { clip: 'Walk' } });
+movement.play('walk');
+movement.playLayer('greeting', {
+  clip: 'Wave',
+  bones: ['mixamorig:RightShoulder'],
+  weight: 1,
+  speed: 1,
+  loop: true
+});
+```
+
+The mask includes the shoulder and its descendants, so the elbow and hand follow it. Set `descendants: false` to select only the named joints. A mask can include several branches. The layer blends the clip's local rotations, translations and scales with the underlying pose. Root motion keeps control of its designated translation track.
+
+- Call `movement.setLayerWeight('greeting', 0.5)` to blend halfway. A weight of zero reveals the underlying pose while the layer clock continues.
+- Read `movement.layerTime('greeting')` for the elapsed seconds within the layer clip. An inactive layer returns `undefined`.
+- Use `loop: false` to hold the final pose. Call `movement.stopLayer('greeting')` to remove it immediately.
+
+Layers run in the order you add them. Later layers override earlier ones where their masks overlap. Reusing a layer name restarts that layer in its existing position. Changing the base state keeps the layers running. Pausing freezes all clocks. Seeking sets each layer to the base time multiplied by its own speed, wrapping or clamping to its clip duration. Stopping the controller or playing directly on the actor releases the layers.
+
+### Blend movement by speed and direction
+
+Open the Rig demo and drag **Speed** from 0 to 2. The first half blends Idle into Walk. The second half gradually speeds up Walk to 1.6 times its original rate. The demo models have no separate running clips. Pause and enable **Arm wave** to see how changing the blend preserves the stride and the masked arm pose.
+
+Register each tree once. Use the names in `actor.animations`. This example assumes the model contains four looping clips.
+
+```ts
+import { AnimationController } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, {});
+movement.defineBlend('move', [
+  { speed: 0, clip: 'Idle' },
+  { speed: 1.5, clip: 'Walk' },
+  { speed: 3, clip: 'Jog' },
+  { speed: 6, clip: 'Run' }
+]);
+movement.blend('move', 2.25);
+```
+
+At 2.25 units per second, Walk and Jog each contribute 50%. Read `movement.blendWeights` to see the contributions by clip. In your update function, call `movement.blend('move', speed)` with the current speed. Values outside the thresholds use the nearest endpoint. Changing speed preserves the fraction of the current cycle. Use clips whose footfalls line up at the same fraction of each stride.
+
+For directional movement, give each heading at the same speed a different angle in degrees. A speed with only one clip uses it for every heading.
+
+```ts
+movement.defineBlend('strafe', [
+  { speed: 0, clip: 'Idle' },
+  { speed: 2, direction: 0, clip: 'Forward' },
+  { speed: 2, direction: 90, clip: 'Right' },
+  { speed: 2, direction: 180, clip: 'Back' },
+  { speed: 2, direction: 270, clip: 'Left' }
+]);
+movement.blend('strafe', 2, -45);
+```
+
+The last call blends Left and Forward equally. Headings wrap around 360 degrees. Roar blends neighbouring directions at each speed before mixing the two nearest speed thresholds. The optional `rate` changes a clip's playback rate. The blended cycle duration is the weighted average of the adjusted clip durations.
+
+A blend tree needs at least two distinct speed and direction pairs. Each clip must have a positive duration. Register transferred clips before defining a tree. The speed and heading inputs choose poses. Move the actor through your game code or use root motion with clips that contain travel. Selecting a new tree starts its cycle at zero. Use `play()` to return to a named animation state.
+
+### Trigger events during playback
+
+In the Rig demo select **Stride**. Each foot produces a green pulse and the counter records two steps per stride for the first character. Pause and drag the timeline. Changing the preview pose leaves the count unchanged.
+
+Register markers against a state name or a blend tree after defining it. The phase is a fraction of one cycle. In this example the left foot lands 10% of the way through Walk and the right foot lands at 60%. Choose phases that match the animation you use.
+
+```ts
+import { AnimationController, type AnimationMarker } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, { walk: { clip: 'Walk' } });
+function step(event: AnimationMarker) {
+  console.log(event.name, event.state, event.time);
+  // Play a sound or emit dust at the foot here.
+}
+const removeLeft = movement.onMarker('walk', 'left', 0.1, step);
+const removeRight = movement.onMarker('walk', 'right', 0.6, step);
+movement.play('walk');
+```
+
+Call `removeLeft()` and `removeRight()` to unsubscribe. Registrations survive stopping and replaying the controller. Only the active base state or tree generates markers. A tree uses one shared cycle regardless of how many clips contribute. Outgoing clips and masked layers do not add extra steps.
+
+- Phase 0 fires on the first positive playback step and at the start of each loop. Phase 1 fires at the end, before the next phase 0. Register just one of those phases for a single event at each loop boundary.
+- Pausing, seeking and adjusting blend weights emit no markers. Playback resumes from the new position.
+- Callbacks run after root motion and masked layers update, before automatic state transitions. Starting a new state or seeking in a callback cancels remaining events from the old timeline.
+- If a frame crosses several markers, callbacks run in order using the frame's final pose. The event's `time` is the marker position in seconds within the cycle. After an extreme time jump Roar processes at most the last 256 complete cycles and the current partial cycle.
+
+### Choose animations with a state machine
+
+In the Rig demo, select **Greet once**. Move **Speed** to zero during the wave and the characters will return to Idle. Leave Speed above zero and they will resume the movement blend. The active state is shown below the timeline.
+
+Define your clips and blend trees first. In an async scene setup, await `configureMachine()` before starting playback. Roar loads the transition module on demand. This example uses the Idle, Walk and Wave clips from the demo.
+
+```ts
+import { AnimationController } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, {
+  idle: { clip: 'Idle' },
+  greeting: { clip: 'Wave', loop: false }
+});
+movement.defineBlend('move', [
+  { speed: 0, clip: 'Idle' },
+  { speed: 1, clip: 'Walk' }
+]);
+
+await movement.configureMachine({
+  parameters: { speed: 0, grounded: true },
+  blends: { move: { speed: 'speed' } },
+  transitions: [
+    { from: ['idle', 'move'], to: 'greeting', trigger: 'greet',
+      when: [{ parameter: 'grounded', op: '==', value: true }] },
+    { from: 'idle', to: 'move', when: [{ parameter: 'speed', op: '>', value: 0.1 }] },
+    { from: 'move', to: 'idle', when: [{ parameter: 'speed', op: '<=', value: 0.05 }] },
+    { from: 'greeting', to: 'move', finished: true,
+      when: [{ parameter: 'speed', op: '>', value: 0.1 }] },
+    { from: 'greeting', to: 'idle', finished: true }
+  ]
+});
+movement.play('idle');
+```
+
+Update the speed with `movement.setParameter('speed', 0.8)`. The separate start and stop thresholds prevent rapid switching near zero. Bind a second numeric parameter with `direction: 'heading'` for a directional tree. A binding controls the tree's inputs on each playback step.
+
+Call `movement.trigger('greet')` once on a button press. While airborne, set `grounded` to false. The queued greeting waits until the condition passes. Calling `movement.trigger('greet', false)` cancels it. Repeating a pending trigger queues only one request.
+
+- Before each positive playback step, the first eligible rule wins. Every condition in its `when` list must pass. Numbers support `==`, `!=`, `<`, `<=`, `>` and `>=`. Booleans support equality and inequality.
+- A non-looping clip also checks its `finished` rules after the final markers. If none matches, its existing `next` setting applies. Without a next state, the clip holds its final pose.
+- Pausing and seeking do not evaluate rules. Stopping clears pending triggers. Starting playback directly on the actor releases the controller.
+- A successful reconfiguration replaces the previous rules, values and triggers. Invalid configurations reject the promise and leave the current configuration intact.
+
+### Save and load an animation project
+
+Import the optional project functions from `roar-engine/animation`. Keep the configuration as data alongside the model. Version 1 stores an entry clip state, states, blend trees, machine parameters and transitions, initial layers, marker definitions, root motion settings and optional graph positions.
+
+```ts
+import { saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
+
+const text = saveAnimationProject({
+  version: 1,
+  entry: 'idle',
+  states: { idle: { clip: 'Idle' }, wave: { clip: 'Wave', next: 'idle' } },
+  machine: { transitions: [{ from: 'idle', to: 'wave', trigger: 'hello' }] },
+  markers: [{ state: 'wave', name: 'greeting', phase: 0.5 }]
+});
+const ready = await prepareAnimationProject(actor, text, { marker: e => console.log(e.name) });
+const movement = ready.start();
+movement.trigger('hello');
+```
+
+Save the returned text as UTF-8 JSON. Use `readAnimationProject(text)` for basic format checks before editing. Preparation validates against the actor and rejects broken references before switching playback. Load the model and any transferred clips first. Only call `start()` after preparation succeeds. The entry must be a clip state. Supply marker and physics handlers in game code. Files contain no executable callbacks, model bytes, live playback clocks or pending trigger requests. Unknown versions are rejected.
+
+### Edit an animation graph
+
+Run `npm run dev` and open `/animator.html` on the local demo server or choose **Animation graph** from the Rig demo. The WebGL preview starts with the bundled T-pose hero. The green state follows playback. Selecting another state shows its settings without changing playback.
+
+1. Set **speed** to 1 and choose **Fire Greet**. The hero walks, waves once and returns to walking. Set speed to 0 to return to Idle.
+2. Choose **+ State** and name it Rest. Choose a clip and rate then press **Apply**. Drag the state to arrange the graph.
+3. Add a parameter called resting with a default of false. Add a transition from Idle to Rest with the condition `resting == true`. Add the reverse transition with `resting == false`. Tick and untick resting to test both directions.
+4. Use the arrows to prioritise rules. The first matching rule wins. A dashed line shows a clip's fallback. Remove references before deleting a state. Choose a different entry first if needed.
+5. Use **Undo** and **Redo** for up to 60 edits. Edits restart the preview with the authored defaults. Test input values do not change those defaults.
+6. Choose **Save JSON** to download your work before leaving. **Open JSON** validates a project against the preview character. If the character lacks a referenced clip or bone, the current project stays open.
+
+The editor preserves imported blend trees, masks, layers and root motion settings. Author these through the project API. Use the same JSON in a game with a compatible actor and supply gameplay callbacks separately.
+
+### Edit keys and markers on the timeline
+
+Select a clip state in **Animation graph**. The timeline below the inspector shows the selected state in seconds. Drag the slider to pause on a pose or choose **Jump to key** for an exact time. Scrubbing does not fire markers.
+
+- Choose a node and track. Edit X, Y and Z for translation or scale. Rotation uses a four-component quaternion. Roar normalises rotations and rejects a zero quaternion.
+- Choose **Set key** to insert or replace a key at the playhead. **Delete key** removes the selected key while keeping at least one. **Reset track** restores the model's original keys. Editing an existing cubic key preserves its tangents. A new cubic key starts with flat tangents.
+- To mark a footstep, scrub to contact, enter a name and choose **Add marker**. Select a saved marker to jump to it. Scrub or rename it then choose **Update marker**. Choose **Resume** to test playback. The latest event appears below the controls.
+- **Save JSON** uses version 3 for cubic keys or changes to interpolation. The runtime still reads version 1 projects and version 2 key edits. Use a matching model with the same clip names, track order, node names and paths.
+
+Track edits belong to the selected state. Other states and blends keep their original clips. Change playback duration with **Set duration**. Roar adjusts the state rate and leaves source times unchanged. Reset edited tracks before switching the state's source clip. Remove associated markers and track edits before deleting a state.
+
+### Shape a curve and preview a different model
+
+1. Choose a track and an axis. The chart plots a single component against source seconds. Rotation curves show quaternion components before playback normalisation.
+2. Choose **Step**, **Linear** or **Cubic**. Switching away from cubic discards tangent data on that track. Use **Undo** to recover it. Select a point on a cubic curve and drag a purple handle vertically. The handle times stay one third of the way into each segment to match the runtime's cubic Hermite interpolation.
+3. **Ease in** starts slowly. **Ease out** finishes slowly. **Ease both** flattens both ends. These controls affect segments touching selected keys or all segments if the selection is empty.
+4. Shift-click points to select several. Drag to change their time and current component together. Choose **Snap** to align the leading dragged key to a frame. Zoom up to 8× and scroll horizontally for finer changes.
+5. **Copy** stores complete keys including every component. Move the playhead and choose **Paste** on a matching track type. The destination interpolation applies. Overlapping keys and times beyond the clip are rejected.
+6. Save the current JSON before choosing **Open GLB**. Confirm to switch to a local animated GLB with unique clip names. A successful switch starts a new graph and clears undo history. Open the matching JSON afterwards to restore earlier edits. Model bytes stay separate from the project.
+
+Version 3 tracks can set `interpolation` to `STEP`, `LINEAR` or `CUBICSPLINE`. Each cubic key stores an incoming tangent, the value and an outgoing tangent in that order. Tangents are rates per source second.
+
+### Pose a character in Rig Studio
+
+Open **Animation graph**, choose a clip state and expand **Rig Studio**. The panel pauses the selected clip and displays the bones of a skinned character. Use **Open GLB** for another animated model. Orbit, distance and height adjust the camera.
+
+1. Select a joint in the tree or click a dot in the preview. Enter local XYZ angles in degrees and a local position then choose **Apply bone**. The symmetric angle limit applies to manual edits on that bone during this session. It does not constrain playback or IK.
+2. To guide a hand or foot, select the end joint of a direct three-joint chain. Drag the gold ring in the camera plane or enter world coordinates. Choose **Reach target**. **Target at joint** moves the ring back to the current joint.
+3. **Rest pose** restores the initial joint rotations and positions. **Mirror pose** reflects local X and exchanges names containing Left and Right. This assumes compatible local axes on both sides.
+4. **Save pose** stores local positions and quaternions separately. **Open pose** requires the same named joints. Save or record before changing frames, resuming playback or editing the graph.
+5. **Record pose** writes the current pose to the selected clip state's existing bone rotation and translation tracks at the playhead. It preserves existing cubic tangents and adds flat tangents for new keys. Remove active layers first. Use **Undo** for recorded edits and **Save JSON** for the animation project.
+6. Tick bones in the tree, choose a clip and weight then press **Apply mask**. The layer named Studio can include descendants. **Remove mask** removes that layer only. The project saves this layer with the graph.
+7. To transfer rotations, use **Source GLB**, choose a clip and enter a unique destination name. **Transfer clip** creates a state using matching bones on rigs with compatible local axes. Unmatched bones are skipped. Recreate the transfer with the same name before reopening the graph on a fresh model. The project references the transferred clip and does not embed either GLB.
+
+### Layer procedural motion over a character
+
+In the Rig demo enable **Procedural terrain walk**. Adjust **Pace** to move from standing to walking and running. Use **Pose blend** to mix the result with Idle. Choose **Reach** to move a hand towards the orange gaze target. The demo loops the characters back to the start of the terrain. Pause stops the clip and procedural clocks together.
+
+For a game, import `ProceduralAnimator` from `roar-engine/animation`. Construct one per actor after loading its skinned model. In this example `hero` is a ground-level character facing positive Z. The actor moves in metres and the scene already has a floor or terrain.
+
+```ts
+const motion = new ProceduralAnimator(hero, {
+  hips: 'mixamorig:Hips',
+  spine: 'mixamorig:Spine',
+  head: 'mixamorig:Head',
+  ankle: 0.1,
+  legs: [
+    ['mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:LeftFoot'],
+    ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot']
+  ],
+  arms: [['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand']]
+});
+const ground = (x: number, z: number) => this.groundAt(x, z);
+this.motionPose = motion;
+hero.onUpdate = dt => {
+  const moved = motion.move(0, dt, ground);
+  const target = { x: hero.x + 0.2, y: hero.y + 1.35, z: hero.z + 0.35 };
+  motion.update(dt, { ground, speed: moved ? 1 : 0, lookAt: target, hands: [target] });
+};
+```
+
+Declare `motionPose?: ProceduralAnimator` on the scene. Call `this.motionPose?.restore()` at the start of the scene's `update` before the clip player advances. The actor's `onUpdate` runs after clip playback. Include this work in any existing callback. Restore once when disabling the effect.
+
+- **Ground** returns world height or null for a gap. The mover checks the destination height against the current actor Y and rejects a step over 0.3 units by default. It assumes an upright actor under an identity parent. Use your physics controller for collisions or gravity.
+- **Placement** uses direct three-bone chains in order. Adjust ankle height for the model. The returned booleans indicate reachable stance targets before final blending and joint limits. The gait is tuned for human-sized characters. Use CharacterLocomotion below for foot locking and moving surfaces.
+- **Tracking** assumes local positive Z faces forwards. Add an array of eye bone names to `eyes` when available. The bundled heroes have no eye joints. Hand targets are world positions in arm order. A null target allows arm swing.
+- **Motion** uses a weight from zero to one and a breathing rate in cycles per minute. Add `springs: [{ bone: 'mixamorig:RightHand', frequency: 3, amplitude: 15 }]` for damped local X rotation in degrees. Use `limits` keyed by joint name with local XYZ `min` and `max` angles in degrees. These settings are supplied by game code.
+
+### Control movement and save a preset
+
+In **Animation graph → Rig Studio → Procedural movement**, set acceleration, braking, turn rate, maximum step height, slope limit, jump height, stride scale, foot locking, breathing and pose blend. Choose **Apply movement** then **Save JSON**. Open the Rig demo, enable **Procedural terrain walk** and choose the project under **Movement JSON**. This loads movement settings only. Try changing the direction at zero pace to pivot then increase pace and choose **Jump**.
+
+For games, import `CharacterLocomotion` from `roar-engine/animation`. Use the validated settings from `prepareAnimationProject` or pass an options object. Replace the earlier `motion.move` call with this controller. Keep the same `motion.restore()` call in the scene update.
+
+```ts
+const mover = new CharacterLocomotion(hero, ready.locomotion);
+hero.onUpdate = dt => {
+  const frame = mover.advance(dt, {
+    x: 0, z: 1.2, ground,
+    jump: this.input.isDown('Space')
+  });
+  motion.update(dt, frame);
+};
+```
+
+- X and Z are desired world velocities in metres per second. Optional `facing` sets yaw in degrees independently of travel. Pass elapsed seconds between 0 and 1. The returned state is idle, pivot, walk, run, jump, fall or land. Use it to drive clip transitions in your game.
+- For a translating platform supply its world displacement since the previous frame as `platformDelta`. Return the updated surface height from `ground`. Planted feet stay anchored during stance within reach. Call `motion.releaseFeet()` and `mover.reset()` after a teleport. Rotating platforms need additional game logic.
+- The controller samples a height field at intervals of up to 5 cm. It distinguishes isolated steps from sustained slopes. A gap or excessive rise blocks grounded travel. Use a physics controller for walls, ceilings or other collision geometry.
+- Call `mover.warpTo(x, z, seconds)` for a straight approach. Pass a fourth argument such as `t => ({ x: 0.1 * Math.sin(Math.PI * t), z: t * t })` to rotate and scale a curved root path onto the destination. The callback samples cumulative horizontal displacement at a phase from 0 to 1. The path needs non-zero net travel. An obstruction cancels the warp. Avoid applying the original clip's root movement twice.
+- The project stores settings only. Game code supplies the bone mapping, ground sampler, movement input and any warp path. Existing projects without settings use the defaults.
+
+### Drive a character through a physics scene
+
+Run `npm run dev` and open **Character course** from Roar Rig or 3D Physics. Use WASD or the arrow keys to move, Shift to sprint, C to crouch, Space to jump and Q or E to turn the camera. Try the steps, low beam and rotating platform. The view button switches between first and third person.
+
+Use `world.character()` when you want an upright capsule that collides with the physics world. The actor's origin must be at its feet. Set up ground and obstacles first. The controller owns movement and gravity, so use an actor without a separate physics body, built-in gravity or another movement controller.
+
+```ts
+import { Scene3D, type PhysicsCharacter } from 'roar-engine/3d';
+
+class WalkScene extends Scene3D {
+  player?: PhysicsCharacter;
+  async create() {
+    this.ground(30);
+    const world = await this.physics();
+    const hero = await this.model('./models/rig/t-pose-hero-rigged.glb', 0, 0.02, 4);
+    this.player = world.character(hero, {
+      height: 1.72, radius: 0.3, crouchHeight: 1.17,
+      stepHeight: 0.28, snap: 0.16, slope: 48,
+      onLand: speed => console.log('Landing speed', speed)
+    });
+    hero.onUpdate = () => this.player?.view(this.camera, 'third', 180);
+  }
+  update() {
+    this.player?.move({
+      x: this.input.axisX(), z: this.input.axisY(),
+      sprint: this.input.isDown('ShiftLeft'),
+      crouch: this.input.isDown('KeyC'),
+      jump: this.input.isDown('Space') || this.input.wasPressed('Space')
+    });
+  }
+}
+```
+
+- The fixed physics step consumes the most recent input. Directions are world-space and diagonal travel is normalised. Movement slides along walls and ignores sensors. Crouching changes the collision height and standing waits for headroom. Adjust the visual pose separately as shown in the course.
+- Dimensions use metres and the slope limit uses degrees. The default jump buffer remembers an early press for 0.12 seconds. Coyote time permits a jump within 0.1 seconds of leaving a ledge. Holding jump does not repeat it. Sprint stamina defaults to three seconds and recharges at half speed.
+- Give lifts and turntables kinematic bodies. The controller tracks the supporting body's local contact position and carries that movement into take-off. The actor stays upright. Platform rotation moves its position without forcing a new facing.
+- Read `grounded`, `wall`, `ceiling`, `crouched`, `stamina` and `state`. Use `onLand` to capture downward impact speed even when several physics steps run in one frame. Use `player.animate(controller, { idle: 'Idle', walk: 'Walk', sprint: 'Run' })` to map movement states to existing animation states.
+- Call `view(camera, 'first', yaw)` for eye level or `view(camera, 'third', yaw, distance)` for a trailing camera. Hide the model yourself in first person if needed. The camera uses a fixed offset and does not avoid scenery. Call `remove()` to detach the controller.
+
+### Follow a physics character with a camera
+
+In **Character course**, press V to swap shoulders, Z to move closer or X to pull back. Press L to lock onto the blue platform. Sprinting widens the shot and a hard landing adds a short shake. Walk beside a wall and turn with Q or E to see the camera pull in. These controls apply to third person.
+
+Create the camera once after creating the character. Replace the fixed third-person view call in the previous example with the following code. If an actor already has an update handler, add the update call inside it.
+
+```ts
+const chase = this.player.camera(this.camera, {
+  distance: 4, lift: 1.4, shoulder: 0.48, radius: 0.16, response: 12
+});
+hero.onUpdate = dt => chase.update(dt, 180);
+```
+
+- The second update argument is the desired yaw in degrees. Use `chase.yaw` for camera-relative movement. Higher response values follow more quickly.
+- `chase.transition({ shoulder: -0.48, distance: 3 }, 0.4)` blends to a new shot over 0.4 seconds. Positive shoulder offsets move right. Distances are in metres. Call `chase.cut()` after teleporting to clear lag and shake and finish the blend.
+- `chase.lock(actor, 1.2)` tracks a point 1.2 metres above the actor. Use `chase.lock()` to release. The camera still retracts towards the player if obstructed. Locking does not guarantee a clear view of a distant target.
+- `chase.shake(0.08, 0.22)` applies shake before checking for collisions. Use one camera driver at a time. Separate camera effects or orbit controls can move the camera after this check.
+- The camera sweeps a sphere from eye level to the requested position. Only solid physics colliders participate. Add static bodies to scenery that should block the camera. Adjust the radius for wide lenses. Read `chase.blocked` for contact and `chase.distance` for actual eye-to-camera distance. Hide the model when the camera gets too close.
+- Stop updating the camera when removing the character. There is no additional camera body to dispose of.
+
+### Add character traversal
+
+In **Character course**, select a station. At **Rail and ledge**, hold W and F to vault the rail and climb onto the ledge. At **Ladder**, approach the rungs and hold F to rise or G to descend. At **Pool**, walk into the water and hold G to dive. Release G to surface. Press B to slide or R to roll while moving on the ground.
+
+Pass `traversal: {}` to enable ground actions and wall slides. Add world-space boxes to define water and ladders. Each box is centred at x and z with absolute bottom and top heights in metres. Draw the pool or ladder separately. The zones do not add solid geometry.
+
+```ts
+const motor = world.character(hero, {
+  traversal: {
+    maxClimb: 1.5,
+    water: [{ x: 22, z: 0, width: 5, depth: 6, bottom: 0, top: 2.3 }],
+    ladders: [{ x: 16, z: 0.25, width: 1.2, depth: 0.72, bottom: 0, top: 2.55 }]
+  }
+});
+hero.onUpdate = () => motor.move({
+  x: this.input.axisX(), z: this.input.axisY(),
+  climb: this.input.isDown('KeyF'), descend: this.input.isDown('KeyG'),
+  slide: this.input.isDown('KeyB'), roll: this.input.isDown('KeyR')
+});
+```
+
+- Approach a fixed obstacle while grounded and hold climb. The controller checks height, slope, overhead clearance and landing space. It vaults low narrow obstacles up to 0.95 m high or climbs onto a walkable top. A moving platform cannot be a climb target. Hold climb while pushing into a wall during a fall to slow your descent.
+- Ladder input overrides swimming where zones overlap. Release both controls to let go. Water raises the character towards the surface and diving moves towards the bottom. Place solid ground under the water and leave a walkable way out.
+- Slides and rolls use the crouched capsule and start once per press. Slides travel further downhill. The controller waits for headroom before standing.
+- Map `climb`, `vault`, `ladder`, `swim`, `dive`, `wallSlide`, `slide` and `roll` through `motor.animate()`. Supply in-place clips for your rig. The course reuses the sample walk and idle clips with pose adjustments.

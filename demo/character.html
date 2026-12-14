@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Character course · Roar Engine</title>
+    <link rel="icon" href="./favicon.png" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #101929;
+        color: #eef5ff;
+        font: 14px/1.5 system-ui;
+        overflow: hidden;
+      }
+      aside,
+      footer {
+        position: fixed;
+        z-index: 4;
+        background: #101929ee;
+        border: 1px solid #435473;
+        border-radius: 15px;
+        padding: 16px;
+        left: 18px;
+        max-width: min(320px, calc(100% - 36px));
+      }
+      aside {
+        top: 18px;
+      }
+      footer {
+        bottom: 18px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 8px;
+      }
+      p {
+        color: #c2cddd;
+        margin: 7px 0;
+      }
+      a,
+      output {
+        color: #80ebcc;
+      }
+      select,
+      button {
+        font: inherit;
+        font-weight: 600;
+        background: #263955;
+        color: white;
+        border: 1px solid #60728b;
+        border-radius: 8px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      meter {
+        display: block;
+        width: 100%;
+        accent-color: #80ebcc;
+      }
+      @media (max-height: 580px) {
+        aside {
+          max-height: 40vh;
+          overflow: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h1>Character course</h1>
+      <label>Station
+        <select id="station">
+          <option value="0">Main course</option>
+          <option value="10">Rail and ledge</option>
+          <option value="16">Ladder</option>
+          <option value="22">Pool</option>
+        </select>
+      </label>
+      <p id="guide">Walk up the mint steps. Crouch under the orange beam. Ride the rotating blue platform beyond it.</p>
+      <p>WASD or arrows · move<br />Shift · sprint &nbsp; Space · jump<br />C · crouch &nbsp; Q / E · turn</p>
+      <p>F · climb or vault &nbsp; G · descend or dive<br />R · roll &nbsp; B · slide while moving</p>
+      <p>Third person<br />V · switch shoulder &nbsp; Z / X · zoom<br />L · lock onto the blue platform</p>
+      <div id="shot"></div>
+      <output id="state">Loading character…</output>
+      <label>Stamina<meter id="energy" max="3" value="3"></meter></label>
+      <small id="impact">Ready</small>
+    </aside>
+    <footer>
+      <button id="view">First person</button><button id="reset">Reset</button
+      ><a href="./rig.html">Roar Rig</a>
+    </footer>
+    <script type="module" src="./character.ts"></script>
+  </body>
+</html>

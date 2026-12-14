@@ -75,12 +75,51 @@ check(v.out.trim() === 'same', `VERSION matches the package version (${v.out.tri
 
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
-import { Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
+import { readAnimationProject, saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
+import { AnimationController, type AnimationMarker, type PhysicsCharacter, type CharacterCamera, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
 class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } update(dt: number) { this.input.axisX() * dt; } }
 class World extends Scene3D {
   async create() {
     const finish: Finish = { clearcoat: 1 };
-    this.box(0, 1, 0, 1).finish(finish);
+    const actor = this.box(0, 1, 0, 1).finish(finish);
+    const rig = new CharacterRig(actor);
+    if (rig.bones.length) rig.position(rig.bones[0]);
+    if (rig.bones.length && actor.animations.length) rig.retargetFrom(rig, actor.animations[0], { name: "Copy" });
+    if (rig.bones.length && actor.animations.length) new AnimationController(actor, { run: { clip: actor.animations[0] } }, { bone: rig.bones[0], axes: "xz", apply: d => actor.x += d.x });
+    if (actor.animations.length) new AnimationController(actor, { idle: { clip: actor.animations[0] } }).play('idle').pause().seek(0).resume();
+    if (rig.bones.length && actor.animations.length) {
+      const clip = actor.animations[0];
+      const data = readAnimationProject(saveAnimationProject({ version: 1, entry: "idle", states: { idle: { clip } } }));
+      (await prepareAnimationProject(actor, data)).start();
+      const movement = new AnimationController(actor, { walk: { clip } }).play('walk');
+      const motor: PhysicsCharacter = (await this.physics()).character(actor, { traversal: { maxClimb: 1.4 }, onLand: speed => console.log(speed.toFixed(2)) });
+      motor.animate(movement, { walk: 'walk', climb: 'walk', swim: 'walk' });
+      motor.move({ x: 1, jump: true });
+      motor.view(this.camera, 'third', 180);
+      const chase: CharacterCamera = motor.camera(this.camera, { radius: 0.16 });
+      chase.transition({ shoulder: -0.5 }, 0.2);
+      chase.lock({ x: 1, y: 2, z: 3 });
+      chase.update(1 / 60, 180);
+      motor.remove();
+      movement.playLayer('arm', { clip, bones: [rig.bones[0]] }).setLayerWeight('arm', 0.5);
+      const elapsed: number | undefined = movement.layerTime('arm');
+      movement.stopLayer('arm');
+      movement.defineBlend('move', [{ clip, speed: 0 }, { clip, speed: 2, direction: 90, rate: 1.5 }]);
+      const weights: Readonly<Record<string, number>> = movement.blend('move', 1, 45).blendWeights;
+      await movement.configureMachine({
+        parameters: { speed: 0 },
+        blends: { move: { speed: 'speed' } },
+        transitions: [{ from: 'move', to: 'walk', trigger: 'walk' }]
+      });
+      movement.setParameter('speed', 1).trigger('walk');
+      const unsubscribe = movement.onMarker('move', 'step', 0.5, (event: AnimationMarker) => {
+        const seconds: number = event.time;
+        void seconds;
+      });
+      unsubscribe();
+      void weights;
+      void elapsed;
+    }
     await this.effect('ssr', { radius: 8, strength: 0.4 });
     await this.cinematic({ ssr: 0.4, ao: 0.6 });
     this.cinematicOff();

@@ -90,6 +90,368 @@ async function run(name, launcher, contextOpts, base) {
     }
 
     if (launcher === chromium) {
+      await page.goto(base + '/rig.html?renderer=webgl');
+      await page.click('[data-feature="Stride"]');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({ controller }) => controller.finished));
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ actor, rig }) =>
+        Math.abs(actor.z - 1.2) < 0.0001 && Math.abs(rig.position('mixamorig:Hips').z - actor.z) < 0.01)),
+        'both characters move 1.2 units without doubling hip travel');
+      check(await page.locator('#steps').textContent() === 'Right foot · 2', 'one stride emits both footsteps in order');
+      await page.click('[data-feature="Transfer wave"]');
+      await page.waitForFunction(() => {
+        const [left, right] = window.roarGame.scene.heroes;
+        return left.controller.time > 0 && right.controller.time > 0 &&
+          left.actor.player.current.clip.name === 'Wave' &&
+          right.actor.player.current.clip.name === 'Transferred Wave';
+      });
+      await page.click('[data-feature="Walk"]');
+      await page.click('[data-feature="Arm wave"]');
+      await page.click('[data-feature="Reach"]');
+      await page.click('[data-feature="Pause"]');
+      const stepsBeforeSeek = await page.locator('#steps').textContent();
+      await page.locator('#timeline').fill('0.5');
+      await page.waitForFunction(() => {
+        const heroes = window.roarGame.scene.heroes;
+        return heroes.length === 2 && heroes.every(({ controller, marker, rig }) => {
+          const p = rig.position('mixamorig:LeftHand');
+          return controller.layerTime('arm') !== undefined && controller.state === 'Walk' && controller.paused && marker.visible &&
+            Math.abs(controller.time / controller.duration - 0.5) < 0.001 &&
+            Math.hypot(p.x - marker.x, p.y - marker.y, p.z - marker.z) < 0.0001;
+        });
+      });
+      check(await page.locator('#steps').textContent() === stepsBeforeSeek, 'scrubbing emits no footsteps');
+      const joints = () => page.evaluate(() => window.roarGame.scene.heroes.map(({ rig }) => {
+        const { x, y, z } = rig.position('mixamorig:RightHand');
+        const foot = rig.position('mixamorig:RightFoot');
+        return [x, y, z, foot.x, foot.y, foot.z];
+      }));
+      const waving = await joints();
+      await page.locator('#wave-weight').fill('0');
+      const walking = await joints();
+      check(walking.every((pose, i) => Math.hypot(...pose.slice(0, 3).map((v, j) => v - waving[i][j])) > 0.01 &&
+        pose.slice(3).every((v, j) => v === waving[i][j + 3])), 'arm blend changes both hands and preserves walking feet');
+      await page.locator('#speed').fill('0.5');
+      await page.locator('#timeline').fill('0.25');
+      await page.locator('#speed').fill('0.75');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ controller }) =>
+        controller.paused && controller.blendWeights.Walk === 0.75 && controller.blendWeights.Idle === 0.25 &&
+        Math.abs(controller.time / controller.duration - 0.25) < 0.001 &&
+        controller.layerTime('arm') !== undefined)), 'speed changes preserve both stride phases and arm layers');
+      await page.click('[data-feature="Arm wave"]');
+      await page.click('[data-feature="Reach"]');
+      await page.click('[data-feature="Pause"]');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ marker, controller }) =>
+        !marker.visible && !controller.paused)), 'both rigged characters reach, scrub and resume');
+
+      const waitForState = state => page.waitForFunction(expected =>
+        window.roarGame.scene.heroes.every(({ controller }) => controller.state === expected), state);
+      await page.click('[data-feature="Greet once"]');
+      await waitForState('Greeting');
+      await page.locator('#speed').fill('0');
+      await waitForState('Idle');
+      await page.click('[data-feature="Greet once"]');
+      await waitForState('Greeting');
+      await page.locator('#speed').fill('0.75');
+      await waitForState('Locomotion');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ controller }) =>
+        controller.blendWeights.Walk === 0.75)), 'both characters return to idle or walking after greeting');
+
+      await page.check('#procedural');
+      await page.click('[data-feature="Reach"]');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({ actor, marker, rig }) => {
+        const hand = rig.position('mixamorig:LeftHand');
+        return actor.z > 0.05 && actor.data.contacts.some(Boolean) &&
+          Math.abs(actor.y - window.roarGame.scene.groundAt(actor.x,actor.z)) < 0.0001 &&
+          Math.hypot(hand.x-marker.x,hand.y-marker.y,hand.z-marker.z) < 0.0001;
+      }));
+      await page.locator('#pace').fill('2.5');
+      await page.waitForFunction(() => document.querySelector('#contact').textContent.includes('2.5 m/s'));
+      await page.click('[data-feature="Pause"]');
+      const travel = () => page.evaluate(() => window.roarGame.scene.heroes.map(({ actor }) => actor.z));
+      const stopped = await travel();
+      await page.locator('#strength').fill('0');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({actor}) => !actor.data.contacts.some(Boolean)));
+      check((await travel()).every((z,i) => z === stopped[i]), 'procedural terrain walk, reach and blend respect pause');
+      await page.uncheck('#procedural');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({actor,controller}) =>
+        controller.paused && actor.z === 0 && actor.y === 0)), 'leaving terrain restores the flat stage without resuming');
+      await page.click('[data-feature="Reach"]');
+      await page.click('[data-feature="Pause"]');
+
+      await page.click('a[href="./animator.html"]');
+      const previewState = (id) => page.waitForFunction((s) => document.querySelector('#active')?.textContent === s, id);
+      await previewState('Idle');
+      await page.locator('#controls input').fill('1');
+      await previewState('Walk');
+      await page.getByRole('button', { name: 'Fire Greet' }).click();
+      await previewState('Wave');
+      await previewState('Walk');
+      check(await page.locator('#board .live strong').textContent() === 'Walk', 'graph follows the preview after a one-shot trigger');
+
+      const walk = page.locator('#board .node').filter({ hasText: 'Walk' });
+      const box = await walk.boundingBox();
+      await page.mouse.move(box.x + 30, box.y + 30);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 60, box.y + 50, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForSelector('#undo:enabled');
+      await walk.click();
+      await page.getByRole('button', { name: 'Set entry' }).click();
+      const entry = (id) => page.waitForFunction((s) => [...document.querySelectorAll('.node')].some((n) =>
+        n.querySelector('strong').textContent === s && n.querySelector('small').textContent.startsWith('ENTRY')), id);
+      await entry('Walk');
+      await page.click('#undo');
+      await entry('Idle');
+      await page.click('#redo');
+      await entry('Walk');
+      const downloading = page.waitForEvent('download');
+      await page.click('#save');
+      const savedGraph = await readFile(await (await downloading).path());
+      const graph = JSON.parse(savedGraph);
+      check(graph.positions.Walk.x === 475 && graph.positions.Walk.y === 76 && graph.entry === 'Walk',
+        'graph export keeps dragged positions and redone entry changes');
+      await page.click('#undo');
+      await entry('Idle');
+      const openGraph = (buffer) => page.setInputFiles('#file', { name: 'graph.json', mimeType: 'application/json', buffer });
+      await openGraph(savedGraph);
+      await entry('Walk');
+      graph.states.Walk.clip = 'unknown-clip';
+      await openGraph(Buffer.from(JSON.stringify(graph)));
+      await page.waitForSelector('#status.error');
+      check((await walk.textContent()).includes('ENTRY') && await page.locator('.node').count() === 3,
+        'opening an incompatible animation preserves the reloaded graph');
+
+      await page.locator('.node').filter({ hasText: 'Idle' }).click();
+      await page.locator('#scrub').fill('0.5');
+      await page.locator('#components input').first().fill('0.123');
+      await page.click('#putKey');
+      await page.waitForSelector('#resetTrack:enabled');
+      await page.fill('#eventName', 'Heel');
+      await page.click('#putMarker');
+      await page.waitForSelector('#ticks .flag');
+      const exporting = page.waitForEvent('download');
+      await page.click('#save');
+      const timelineFile = await readFile(await (await exporting).path());
+      const timeline = JSON.parse(timelineFile);
+      check(timeline.version === 2 && timeline.tracks[0].times.includes(0.5) &&
+        timeline.tracks[0].values.includes(0.123) && timeline.markers[0].name === 'Heel',
+        'timeline saves a key and marker at the scrubbed pose');
+      await page.click('#dropKey');
+      await page.waitForSelector('#dropKey:disabled');
+      await page.selectOption('#markers', '0');
+      await page.click('#dropMarker');
+      await page.waitForSelector('#ticks .flag', { state: 'detached' });
+      await page.click('#resetTrack');
+      await page.waitForSelector('#resetTrack:disabled');
+      await openGraph(timelineFile);
+      await page.locator('.node').filter({ hasText: 'Idle' }).click();
+      await page.waitForSelector('#ticks .flag');
+      await page.selectOption('#markers', '0');
+      check(await page.locator('#pause').textContent() === 'Resume' &&
+        Math.abs(Number(await page.locator('#components input').first().inputValue()) - 0.123) < 0.00001,
+        'reopened marker seeks to the edited pose and pauses playback');
+
+      await page.click('#smooth');
+      await page.waitForFunction(() => document.querySelector('#mode').textContent.includes('CUBICSPLINE'));
+      await page.selectOption('#snap', '30');
+      await page.locator('#curve').scrollIntoViewIfNeeded();
+      const chart = await page.locator('#curve').boundingBox();
+      const seconds = Number(await page.locator('#scrub').getAttribute('max'));
+      const px = (s) => chart.x + 24 + (chart.width - 48) * s / seconds;
+      await page.mouse.click(px(0.5), chart.y + 22);
+      await page.mouse.move(px(0.5 + (seconds - 0.5) / 3), chart.y + 22);
+      await page.mouse.down();
+      await page.mouse.move(px(0.5 + (seconds - 0.5) / 3), chart.y + 64, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForFunction(() => document.querySelector('#selection').textContent === '0 selected');
+      await page.mouse.move(px(0.5), chart.y + 22);
+      await page.mouse.down();
+      await page.mouse.move(px(0.701), chart.y + 22, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForFunction(() => Math.abs(document.querySelector('#scrub').valueAsNumber - 0.7) < 0.001);
+      await page.mouse.click(px(Number(await page.locator('#keys option').nth(1).getAttribute('value'))), chart.y + 188);
+      await page.keyboard.down('Shift');
+      await page.mouse.click(px(0.7), chart.y + 22);
+      await page.keyboard.up('Shift');
+      check(await page.locator('#selection').textContent() === '2 selected', 'curve supports multi-selection');
+      await page.click('#copyKeys');
+      await page.locator('#scrub').fill('1');
+      await page.click('#pasteKeys');
+      await page.waitForFunction(() => document.querySelector('#keys').options.length === 6);
+      await page.fill('#duration', '4');
+      await page.click('#retime');
+      await page.waitForFunction((length) => Math.abs(document.querySelector('#inspector input[type=number]').valueAsNumber - length / 4) < 0.001, seconds);
+      const curveDownload = page.waitForEvent('download');
+      await page.click('#save');
+      const curveFile = await readFile(await (await curveDownload).path());
+      const curves = JSON.parse(curveFile);
+      check(curves.version === 3 && curves.tracks[0].interpolation === 'CUBICSPLINE' &&
+        curves.tracks[0].values[15] < 0 && curves.tracks[0].times.length === 5,
+        'cubic handles, snapped dragging and pasted keys survive export');
+      await page.click('#resetTrack');
+      await page.waitForSelector('#resetTrack:disabled');
+      await openGraph(curveFile);
+      await page.locator('.node').filter({ hasText: 'Idle' }).click();
+      await page.waitForSelector('#resetTrack:enabled');
+      check(await page.locator('#interpolation').inputValue() === 'CUBICSPLINE', 'curve project reopens');
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.setInputFiles('#modelFile', join(root,'models/rig/a-pose-hero-rigged.glb'));
+      await page.waitForFunction(() => document.querySelector('#modelName').textContent === 'a-pose-hero-rigged.glb');
+      check(await page.locator('#undo').isDisabled(), 'local GLB starts a fresh graph');
+
+      await page.click('#rigStudio summary');
+      await page.waitForSelector('#joints');
+      check(await page.locator('#boneTree button').count() > 10, 'Rig Studio lists the character skeleton');
+      await page.locator('#scrub').fill('0.5');
+      await page.locator('#angles input').first().fill('70');
+      await page.fill('#limit', '25');
+      await page.click('#applyBone');
+      const angle = () => page.locator('#angles input').first().evaluate(input => input.valueAsNumber);
+      check(Math.abs(await angle() - 25) < 0.001, 'manual joint changes respect angle limits');
+      const savingPose = page.waitForEvent('download');
+      await page.click('#savePose');
+      const poseBytes = await readFile(await (await savingPose).path());
+      await page.click('#mirror');
+      await page.locator('#boneTree button[title="mixamorig:RightHand"]').click();
+      check(Math.abs(await angle() - 25) < 0.001, 'mirror exchanges the two hands');
+      await page.click('#rest');
+      await page.locator('#boneTree button[title="mixamorig:LeftHand"]').click();
+      await page.setInputFiles('#poseFile', {name:'pose.json',mimeType:'application/json',buffer:poseBytes});
+      await page.waitForFunction(() => document.querySelector('#rigNote').textContent === 'Pose loaded.');
+      check(Math.abs(await angle() - 25) < 0.001, 'pose file restores a bone after a reset');
+      await page.setInputFiles('#poseFile', {name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"format":"roar-pose-1","bones":{}}')});
+      await page.waitForFunction(() => document.querySelector('#rigNote').textContent.includes('skeleton'));
+      check(Math.abs(await angle() - 25) < 0.001, 'invalid pose leaves the current joint unchanged');
+      const poseTime = await page.locator('#scrub').inputValue();
+      await page.click('#recordPose');
+      await page.waitForSelector('#undo:enabled');
+      const poseProject = page.waitForEvent('download');
+      await page.click('#save');
+      const recorded = await readFile(await (await poseProject).path());
+      const recordedGraph = JSON.parse(recorded);
+      check(recordedGraph.tracks.some(t => t.node.endsWith('LeftHand') && t.path === 'rotation'), 'pose recorded as timeline keys');
+      await openGraph(recorded);
+      await page.waitForFunction(() => document.querySelector('#pause').textContent === 'Pause');
+      await page.locator('#scrub').fill(poseTime);
+      await page.click('#poseFrame');
+      check(Math.abs(await angle() - 25) < 0.001, 'reopened graph reproduces the recorded angle');
+      await page.locator('#goal input').first().fill('0.3');
+      await page.click('#reach');
+      check((await page.locator('#rigNote').textContent()).includes('Target'), 'IK handles a world target');
+      await page.getByLabel('Mask mixamorig:LeftArm',{exact:true}).check();
+      await page.selectOption('#maskClip','Wave');
+      await page.click('#applyMask');
+      await page.waitForFunction(() => document.querySelector('#pause').textContent === 'Pause');
+      const maskDownload = page.waitForEvent('download');
+      await page.click('#save');
+      const masked = JSON.parse(await readFile(await (await maskDownload).path()));
+      check(masked.layers.Studio.bones[0] === 'mixamorig:LeftArm', 'visual mask is saved with the graph');
+      await page.click('#clearMask');
+      await page.setInputFiles('#donor', join(root,'models/rig/t-pose-hero-rigged.glb'));
+      await page.waitForSelector('#transfer:enabled');
+      await page.selectOption('#sourceClip','Wave');
+      await page.fill('#transferName','Studio Wave');
+      await page.click('#transfer');
+      await page.waitForFunction(() => document.querySelector('#active').textContent === 'Studio Wave');
+      check(await page.locator('#board .node').filter({hasText:'Studio Wave'}).count() === 1, 'retargeted clip plays on the other rig');
+
+      await page.fill('#move-strideScale', '1.25');
+      await page.fill('#move-weight', '0.75');
+      await page.click('#applyMovement');
+      await page.waitForFunction(() => document.querySelector('#pause').textContent === 'Pause');
+      const exportingMovement = page.waitForEvent('download');
+      await page.click('#save');
+      const presetFile = await readFile(await (await exportingMovement).path());
+      check(JSON.parse(presetFile).locomotion.strideScale === 1.25, 'Rig Studio exports movement settings');
+      await page.goto(base + '/rig.html?renderer=webgl');
+      await page.check('#procedural');
+      await page.locator('#pace').fill('0');
+      await page.setInputFiles('#movementFile', {name:'settings.json',mimeType:'application/json',buffer:presetFile});
+      await page.waitForFunction(() => document.querySelector('#preset').textContent.includes('Loaded'));
+      check(await page.locator('#strength').inputValue() === '0.75', 'terrain walk loads the saved pose weight');
+      await page.locator('#direction').fill('90');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({actor})=>Math.abs(actor.ry-90)<0.01));
+      await page.click('#jump');
+      const gaitState = state => page.waitForFunction(expected => window.roarGame.scene.heroes.every(({actor})=>actor.data.gait===expected),state);
+      await gaitState('jump');
+      await gaitState('idle');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({actor})=>
+        Math.abs(actor.y-window.roarGame.scene.groundAt(actor.x,actor.z))<0.0001)), 'both characters pivot, jump and return to terrain');
+
+      await page.goto(base + '/character.html');
+      await page.waitForFunction(() => window.roarGame?.scene?.motor?.grounded);
+      await page.keyboard.press('v');
+      await page.waitForFunction(() => window.roarGame.scene.shoulder < 0);
+      await page.keyboard.press('z');
+      await page.waitForFunction(() => window.roarGame.scene.chase.distance < 3.4);
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => window.roarGame.scene.locked);
+      check(await page.locator('#shot').innerText().then(s => s.includes('Platform lock') && s.includes('left')),
+        'character camera changes shoulder, zooms and locks onto the platform');
+      await page.click('#reset');
+      await page.keyboard.down('Shift');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'sprint');
+      await page.keyboard.up('Shift');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 0.28);
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < -2.2 && window.roarGame.scene.motor.wall);
+      await page.keyboard.down('c');
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < -2.92);
+      await page.keyboard.up('w');
+      await page.keyboard.up('c');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return s.chase.blocked && s.chase.distance < 0.55 && !s.hero.visible;
+      });
+      check(await page.evaluate(() => !window.roarGame.scene.first), 'the beam retracts the camera and hides the model at close range');
+      await page.click('#view');
+      await page.waitForFunction(() => window.roarGame.scene.first && !window.roarGame.scene.hero.visible);
+      check(await page.evaluate(() => window.roarGame.scene.motor.crouched), 'character sprints up steps and stays crouched under the beam');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < -4.85 && !window.roarGame.scene.motor.crouched);
+      await page.keyboard.up('w');
+      await page.click('#view');
+      await page.waitForFunction(() => window.roarGame.scene.hero.visible && window.roarGame.scene.motor.grounded);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'jump');
+      await page.waitForFunction(() => window.roarGame.scene.motor.grounded);
+      check(await page.locator('#impact').textContent() !== 'Ready', 'camera switches, jump and landing work in the character course');
+
+      await page.selectOption('#station', '10');
+      await page.waitForFunction(() => window.roarGame.scene.hero.x > 9 && window.roarGame.scene.motor.grounded);
+      await page.keyboard.down('f');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'vault');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'climb');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 1.2 && window.roarGame.scene.motor.grounded);
+      await page.keyboard.up('w');
+      await page.keyboard.up('f');
+      check(await page.evaluate(() => window.roarGame.scene.hero.z < -1), 'vault clears the rail and climb reaches the ledge');
+
+      await page.selectOption('#station', '16');
+      await page.waitForFunction(() => window.roarGame.scene.hero.x > 15);
+      await page.keyboard.down('w');
+      await page.keyboard.down('f');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'ladder');
+      await page.keyboard.up('w');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 2.4);
+      await page.keyboard.down('g');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y < 1.5);
+      await page.keyboard.up('g');
+      await page.keyboard.up('f');
+      check(await page.evaluate(() => window.roarGame.scene.hero.x > 15), 'ladder supports ascent and descent');
+      await page.selectOption('#station', '22');
+      await page.waitForFunction(() => window.roarGame.scene.hero.x > 21);
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'swim');
+      await page.keyboard.up('w');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 0.9);
+      await page.keyboard.down('g');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y < 0.3 && window.roarGame.scene.motor.state === 'dive');
+      await page.keyboard.up('g');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 0.9);
+      check(await page.evaluate(() => window.roarGame.scene.motor.state === 'swim'), 'character dives and resurfaces');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

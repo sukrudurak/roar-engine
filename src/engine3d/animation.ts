@@ -17,13 +17,34 @@ export interface Track {
 
 export class Clip {
   readonly duration: number;
-  constructor(public name: string, public tracks: Track[]) {
-    this.duration = tracks.reduce((m, t) => Math.max(m, t.times[t.times.length - 1] ?? 0), 0);
+  constructor(public name: string, public tracks: Track[], minimumDuration = 0) {
+    this.duration = tracks.reduce((m, t) => Math.max(m, t.times[t.times.length - 1] ?? 0), minimumDuration);
   }
 }
 
+export function checkWeight(weight: number) {
+  if (!Number.isFinite(weight) || weight < 0 || weight > 1)
+    throw RangeError('Animation weight must be between 0 and 1');
+}
+
+/** Resolve an exact clip name without guessing between duplicates. */
+export function uniqueClip(clips: Clip[], name: string): Clip {
+  const matches = clips.filter(c => c.name === name);
+  if (matches.length !== 1) throw RangeError('Expected one animation clip: ' + name);
+  return matches[0];
+}
+
+/** Resolve a named descendant for bone masks and root motion. */
+export function uniqueJoint(root: Node3D, name: string): Node3D {
+  const matches: Node3D[] = [];
+  root.traverse(node => { if (node.name === name) matches.push(node); });
+  if (!name || matches.length !== 1 || matches[0] === root)
+    throw RangeError('Expected one movable child: ' + name);
+  return matches[0];
+}
+
 /** Read a track at time t into out (3 values, or 4 for rotation). */
-function sample(tr: Track, t: number, out: Float32Array): void {
+export function sample(tr: Track, t: number, out: Float32Array): void {
   const size = tr.path === 'rotation' ? 4 : 3;
   const times = tr.times;
   const cubic = tr.interpolation === 'CUBICSPLINE';
@@ -60,18 +81,44 @@ function sample(tr: Track, t: number, out: Float32Array): void {
   for (let i = 0; i < size; i++) out[i] = tr.values[a + i] + (tr.values[b + i] - tr.values[a + i]) * f;
 }
 
-interface Action { clip: Clip; time: number; weight: number; target: number; fadeSpeed: number; loop: boolean; speed: number; done: boolean; }
+export interface Action { previous: number; wraps: number; clip: Clip; time: number; weight: number; target: number; fadeSpeed: number; loop: boolean; speed: number; done: boolean; }
 
 /** Plays model animations, with smooth cross-fades. */
 export class AnimationPlayer {
   private actions: Action[] = [];
   private tmp = new Float32Array(4);
+  paused = false;
+  beforeUpdate?: () => void;
+  beforePose?: () => void;
+  onPose?: (actions: readonly Action[], seeking: boolean, dt: number) => void;
+  onFinish?: () => void;
+  get current(): Action | undefined { return this.actions.find(a => a.target === 1) ?? this.actions[0]; }
+
+  /** @internal Install synchronised looping actions without advancing the clock. */
+  mix(actions: Action[]): void {
+    this.actions = actions;
+    this.pose();
+  }
+
+  seek(seconds: number): void {
+    const action = this.current;
+    if (!action) return;
+    action.time = Math.max(0, Math.min(seconds, action.clip.duration));
+    action.done = false;
+    action.weight = 1;
+    this.actions = [action];
+    this.pose();
+    this.onPose?.(this.actions, true, 0);
+  }
 
   play(clip: Clip, opts: { loop?: boolean; fade?: number; speed?: number } = {}): void {
+    this.paused = false;
+    this.beforePose?.();
+    this.beforeUpdate = this.beforePose = this.onFinish = this.onPose = undefined;
     const fade = opts.fade ?? 0.2;
     for (const a of this.actions) { a.target = 0; a.fadeSpeed = fade > 0 ? 1 / fade : Infinity; }
     const existing = this.actions.find((a) => a.clip === clip);
-    const act: Action = existing ?? { clip, time: 0, weight: 0, target: 1, fadeSpeed: 0, loop: true, speed: 1, done: false };
+    const act: Action = existing ?? { previous: 0, wraps: 0, clip, time: 0, weight: 0, target: 1, fadeSpeed: 0, loop: true, speed: 1, done: false };
     act.time = 0;
     act.done = false;
     act.loop = opts.loop !== false;
@@ -84,20 +131,38 @@ export class AnimationPlayer {
 
   stop(): void {
     this.actions = [];
+    this.paused = false;
+    this.beforePose?.();
+    this.beforeUpdate = this.beforePose = this.onFinish = this.onPose = undefined;
   }
 
   update(dt: number): void {
-    if (!this.actions.length) return;
+    if (!this.actions.length || this.paused) return;
+    if (dt > 0) this.beforeUpdate?.();
+    let completed = false;
     for (const a of this.actions) {
       a.weight += Math.sign(a.target - a.weight) * Math.min(Math.abs(a.target - a.weight), (isFinite(a.fadeSpeed) ? dt * a.fadeSpeed : 1));
+      a.previous = a.time;
+      a.wraps = 0;
       if (!a.done) {
         a.time += dt * a.speed;
-        if (a.loop && a.clip.duration > 0) a.time %= a.clip.duration;
-        else if (a.time >= a.clip.duration) { a.time = a.clip.duration; a.done = true; }
+        if (a.loop && a.clip.duration > 0) {
+          a.wraps = Math.floor(a.time / a.clip.duration);
+          a.time %= a.clip.duration;
+        }
+        else if (a.time >= a.clip.duration) { a.time = a.clip.duration; a.done = true; if (a.target === 1) completed = true; }
       }
     }
     this.actions = this.actions.filter((a) => a.weight > 0 || a.target > 0);
 
+    this.pose();
+    const finish = this.onFinish;
+    this.onPose?.(this.actions, false, dt);
+    if (completed && finish === this.onFinish) finish?.();
+  }
+
+  private pose(): void {
+    this.beforePose?.();
     // Blend every action into the nodes, by weight.
     const total = this.actions.reduce((s, a) => s + a.weight, 0) || 1;
     const seen = new Map<string, { node: Node3D; path: TrackPath; sum: Float32Array; w: number }>();

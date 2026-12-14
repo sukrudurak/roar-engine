@@ -21,6 +21,12 @@ export {
   type Shot,
   type ParticleOptions,
 } from './world3d/Scene3D';
+export { AnimationController, type AnimationState } from './world3d/AnimationController';
+export type { RootMotionOptions } from './world3d/rootMotion';
+export type { AnimationLayerOptions } from './world3d/animationLayers';
+export type { BlendPoint } from './world3d/blendTree';
+export type { AnimationMarker } from './world3d/animationMarkers';
+export type { AnimationCondition, AnimationTransition, AnimationMachineOptions } from './world3d/animationMachine';
 export { Actor3D, type Vec3 } from './world3d/Actor3D';
 export type { GrassOptions, LeavesOptions, ClothOptions } from './world3d/nature';
 export type { Body3D, Body3DOptions, PhysicsWorld3D, Physics3DOptions, Joint3D, Joint3DOptions, JointKind, Car3D, CarOptions } from './world3d/physics3d';
@@ -42,3 +48,6 @@ export type { Stage, StageOptions, Experiment } from './world3d/extensions';
 export type { MeshFormat } from './engine3d/meshExport';
 export type { ControlPoint, SplineAxis, Path3D } from './engine3d/curves';
 export type { Finish } from './engine3d/finish';
+export { CharacterRig, type ReachOptions, type RetargetOptions } from './world3d/CharacterRig';
+
+export type { CharacterTraversal, TraversalZone, CharacterCamera, CharacterCameraOptions, CharacterShot, PhysicsCharacter, CharacterInput, CharacterOptions, CharacterState } from './world3d/physics3d';

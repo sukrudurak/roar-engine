@@ -314,3 +314,1100 @@ test('Screen-space reflections use valid distances and run before focus and grad
   assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('focus'));
   assert.ok(ORDER.indexOf('ssr') < ORDER.indexOf('grade'));
 });
+
+import { Actor3D } from '../src/world3d/Actor3D';
+import { AnimationController } from '../src/world3d/AnimationController';
+
+function animatedActor() {
+  const bone = new Node3D();
+  const clips = ['Idle', 'Run', 'Jump'].map((name, i) => new Clip(name, [{
+    node: bone, path: 'translation', interpolation: 'LINEAR',
+    times: new Float32Array([0, 1]), values: new Float32Array([0, 0, 0, i * 10, 0, 0]),
+  }]));
+  const actor = new Actor3D(new Node3D(), clips);
+  const controller = new AnimationController(actor, {
+    idle: { clip: 'Idle', fade: 0 },
+    run: { clip: 'Run', speed: 2, fade: 0.5 },
+    jump: { clip: 'Jump', next: 'idle', fade: 0 },
+    hold: { clip: 'Jump', loop: false, fade: 0 },
+  });
+  return { actor, bone, controller, tick: (dt: number) => actor.step(dt, 0, null) };
+}
+
+test('Character states crossfade and repeated input preserves playback time', () => {
+  const { controller: c, tick, bone } = animatedActor();
+  assert.equal(c.state, null);
+  c.play('idle');
+  tick(0.1);
+  c.play('run');
+  tick(0.25);
+  assert.equal(bone.position.x, 2.5);
+  assert.equal(c.play('run').time, 0.5);
+  assert.equal(c.duration, 1);
+  tick(0.25);
+  assert.equal(c.time, 0);
+  c.pause().seek(0.7);
+  tick(0.8);
+  assert.equal(c.paused, true);
+  assert.equal(bone.position.x, 7);
+  c.resume();
+  tick(0.05);
+  assert.equal(bone.position.x, 8);
+  assert.equal(c.play('run', true).time, 0);
+  assert.equal(c.stop().state, null);
+});
+
+test('Single plays finish once and direct calls cancel automatic transitions', () => {
+  const { controller: c, tick, actor, bone } = animatedActor();
+  actor.physicsDriven = true;
+  c.play('jump');
+  tick(1);
+  assert.equal(c.state, 'idle');
+  tick(0.1);
+  assert.equal(bone.position.x, 0);
+  c.play('hold');
+  tick(2);
+  assert.equal(c.finished, true);
+  assert.equal(bone.position.x, 20);
+  assert.equal(c.seek(-1).time, 0);
+  assert.equal(c.seek(2).time, 1);
+  c.play('jump').pause();
+  actor.play('Run', { fade: 0 });
+  c.stop();
+  tick(1.5);
+  assert.equal(c.state, null);
+  assert.equal(bone.position.x, 5);
+  c.play('jump');
+  tick(0.95);
+  c.play('run');
+  tick(0.1);
+  assert.equal(c.state, 'run');
+});
+
+test('Invalid character states fail before changing the active clip', () => {
+  const { controller: c, actor } = animatedActor();
+  c.play('idle');
+  for (const state of [{ clip: 'Missing' }, { clip: 'Idle', speed: NaN }, { clip: 'Idle', fade: -1 },
+    { clip: 'Idle', next: 'missing' }, { clip: 'Idle', next: 'idle', loop: true }]) {
+    assert.throws(() => new AnimationController(actor, { idle: state }), RangeError);
+  }
+  assert.throws(() => c.play('missing'), RangeError);
+  assert.throws(() => c.seek(Infinity), RangeError);
+  assert.equal(c.state, 'idle');
+});
+
+import { readFileSync } from 'node:fs';
+import { CharacterRig } from '../src/world3d/CharacterRig';
+import { Skeleton, SkinnedMesh } from '../src/engine3d/scene';
+
+function limb() {
+  const parent = new Node3D(), upper = new Node3D(), mid = new Node3D(), hand = new Node3D();
+  upper.name = 'upper';
+  mid.name = 'mid';
+  hand.name = 'hand';
+  mid.position.x = hand.position.x = 1;
+  upper.add(mid);
+  mid.add(hand);
+  const mesh = new SkinnedMesh(shapes.box(), new StandardMaterial());
+  mesh.skeleton = new Skeleton([upper, mid, hand], [mat4.create(), mat4.create(), mat4.create()]);
+  parent.add(mesh, upper);
+  const actor = new Actor3D(parent);
+  return { actor, parent, upper, mid, hand, mesh, rig: new CharacterRig(actor) };
+}
+
+test('Local bone rotations, reset and ambiguous names', () => {
+  const { rig, mesh, actor } = limb();
+  assert.deepEqual(rig.bones, ['upper', 'mid', 'hand']);
+  rig.setRotation('upper', 0, 0, 90);
+  assert.ok(Math.abs(rig.position('hand').y - 2) < 1e-5);
+  assert.equal(rig.reset('upper').position('hand').x, 2);
+  assert.throws(() => rig.setRotation('mid', NaN, 0, 0));
+  assert.throws(() => rig.position('missing'), /Unknown/);
+  const other = new Node3D();
+  other.name = 'mid';
+  mesh.skeleton.bones.push(other);
+  assert.throws(() => new CharacterRig(actor).position('mid'), /Ambiguous/);
+});
+
+test('Two-bone reach respects bend direction, weight and extension limits', () => {
+  const { rig, hand } = limb();
+  const reach = (target: Vec3, weight = 1, pole = new Vec3(0, 1, 0)) =>
+    rig.reach('upper', 'mid', 'hand', target, { weight, pole });
+  const target = new Vec3(1, 1, 0);
+  assert.ok(reach(target, 0));
+  assert.equal(rig.position('hand').x, 2);
+  reach(target, 0.5);
+  assert.ok(Math.abs(rig.position('mid').y - Math.SQRT1_2) < 1e-5);
+  assert.ok(reach(target));
+  assert.ok(target.distanceTo(rig.position('hand')) < 1e-5);
+  assert.ok(rig.position('mid').y > 0.999);
+  for (const sign of [-1, 1]) {
+    reach(target, 1, new Vec3(0, 0, sign));
+    assert.ok(sign * rig.position('mid').z > 0.7);
+  }
+  rig.reset();
+  assert.equal(reach(new Vec3(-9, 0, 0)), false);
+  assert.ok(rig.position('hand').x < -1.999);
+  assert.ok(reach(new Vec3()));
+  assert.ok(new Vec3().distanceTo(rig.position('hand')) < 1e-5);
+  hand.position.x = 0.5;
+  assert.equal(reach(new Vec3(0.1, 0, 0)), false);
+  assert.ok(Math.abs(rig.position('hand').x - 0.5) < 1e-5);
+});
+
+test('Reach uses world space under transformed parents and rejects invalid chains', () => {
+  const { parent, rig, mid, hand } = limb();
+  parent.position.set(2, 3, 4);
+  parent.rotation.y = 1.3;
+  parent.scale.set(2, 3, 1);
+  const target = new Vec3(2.4, 3.4, 4.6);
+  const solve = () => rig.reach('upper', 'mid', 'hand', target);
+  assert.ok(solve());
+  assert.ok(target.distanceTo(rig.position('hand')) < 1e-5);
+  assert.throws(() => rig.reach('upper', 'hand', 'mid', target));
+  assert.throws(() => rig.reach('upper', 'mid', 'hand', target, { weight: 2 }));
+  assert.throws(() => rig.reach('upper', 'mid', 'hand', new Vec3(Infinity, 0, 0)));
+  parent.scale.y = 0;
+  assert.throws(solve, /Singular/);
+  mid.scale.y = 2;
+  assert.throws(solve, /uniform/);
+  mid.scale.y = 1;
+  hand.position.x = 0;
+  assert.throws(solve, /length/);
+});
+
+for (const pose of ['t-pose', 'a-pose']) {
+  test(pose + ' hero tracks a moving point during Walk', async () => {
+    const bytes = readFileSync('demo/public/models/rig/' + pose + '-hero-rigged.glb');
+    const { scene, clips } = await parseGLTF(Uint8Array.from(bytes).buffer);
+    const hero = new Actor3D(scene, clips);
+    const rig = new CharacterRig(hero);
+    hero.play('Walk');
+    let frames = 0;
+    hero.onUpdate = () => {
+      const p = rig.position('mixamorig:LeftArm');
+      const target = new Vec3(p.x + 0.21, p.y + 0.1 * Math.sin(frames++), p.z + 0.26);
+      assert.ok(rig.reach('mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand', target,
+        { pole: { x: p.x + 0.3, y: p.y - 1, z: p.z } }));
+      assert.ok(target.distanceTo(rig.position('mixamorig:LeftHand')) < 1e-4);
+    };
+    for (let i = 0; i < 60; i++) hero.step(1 / 30, 0, null);
+    assert.equal(frames, 60);
+  });
+}
+
+test('Retargeting preserves rest offsets, stepped keys and duration on a clipless actor', () => {
+  const source = limb(), target = limb();
+  source.upper.rotation.z = Math.PI / 2;
+  target.upper.name = 'arm';
+  target.upper.rotation.z = -Math.PI / 2;
+  target.mid.position.x = 3;
+  const from = new CharacterRig(source.actor), to = new CharacterRig(target.actor);
+  const h = Math.SQRT1_2;
+  const clip = new Clip('Lift', [
+    { node: source.upper, path: 'rotation', interpolation: 'STEP',
+      times: new Float32Array([0, 1]), values: new Float32Array([0,0,h,h, 0,0,1,0]) },
+    { node: source.mid, path: 'scale', interpolation: 'LINEAR',
+      times: new Float32Array([0, 2]), values: new Float32Array([1,1,1, 2,2,2]) }
+  ]);
+  source.actor.clips.push(clip);
+  from.setRotation('upper', 30, 0, 0);
+  const name = to.retargetFrom(from, 'Lift', { bones: { upper: 'arm' } });
+  assert.deepEqual(target.actor.animations, ['Lift']);
+  const transferred = target.actor.clips[0];
+  assert.equal(transferred.duration, 2);
+  assert.equal(transferred.tracks.length, 1);
+  assert.notEqual(transferred.tracks[0].times, clip.tracks[0].times);
+  assert.notEqual(transferred.tracks[0].values, clip.tracks[0].values);
+  const play = new AnimationController(target.actor, { lift: { clip: name } }).play('lift').pause();
+  play.seek(0.8);
+  assert.ok(Math.abs(to.position('hand').y + 4) < 1e-5);
+  play.seek(1.5);
+  assert.ok(Math.abs(to.position('hand').x - 4) < 1e-5);
+  assert.equal(target.mid.scale.x, 1);
+  assert.equal(cloneTree(target.parent, [transferred]).clips[0].duration, 2);
+});
+
+test('Cubic transfer scales translation tangents without adding rest offsets', () => {
+  const a = limb(), b = limb();
+  a.upper.position.x = 2;
+  b.upper.position.x = 10;
+  b.upper.rotation.z = Math.PI;
+  const from = new CharacterRig(a.actor), to = new CharacterRig(b.actor);
+  a.actor.clips.push(new Clip('Move', [
+    { node: a.upper, path: 'translation', interpolation: 'CUBICSPLINE', times: new Float32Array([0, 1]),
+      values: new Float32Array([0,0,0, 2,0,0, 2,0,0, 0,0,0, 3,0,0, 0,0,0]) },
+    { node: a.upper, path: 'rotation', interpolation: 'CUBICSPLINE', times: new Float32Array([0, 1]),
+      values: new Float32Array([0,0,0,0, 0,0,0,1, 2,0,0,0, 0,0,0,0, 0,0,0,1, 0,0,0,0]) }
+  ]));
+  to.retargetFrom(from, 'Move', { translation: { bone: 'upper', scale: 2 } });
+  b.actor.play('Move');
+  b.actor.player!.seek(0.5);
+  assert.equal(b.upper.position.x, 11.5);
+  assert.ok(Math.abs(b.upper.quaternion[1] - 0.25 / Math.hypot(1, 0.25)) < 1e-5);
+});
+
+test('Invalid retarget mappings fail without installing partial clips', () => {
+  const a = limb(), b = limb();
+  a.actor.clips.push(new Clip('Bend', [a.upper, a.mid].map(node => ({
+    node, path: 'rotation', interpolation: 'LINEAR', times: new Float32Array([0]),
+    values: new Float32Array([0,0,0,1])
+  }))));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Missing'));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { bones: { mid: 'upper' } }));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { bones: { mid: null, upper: null } }));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { bones: { mid: 'typo' } }));
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend', { translation: { bone: 'upper' } }));
+  assert.equal(b.actor.player, undefined);
+  assert.equal(b.actor.clips.length, 0);
+  b.rig.retargetFrom(a.rig, 'Bend');
+  assert.throws(() => b.rig.retargetFrom(a.rig, 'Bend'));
+  assert.deepEqual(b.actor.animations, ['Bend']);
+});
+
+test('A-pose hero plays the T-pose wave without changing either skeleton or original clips', async () => {
+  const [source, target] = await Promise.all(['t-pose', 'a-pose'].map(async pose => {
+    const bytes = readFileSync('demo/public/models/rig/' + pose + '-hero-rigged.glb');
+    const { scene, clips } = await parseGLTF(Uint8Array.from(bytes).buffer);
+    return new Actor3D(scene, clips);
+  }));
+  const from = new CharacterRig(source), to = new CharacterRig(target);
+  const hand = 'mixamorig:RightHand', elbow = 'mixamorig:RightForeArm';
+  const original = target.clips.slice();
+  const start = new Vec3().copy(to.position(hand));
+  const length = start.distanceTo(to.position(elbow));
+  const sourceStart = new Vec3().copy(from.position(hand));
+  const name = to.retargetFrom(from, 'Wave', { name: 'Transferred Wave' });
+  assert.deepEqual(target.clips.slice(0, 3), original);
+  assert.equal(target.clips[3].tracks.length, 22);
+  target.play(name);
+  let moved = false;
+  for (let i = 0; i < 60; i++) {
+    target.step(1 / 30, 0, null);
+    const point = new Vec3().copy(to.position(hand));
+    if (point.distanceTo(start) > 0.05) moved = true;
+    assert.ok(Math.abs(point.distanceTo(to.position(elbow)) - length) < 1e-5);
+  }
+  assert.ok(moved);
+  assert.equal(sourceStart.distanceTo(from.position(hand)), 0);
+});
+
+function rootFixture() {
+  const { actor, bone, tick } = animatedActor();
+  bone.name = 'Hips';
+  actor.obj.add(bone);
+  bone.position.set(1, 2, 3);
+  actor.clips[1].tracks[0].values.set([11, 2, -5, 21, 6, -3]);
+  const states = {
+    run: { clip: 'Run', speed: 2, fade: 0 },
+    jump: { clip: 'Jump', next: 'idle', fade: 0.5 },
+    idle: { clip: 'Idle', fade: 0 },
+  };
+  const controller = new AnimationController(actor, states, { bone: 'Hips' });
+  return { actor, bone, tick, controller, states };
+}
+
+test('Root motion counts complete cycles and keeps vertical bob on the skeleton', () => {
+  const { actor, bone, tick, controller } = rootFixture();
+  controller.play('run');
+  tick(1.125);
+  assert.deepEqual([actor.x, actor.y, actor.z], [22.5, 0, 4.5]);
+  assert.deepEqual([bone.position.x, bone.position.y, bone.position.z], [1, 3, 3]);
+  tick(0.375);
+  assert.deepEqual([actor.x, actor.z], [30, 6]);
+  controller.pause().seek(0.75);
+  tick(1);
+  assert.equal(actor.x, 30);
+  assert.equal(bone.position.x, 1);
+  controller.resume();
+  tick(0.25);
+  assert.equal(actor.x, 35);
+  controller.play('run', true);
+  tick(0.125);
+  assert.equal(actor.x, 37.5);
+  actor.play('Run', { fade: 0 });
+  tick(0.5);
+  assert.equal(actor.x, 37.5);
+  assert.equal(bone.position.x, 16);
+});
+
+test('Root motion blends displacement across unrelated offsets and finishes once', () => {
+  const { actor, controller, tick } = rootFixture();
+  controller.play('run');
+  tick(0.125);
+  controller.play('jump');
+  tick(0.25);
+  assert.equal(actor.x, 7.5);
+  assert.equal(actor.z, 1);
+  tick(1);
+  assert.equal(actor.x, 22.5);
+  assert.equal(controller.state, 'idle');
+  tick(1);
+  assert.equal(actor.x, 22.5);
+  controller.stop();
+  tick(1);
+  assert.equal(actor.x, 22.5);
+});
+
+test('Root motion follows nested orientation and scale without adding parent offsets', () => {
+  const { actor, bone, tick, states } = rootFixture();
+  const pivot = new Node3D();
+  pivot.position.set(40, 50, 60);
+  pivot.rotation.z = Math.PI / 2;
+  actor.obj.add(pivot);
+  pivot.add(bone);
+  actor.scale = 2;
+  actor.x = 100;
+  new AnimationController(actor, states, { bone: 'Hips', axes: 'xyz' }).play('run');
+  tick(0.25);
+  assert.ok(Math.abs(actor.x - 96) < 1e-5);
+  assert.ok(Math.abs(actor.y - 10) < 1e-5);
+  assert.equal(actor.z, 2);
+  assert.equal(bone.position.y, 2);
+});
+
+test('Root motion supports custom physics handling and rejects invalid roots', () => {
+  const { actor, states, tick } = rootFixture();
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Unknown' }));
+  const other = new Node3D();
+  other.name = 'Other';
+  actor.obj.add(other);
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Other' }), /translation/);
+  actor.physicsDriven = true;
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Hips' }), /Physics/);
+  const steps: number[] = [];
+  const control = new AnimationController(actor, states, {
+    bone: 'Hips', axes: 'y', apply: d => steps.push(d.y)
+  }).play('run');
+  tick(0.25);
+  control.pause().seek(0.8);
+  tick(0.25);
+  assert.deepEqual(steps, [2]);
+  assert.equal(actor.y, 0);
+  other.name = 'Hips';
+  assert.throws(() => new AnimationController(actor, states, { bone: 'Hips' }), /movable/);
+});
+
+function layeredActor() {
+  const { actor, bone, tick, controller } = rootFixture();
+  const arm = new Node3D(), hand = new Node3D();
+  arm.name = 'Arm';
+  hand.name = 'Hand';
+  arm.position.x = 2;
+  bone.add(arm);
+  arm.add(hand);
+  const keys = (node: Node3D, path: 'translation' | 'rotation' | 'scale', values: number[]) => ({
+    node, path, interpolation: 'LINEAR' as const, times: new Float32Array([0, 1]), values: new Float32Array(values),
+  });
+  actor.clips.push(new Clip('Gesture', [
+    keys(bone, 'translation', [100,100,100, 200,200,200]),
+    keys(arm, 'translation', [10,0,0, 14,0,0]),
+    keys(hand, 'rotation', [0,0,0,1, 0,0,1,0]),
+    keys(hand, 'scale', [1,1,1, 3,3,3]),
+  ]));
+  return { actor, bone, tick, controller, arm, hand };
+}
+
+test('Layers respect masks and independent clocks without replacing root travel', () => {
+  const { actor, bone, tick, controller, arm, hand } = layeredActor();
+  controller.play('run').playLayer('wave', { clip: 'Gesture', bones: ['Hips'], speed: 0.5 });
+  tick(0.5);
+  assert.equal(controller.layerTime('wave'), 0.25);
+  assert.equal(actor.x, 10);
+  assert.equal(bone.position.y, 2);
+  assert.equal(arm.position.x, 11);
+  assert.equal(hand.scale.x, 1.5);
+  controller.pause().seek(1);
+  tick(0.2);
+  assert.equal(controller.layerTime('wave'), 0.5);
+  assert.equal(actor.x, 10);
+  assert.ok(Math.abs(hand.quaternion[2] - Math.SQRT1_2) < 1e-6);
+  controller.setLayerWeight('wave', 0.5);
+  assert.equal(arm.position.x, 7);
+  assert.ok(Math.abs(hand.quaternion[2] - Math.sin(Math.PI / 8)) < 1e-6);
+  controller.stopLayer('wave');
+  assert.equal(hand.useQuaternion, false);
+  assert.equal(hand.scale.x, 1);
+  assert.equal(arm.position.x, 2);
+});
+
+test('Sparse and overlapping layers restore without drift, including during state transitions', () => {
+  const { actor, tick, controller, arm, hand } = layeredActor();
+  const mask = { clip: 'Gesture', bones: ['Arm'], descendants: false, loop: false };
+  controller.play('jump').playLayer('first', { ...mask, weight: 0.5 });
+  for (let i = 0; i < 120; i++) tick(1 / 60);
+  assert.equal(controller.state, 'idle');
+  assert.equal(controller.layerTime('first'), 1);
+  assert.equal(arm.position.x, 8);
+  assert.equal(hand.scale.x, 1);
+  controller.playLayer('second', { ...mask, weight: 0.5 });
+  assert.equal(arm.position.x, 9);
+  controller.stopLayer('first');
+  assert.equal(arm.position.x, 6);
+  controller.setLayerWeight('second', 0);
+  assert.equal(arm.position.x, 2);
+  controller.setLayerWeight('second', 1);
+  actor.play('Idle');
+  assert.equal(arm.position.x, 2);
+  assert.equal(controller.layerTime('second'), undefined);
+  controller.play('run');
+  tick(0.5);
+  assert.equal(arm.position.x, 2);
+  controller.playLayer('wave', mask).stop();
+  assert.equal(arm.position.x, 2);
+});
+
+test('Invalid masks and weights do not disturb an active layer', () => {
+  const { actor, controller, arm } = layeredActor();
+  const options = { clip: 'Gesture', bones: ['Arm'] };
+  assert.throws(() => controller.playLayer('a', options));
+  controller.play('idle').playLayer('a', options);
+  for (const patch of [{ bones: [] }, { bones: ['missing'] }, { speed: 0 }, { weight: NaN }, { clip: 'missing' }])
+    assert.throws(() => controller.playLayer('a', { ...options, ...patch }));
+  assert.throws(() => controller.setLayerWeight('a', 2));
+  const other = new Node3D();
+  other.name = 'Arm';
+  actor.obj.add(other);
+  assert.throws(() => controller.playLayer('a', options));
+  assert.equal(arm.position.x, 10);
+  assert.equal(controller.layerTime('a'), 0);
+});
+
+for (const pose of ['t-pose', 'a-pose']) {
+  test(pose + ' walks with a wave on the right arm only', async () => {
+    const bytes = readFileSync('demo/public/models/rig/' + pose + '-hero-rigged.glb');
+    const { scene, clips } = await parseGLTF(Uint8Array.from(bytes).buffer);
+    const copy = cloneTree(scene, clips);
+    const actor = new Actor3D(scene, clips), reference = new Actor3D(copy.scene, copy.clips);
+    const rig = new CharacterRig(actor), base = new CharacterRig(reference);
+    const controller = new AnimationController(actor, { walk: { clip: 'Walk' } }).play('walk');
+    reference.play('Walk');
+    controller.playLayer('arm', { clip: 'Wave', bones: ['mixamorig:RightShoulder'] });
+    let distance = 0;
+    for (let i = 0; i < 60; i++) {
+      actor.step(1 / 30, 0, null);
+      reference.step(1 / 30, 0, null);
+      for (const name of ['mixamorig:LeftHand', 'mixamorig:LeftFoot', 'mixamorig:RightFoot', 'mixamorig:Hips'])
+        assert.deepEqual(rig.position(name), base.position(name));
+      distance = Math.max(distance, new Vec3().copy(rig.position('mixamorig:RightHand')).distanceTo(base.position('mixamorig:RightHand')));
+    }
+    assert.ok(distance > 0.05);
+    controller.stopLayer('arm');
+    assert.deepEqual(rig.position('mixamorig:RightHand'), base.position('mixamorig:RightHand'));
+  });
+}
+
+test('Speed blends preserve phase across uneven clip lengths and repeated inputs', () => {
+  const { actor, bone, tick } = animatedActor();
+  const slow = new Clip('Slow', [{ ...actor.clips[1].tracks[0], times: new Float32Array([0, 2]) }]);
+  actor.clips.push(slow);
+  const control = new AnimationController(actor, {}).defineBlend('move', [
+    { clip: 'Jump', speed: 3 }, { clip: 'Slow', speed: 1 }, { clip: 'Idle', speed: 0 },
+  ]).blend('move', 2);
+  assert.equal(control.duration, 1.5);
+  assert.deepEqual(control.blendWeights, { Slow: 0.5, Jump: 0.5 });
+  tick(0.375);
+  assert.equal(bone.position.x, 3.75);
+  control.blend('move', 2).pause().blend('move', 1);
+  assert.equal(control.time, 0.5);
+  assert.equal(bone.position.x, 2.5);
+  control.seek(1).blend('move', 100);
+  tick(1);
+  assert.equal(control.time, 0.5);
+  assert.equal(bone.position.x, 10);
+  control.resume();
+  tick(0.75);
+  assert.equal(control.time, 0.25);
+  control.blend('move', -1);
+  assert.deepEqual(control.blendWeights, { Idle: 1 });
+  assert.equal(bone.position.x, 0);
+});
+
+test('Directional blends wrap across north and interpolate between speed thresholds', () => {
+  const { controller, bone } = animatedActor();
+  controller.defineBlend('move', [
+    { speed: 0, clip: 'Idle' },
+    { speed: 2, direction: 315, clip: 'Run' },
+    { speed: 2, direction: 45, clip: 'Jump' },
+  ]).blend('move', 1, 360).seek(0.5);
+  assert.deepEqual(controller.blendWeights, { Idle: 0.5, Run: 0.25, Jump: 0.25 });
+  assert.equal(bone.position.x, 3.75);
+  controller.blend('move', 2, -45);
+  assert.deepEqual(controller.blendWeights, { Run: 1 });
+  controller.blend('move', 2, 22.5);
+  assert.deepEqual(controller.blendWeights, { Run: 0.25, Jump: 0.75 });
+  assert.equal(bone.position.x, 8.75);
+  for (let angle = -360; angle <= 360; angle += 5) {
+    const weights = Object.values(controller.blend('move', 1.8, angle).blendWeights);
+    assert.ok(Math.abs(weights.reduce((sum, v) => sum + v, 0) - 1) < 1e-10);
+  }
+});
+
+test('Blended root motion counts wraps and input changes keep layer clocks intact', () => {
+  const { controller, tick, actor, arm } = layeredActor();
+  controller.defineBlend('move', [
+    { speed: 0, clip: 'Idle' }, { speed: 1, clip: 'Run' }, { speed: 2, clip: 'Run', rate: 2 },
+  ]).blend('move', 0.5).playLayer('arm', { clip: 'Gesture', bones: ['Arm'] });
+  tick(2.25);
+  assert.equal(actor.x, 11.25);
+  assert.equal(actor.z, 2.25);
+  assert.equal(arm.position.x, 11);
+  controller.blend('move', 1.5);
+  assert.equal(controller.duration, 0.75);
+  assert.deepEqual(controller.blendWeights, { Run: 1 });
+  assert.equal(controller.layerTime('arm'), 0.25);
+  assert.equal(actor.x, 11.25);
+  tick(0.375);
+  assert.equal(actor.x, 16.25);
+  controller.pause().seek(0.375);
+  assert.equal(actor.x, 16.25);
+  assert.equal(controller.layerTime('arm'), 0.375);
+  controller.play('idle');
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  assert.deepEqual(controller.blendWeights, {});
+  assert.equal(actor.x, 16.25);
+  actor.stop();
+  assert.equal(controller.state, null);
+});
+
+test('Blend validation is atomic and direct playback takes back control', () => {
+  const { actor, controller, tick } = animatedActor();
+  const point = { speed: 0, clip: 'Idle' };
+  controller.play('run');
+  for (const other of [{ speed: 1, clip: 'missing' }, { ...point, direction: 360 },
+    { ...point, speed: NaN }, { ...point, speed: -1 }, { ...point, speed: 1, rate: 0 }]) {
+    assert.throws(() => controller.defineBlend('move', [point, other]));
+  }
+  assert.equal(controller.state, 'run');
+  const points = [point, { speed: 1, clip: 'Run' }];
+  assert.throws(() => controller.defineBlend('run', points));
+  controller.defineBlend('move', points).blend('move', 0.75);
+  assert.throws(() => controller.defineBlend('move', points));
+  assert.throws(() => controller.blend('move', 1, Infinity));
+  assert.throws(() => controller.blend('missing', 1));
+  assert.deepEqual(controller.blendWeights, { Idle: 0.25, Run: 0.75 });
+  actor.play('Jump', { fade: 0 });
+  controller.stop();
+  tick(0.25);
+  assert.equal(controller.state, null);
+  assert.equal(actor.player!.current!.time, 0.25);
+});
+
+test('Markers follow speed across multiple cycles and keep end before start at seams', () => {
+  const { controller, tick } = animatedActor();
+  const seen: string[] = [];
+  for (const [name, phase] of [['end', 1], ['right', 0.75], ['left', 0.25], ['start', 0]] as const) {
+    controller.onMarker('run', name, phase, e => {
+      assert.equal(e.state, 'run');
+      assert.equal(e.time, phase);
+      seen.push(e.name);
+    });
+  }
+  controller.play('run');
+  tick(0);
+  assert.deepEqual(seen, []);
+  tick(1.125);
+  assert.deepEqual(seen, ['start','left','right','end','start','left','right','end','start','left']);
+  controller.play('run');
+  tick(0.01);
+  assert.equal(seen.length, 10);
+  controller.play('run', true);
+  tick(0.01);
+  assert.equal(seen.at(-1), 'start');
+});
+
+test('Seeking, pausing and fading out do not replay markers', () => {
+  const { controller, actor, tick } = animatedActor();
+  const events: string[] = [];
+  controller.onMarker('idle', 'old', 0.5, e => events.push(e.name));
+  controller.onMarker('run', 'step', 0.5, e => events.push(e.name));
+  controller.play('idle');
+  tick(0.4);
+  controller.play('run');
+  tick(0.15);
+  controller.pause().seek(0.75);
+  tick(1);
+  controller.seek(0.5).resume();
+  tick(0.01);
+  assert.deepEqual(events, []);
+  controller.seek(0.25);
+  tick(0.125);
+  assert.deepEqual(events, ['step']);
+  actor.play('Run');
+  tick(0.5);
+  assert.deepEqual(events, ['step']);
+});
+
+test('A blend emits one marker per crossing after root movement and arm posing', () => {
+  const { controller, actor, arm, tick } = layeredActor();
+  const times: number[] = [];
+  controller.defineBlend('move', [{ clip: 'Idle', speed: 0 }, { clip: 'Run', speed: 1, rate: 2 }]);
+  controller.onMarker('move', 'step', 0.5, e => {
+    times.push(e.time);
+    assert.ok(actor.x > 0);
+    assert.ok(arm.position.x > 10);
+  });
+  controller.blend('move', 0.5).playLayer('arm', { clip: 'Gesture', bones: ['Arm'] });
+  tick(0.375);
+  assert.deepEqual(times, [0.375]);
+  controller.blend('move', 1);
+  tick(0.5);
+  assert.deepEqual(times, [0.375, 0.25]);
+});
+
+test('Marker callbacks can unsubscribe, switch states and replace automatic transitions', () => {
+  const { controller, tick } = animatedActor();
+  const events: string[] = [];
+  controller.onMarker('jump', 'landing', 1, e => {
+    events.push(e.name);
+    controller.play('jump', true);
+  });
+  controller.onMarker('jump', 'stale', 1, e => events.push(e.name));
+  controller.play('jump');
+  tick(1);
+  assert.equal(controller.state, 'jump');
+  assert.equal(controller.time, 0);
+  assert.deepEqual(events, ['landing']);
+  const remove = controller.onMarker('jump', 'switch', 0.25, e => {
+    events.push(e.name);
+    remove();
+    controller.play('hold');
+  });
+  tick(0.75);
+  assert.equal(controller.state, 'hold');
+  remove();
+  controller.onMarker('hold', 'done', 1, e => events.push(e.name));
+  tick(2);
+  tick(1);
+  assert.deepEqual(events, ['landing', 'switch', 'done']);
+});
+
+test('Marker registration validates inputs and handles listener edits during dispatch', () => {
+  const { controller, tick } = animatedActor();
+  const seen: string[] = [];
+  const push = (e: { name: string }) => seen.push(e.name);
+  assert.throws(() => controller.onMarker('missing', 'test', 0, push));
+  assert.throws(() => controller.onMarker('run', ' ', 0, push));
+  for (const phase of [-1, NaN, Infinity, 1.1]) assert.throws(() => controller.onMarker('run', 'bad', phase, push));
+  const once = controller.onMarker('idle', 'first', 0.2, e => {
+    push(e);
+    cancel();
+    once();
+    controller.onMarker('idle', 'new', 0.4, push);
+  });
+  const cancel = controller.onMarker('idle', 'second', 0.2, push);
+  controller.play('idle');
+  tick(0.5);
+  assert.deepEqual(seen, ['first']);
+  tick(1);
+  assert.deepEqual(seen, ['first', 'new']);
+});
+
+test('Machine evaluates ordered conditions, consumes queued triggers once and keeps next as fallback', async () => {
+  const { controller, tick } = animatedActor();
+  await controller.configureMachine({
+    parameters: { grounded: false, speed: 0 },
+    transitions: [
+      { from: ['idle', 'run'], to: 'jump', trigger: 'go', when: [{ parameter: 'grounded', op: '==', value: true }] },
+      { from: 'idle', to: 'run', when: [{ parameter: 'speed', op: '>', value: 1 }] },
+      { from: 'jump', to: 'run', finished: true, when: [{ parameter: 'speed', op: '>=', value: 2 }] },
+      { from: 'run', to: 'idle', when: [{ parameter: 'speed', op: '<', value: 0.5 }] },
+    ],
+  });
+  controller.play('idle').trigger('go').trigger('go');
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.setParameter('grounded', true).setParameter('speed', 2);
+  tick(0.25);
+  assert.equal(controller.state, 'jump');
+  assert.equal(controller.time, 0.25);
+  tick(0.75);
+  assert.equal(controller.state, 'run');
+  tick(0.25);
+  assert.equal(controller.time, 0.5);
+  controller.setParameter('speed', 0);
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.trigger('go');
+  tick(1);
+  assert.equal(controller.state, 'idle');
+});
+
+test('Machine binds speed and heading to a blend without restarting the gait or arm layer', async () => {
+  const { actor, controller, tick } = layeredActor();
+  controller.defineBlend('move', [
+    { speed: 0, clip: 'Idle' },
+    { speed: 2, direction: 0, clip: 'Run' },
+    { speed: 2, direction: 90, clip: 'Jump' },
+  ]);
+  await controller.configureMachine({
+    parameters: { speed: 0, heading: 0, enabled: true },
+    blends: { move: { speed: 'speed', direction: 'heading' } },
+    transitions: [
+      { from: 'idle', to: 'move', when: [
+        { parameter: 'enabled', op: '!=', value: false },
+        { parameter: 'speed', op: '>', value: 0.1 },
+      ] },
+      { from: 'move', to: 'idle', when: [{ parameter: 'speed', op: '<=', value: 0.05 }] },
+    ],
+  });
+  controller.play('idle').playLayer('arm', { clip: 'Gesture', bones: ['Arm'] });
+  controller.setParameter('speed', 1);
+  tick(0.25);
+  assert.equal(controller.state, 'move');
+  assert.deepEqual(controller.blendWeights, { Idle: 0.5, Run: 0.5 });
+  assert.equal(actor.x, 1.25);
+  controller.setParameter('heading', 45).setParameter('speed', 2);
+  tick(0.25);
+  assert.deepEqual(controller.blendWeights, { Run: 0.5, Jump: 0.5 });
+  assert.equal(controller.time, 0.5);
+  assert.equal(controller.layerTime('arm'), 0.5);
+  assert.equal(actor.x, 5);
+  controller.setParameter('speed', 0.05);
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+});
+
+test('Machine pauses, cancels pending signals and releases playback to the actor', async () => {
+  const { actor, controller, tick } = animatedActor();
+  await controller.play('idle').configureMachine({ transitions: [{ from: 'idle', to: 'jump', trigger: 'jump' }] });
+  controller.pause().trigger('jump').seek(0.2);
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.trigger('jump', false).resume();
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.trigger('jump');
+  actor.play('Run', { fade: 0 });
+  tick(0.1);
+  assert.equal(actor.player!.current!.clip.name, 'Run');
+  controller.play('idle');
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.pause().trigger('jump').resume();
+  tick(0);
+  assert.equal(controller.state, 'idle');
+  tick(0.1);
+  assert.equal(controller.state, 'jump');
+});
+
+test('Machine checks completion after markers and honours an explicit state change', async () => {
+  const { controller, tick } = animatedActor();
+  await controller.configureMachine({ parameters: { ready: false }, transitions: [
+    { from: 'jump', to: 'run', finished: true, when: [{ parameter: 'ready', op: '==', value: true }] },
+  ] });
+  const remove = controller.onMarker('jump', 'land', 1, () => controller.setParameter('ready', true));
+  controller.play('jump');
+  tick(1);
+  assert.equal(controller.state, 'run');
+  remove();
+  controller.onMarker('jump', 'interrupt', 1, () => controller.play('hold'));
+  controller.play('jump');
+  tick(1);
+  assert.equal(controller.state, 'hold');
+});
+
+test('Invalid machine definitions and inputs leave the previous configuration intact', async () => {
+  const { controller, tick } = animatedActor();
+  await controller.play('idle').configureMachine({ parameters: { speed: 0 }, transitions: [
+    { from: 'idle', to: 'run', trigger: 'start' },
+  ] });
+  controller.trigger('start');
+  const bad = (from: string, to: string) => controller.configureMachine({ transitions: [{ from, to, finished: true }] });
+  await assert.rejects(() => bad('missing', 'idle'));
+  await assert.rejects(() => bad('idle', 'missing'));
+  await assert.rejects(() => bad('run', 'idle'));
+  await assert.rejects(() => controller.configureMachine({ transitions: [{ from: 'idle', to: 'run' }] }));
+  await assert.rejects(() => controller.configureMachine({ parameters: { flag: true }, transitions: [
+    { from: 'idle', to: 'run', when: [{ parameter: 'flag', op: '>', value: true }] },
+  ] }));
+  await assert.rejects(() => controller.configureMachine({ transitions: [], blends: { unknown: { speed: 'speed' } } }));
+  assert.throws(() => controller.setParameter('speed', true));
+  assert.throws(() => controller.setParameter('speed', NaN));
+  assert.throws(() => controller.setParameter('missing', 1));
+  assert.throws(() => controller.trigger('unknown'));
+  tick(0.1);
+  assert.equal(controller.state, 'run');
+});
+
+import { readAnimationProject, saveAnimationProject, prepareAnimationProject, type AnimationProject } from '../src/animation';
+
+test('Animation files preserve graphs, layer masks, markers, blend inputs and root movement', async () => {
+  const { actor, tick, arm } = layeredActor();
+  const data: AnimationProject = {
+    version: 1, entry: 'idle', states: { idle: { clip: 'Idle' } },
+    trees: { move: [{ clip: 'Idle', speed: 0 }, { clip: 'Run', speed: 1 }] },
+    machine: {
+      parameters: { speed: 0 }, blends: { move: { speed: 'speed' } },
+      transitions: [{ from: 'idle', to: 'move', trigger: 'go' }]
+    },
+    layers: { wave: { clip: 'Gesture', bones: ['Arm'] } },
+    markers: [{ state: 'move', name: 'step', phase: 0.25 }],
+    motion: { bone: 'Hips', axes: 'x' }, positions: { idle: { x: 8, y: 42 } }
+  };
+  const text = saveAnimationProject(data);
+  assert.deepEqual(readAnimationProject(text), data);
+  const seen: string[] = [];
+  const prepared = await prepareAnimationProject(actor, text, { marker: e => seen.push(e.name) });
+  const player = prepared.start().setParameter('speed', 1).trigger('go');
+  tick(0.25);
+  assert.equal(player.state, 'move');
+  assert.equal(actor.x, 2.5);
+  assert.equal(arm.position.x, 11);
+  assert.deepEqual(seen, ['step']);
+});
+
+test('Bad animation projects cannot replace an active controller', async () => {
+  const { actor, controller, tick } = layeredActor();
+  controller.play('idle');
+  const data: AnimationProject = { version: 1, entry: 'idle', states: { idle: { clip: 'Idle' } } };
+  for (const patch of [
+    { version: 2 }, { entry: 'invalid' }, { states: { idle: { clip: 'missing' } } },
+    { machine: { transitions: [{ from: 'idle', to: 'unknown', trigger: 'go' }] } },
+    { markers: [{ name: 'sound', state: 'unknown', phase: 0.5 }] },
+    { layers: { arm: { clip: 'Gesture', bones: ['missing'] } } },
+    { motion: { bone: 'Hips', apply: 'not code' } },
+    { trees: { bad: [] } },
+  ]) await assert.rejects(prepareAnimationProject(actor, JSON.stringify({ ...data, ...patch })));
+  assert.throws(() => readAnimationProject(' '.repeat(1048577)));
+  assert.throws(() => saveAnimationProject({ ...data, states: { idle: { clip: 'Idle', speed: Infinity } } }));
+  const ready = await prepareAnimationProject(actor, data);
+  data.entry = 'changed';
+  tick(0.25);
+  assert.equal(controller.time, 0.25);
+  assert.equal(ready.start().state, 'idle');
+  assert.equal(controller.state, null);
+});
+
+test('Timeline keys affect one state only and survive reopening without changing the source', async () => {
+  const { actor, arm } = layeredActor();
+  const edit = { state: 'custom', index: 1, node: 'Arm', path: 'translation' as const,
+    times: [0, 0.5, 1], values: [10,0,0, 22,0,0, 14,0,0] };
+  const project: AnimationProject = { version: 2, entry: 'custom',
+    states: { custom: { clip: 'Gesture' }, original: { clip: 'Gesture' } },
+    tracks: [edit, { state: 'custom', index: 2, node: 'Hand', path: 'rotation',
+      times: [0], values: [0,0,0,2] }] };
+  const ready = await prepareAnimationProject(actor, saveAnimationProject(project));
+  assert.equal(ready.clipFor('custom').tracks[2].values[3], 1);
+  const player = ready.start().pause().seek(0.5);
+  assert.equal(arm.position.x, 22);
+  player.seek(0.25);
+  assert.equal(arm.position.x, 16);
+  player.play('original').pause().seek(0.5);
+  assert.equal(arm.position.x, 12);
+  for (const patch of [{ times: [0,0,1] }, { times: [0,0.5,2] }, { node: 'Other' },
+    { index: 99 }, { values: [] }, { state: 'missing' }, { times: [0,0.5,0.500000001] }]) {
+    await assert.rejects(prepareAnimationProject(actor, { ...project, tracks: [{ ...edit, ...patch }] }));
+  }
+  await assert.rejects(prepareAnimationProject(actor, { ...project, tracks: [edit, edit] }));
+  assert.equal(player.state, 'original');
+  assert.equal(arm.position.x, 12);
+});
+
+test('Curve projects preserve tangents and sample cubic values without normalising quaternion tangents', async () => {
+  const { actor, arm } = layeredActor();
+  const project: AnimationProject = {
+    version: 3, entry: 'custom', states: { custom: { clip: 'Gesture', speed: 0.5 } },
+    tracks: [
+      { state: 'custom', index: 1, node: 'Arm', path: 'translation', interpolation: 'CUBICSPLINE',
+        times: [0,1], values: [0,0,0, 0,0,0, 4,0,0, 0,0,0, 8,0,0, 0,0,0] },
+      { state: 'custom', index: 2, node: 'Hand', path: 'rotation', interpolation: 'CUBICSPLINE',
+        times: [0], values: [0,0,0,0, 0,0,0,2, 0,0,4,0] },
+    ],
+  };
+  const ready = await prepareAnimationProject(actor, saveAnimationProject(project));
+  ready.start().pause().seek(0.5);
+  assert.equal(arm.position.x, 4.5);
+  assert.deepEqual([...ready.clipFor('custom').tracks[2].values], [0,0,0,0, 0,0,0,1, 0,0,4,0]);
+  assert.throws(() => saveAnimationProject({ ...project, version: 2 }));
+  const first = project.tracks![0];
+  for (const patch of [{ interpolation: 'BAD' }, { values: [0,0,0,1,1,1] }])
+    assert.throws(() => readAnimationProject(JSON.stringify({ ...project, tracks: [{ ...first, ...patch }] })));
+});
+
+import { ProceduralAnimator } from '../src/animation';
+import { Euler, quat } from '../src/engine3d/math';
+
+test('Procedural tracking, blending, limits and spring motion are reversible', () => {
+  const { actor, upper, mid, hand } = limb();
+  const motion = new ProceduralAnimator(actor, {
+    head: 'upper', eyes: ['mid'], springs: [{bone:'hand',frequency:3,amplitude:10}],
+    limits: {upper:{min:{x:-10,y:-10,z:-10},max:{x:10,y:10,z:10}}},
+  });
+  const lookAt = {x:3,y:1,z:2};
+  motion.update(0.1,{lookAt,impulse:15});
+  const first = upper.currentQuat().slice();
+  assert.ok(Math.abs(quat.toEuler(first,new Euler()).y - Math.PI/18)<1e-6);
+  assert.ok(Math.abs(mid.currentQuat()[1])>0.001);
+  assert.ok(hand.currentQuat()[0]>0);
+  for(let i=0;i<60;i++)motion.update(1/60,{lookAt});
+  assert.deepEqual(upper.currentQuat(),first);
+  assert.ok(Math.abs(hand.currentQuat()[0])<1e-5);
+  motion.update(0,{lookAt,weight:0});
+  assert.equal(upper.useQuaternion,false);
+  const blend = new ProceduralAnimator(actor,{head:'upper'});
+  blend.update(0,{lookAt,weight:0.5});
+  const half = upper.currentQuat()[1];
+  blend.update(0,{lookAt});
+  assert.ok(upper.currentQuat()[1]>half && half>0);
+  blend.restore();
+  assert.throws(()=>blend.update(-1));
+  assert.throws(()=>blend.update(0,{weight:2}));
+  assert.throws(()=>new ProceduralAnimator(actor,{legs:[['upper','hand','mid']]}));
+  assert.throws(()=>new ProceduralAnimator(actor,{head:'absent'}));
+});
+
+test('Kinematic motion rejects gaps, excessive steps and invalid samples', () => {
+  const { actor, upper } = limb();
+  const motion = new ProceduralAnimator(actor,{legs:[['upper','mid','hand']]});
+  assert.equal(motion.move(1,0,()=>0.1),true);
+  assert.equal(motion.move(1,0,()=>null),false);
+  assert.equal(motion.move(1,0,()=>1),false);
+  assert.deepEqual([actor.x,actor.y],[1,0.1]);
+  assert.deepEqual(motion.update(0.1,{ground:()=>null}),[false]);
+  assert.throws(()=>motion.update(0.1,{ground:()=>NaN}));
+  assert.equal(upper.useQuaternion,false);
+  actor.gravity=true;
+  assert.throws(()=>motion.move(1,0,()=>0));
+});
+
+for(const pose of ['t-pose','a-pose']){
+  test(pose+' procedural feet, hands and breathing layer over animation',async()=>{
+    const bytes=readFileSync('demo/public/models/rig/'+pose+'-hero-rigged.glb');
+    const {scene,clips}=await parseGLTF(Uint8Array.from(bytes).buffer);
+    const actor=new Actor3D(scene,clips),rig=new CharacterRig(actor);
+    const motion=new ProceduralAnimator(actor,{
+      hips:'mixamorig:Hips',spine:'mixamorig:Spine',ankle:0.11,
+      legs:[['mixamorig:LeftUpLeg','mixamorig:LeftLeg','mixamorig:LeftFoot'],['mixamorig:RightUpLeg','mixamorig:RightLeg','mixamorig:RightFoot']],
+      arms:[['mixamorig:LeftArm','mixamorig:LeftForeArm','mixamorig:LeftHand']],
+    });
+    const ground=(x:number,z:number)=>0.03*x+0.02*z;
+    const foot='mixamorig:LeftFoot',hand='mixamorig:LeftHand';
+    actor.play('Idle');
+    let contacts=0,peak=0;
+    for(let i=0;i<120;i++){
+      motion.restore();
+      const speed=i<60?1:2.5;
+      assert.ok(motion.move(0,speed/60,ground));
+      actor.step(1/60,0,null);
+      const arm=rig.position('mixamorig:LeftArm');
+      const target=new Vec3(arm.x+0.17,arm.y,arm.z+0.29);
+      const before=rig.position(foot);
+      const planted=motion.update(1/60,{speed,ground,hands:[target]});
+      const p=rig.position(foot);
+      const clearance=p.y-ground(p.x,p.z)-0.11;
+      if(planted[0]){assert.ok(Math.abs(clearance)<1e-4);contacts++}
+      peak=Math.max(peak,clearance);
+      assert.ok(target.distanceTo(rig.position(hand))<1e-4);
+      motion.restore();
+      assert.ok(new Vec3().copy(before).distanceTo(rig.position(foot))<1e-5);
+    }
+    assert.ok(contacts>15 && peak>0.12);
+  });
+}
+
+test('Procedural feet preserve sole orientation and breathing does not accumulate', () => {
+  const {actor,upper,mid,hand,rig}=limb();
+  mid.position.set(0,-1,0);
+  hand.position.set(0,-1,0);
+  actor.y=2;
+  const feet=new ProceduralAnimator(actor,{legs:[['upper','mid','hand']],ankle:0.1});
+  assert.deepEqual(feet.update(0,{ground:()=>0.1}),[true]);
+  assert.ok(Math.abs(rig.position('hand').y-0.2)<1e-5);
+  assert.ok(new Vec3(0,0,1).applyMat4Dir(hand.worldMatrix).distanceTo(new Vec3(0,0,1))<1e-5);
+  feet.restore();
+  const torso=new ProceduralAnimator(actor,{spine:'upper'});
+  torso.update(0.25,{breaths:60});
+  assert.ok(upper.currentQuat()[0]>0.01);
+  torso.update(0.75,{breaths:60});
+  assert.ok(Math.abs(upper.currentQuat()[0])<1e-6);
+  torso.update(0.25,{breaths:0});
+  assert.ok(Math.abs(upper.currentQuat()[0])<1e-6);
+});
+
+import { CharacterLocomotion, movementSettings } from '../src/animation';
+
+test('Locomotion accelerates and brakes, pivots by the shortest arc and stops at warp destinations', () => {
+  const {actor}=limb();
+  const mover=new CharacterLocomotion(actor,{acceleration:2, braking:4, turnRate:90});
+  const idle={x:0,z:0,ground:()=>0};
+  actor.ry=175;
+  assert.equal(mover.advance(0.1,{...idle,facing:-175}).state,'pivot');
+  assert.ok(Math.abs(actor.ry-184)<1e-6);
+  assert.equal(mover.advance(0.5,{...idle,x:3}).speed,1);
+  assert.equal(mover.advance(0.1,idle).speed,0.6);
+  mover.warpTo(1,2,0.5);
+  for(let i=0;i<6;i++)mover.advance(0.1,idle);
+  assert.ok(Math.abs(actor.x-1)<1e-6&&Math.abs(actor.z-2)<1e-6);
+  mover.warpTo(2,2,0.5);
+  assert.equal(mover.advance(0.5,{...idle,ground:x=>x>1.4?null:0}).blocked,true);
+  assert.ok(actor.x<=1.4);
+  assert.throws(()=>mover.advance(0.1,{...idle,x:NaN}));
+});
+
+test('Stairs, steep slopes and jump transitions use sampled ground',()=>{
+  const {actor}=limb();
+  const mover=new CharacterLocomotion(actor,{stepHeight:0.18,slope:30});
+  const walk={x:0,z:1,ground:(_x:number,z:number)=>Math.floor(z/0.25)*0.15};
+  assert.equal(mover.advance(0.6,walk).blocked,false);
+  assert.ok(Math.abs(actor.y-0.3)<1e-6);
+  assert.equal(mover.advance(0.1,{...walk,ground:()=>0.6}).blocked,true);
+  actor.moveTo(0,0,0);
+  assert.equal(mover.advance(0.3,{...walk,ground:(_x,z)=>z}).blocked,true);
+  assert.equal(mover.advance(0.3,{...walk,ground:(_x,z)=>z*0.25}).blocked,false);
+  const states=new Set<string>();
+  for(let i=0;i<120;i++){
+    states.add(mover.advance(1/60,{x:0,z:0,jump:true,ground:()=>0}).state);
+  }
+  assert.deepEqual([...states],['jump','fall','land','idle']);
+  assert.equal(actor.y,0);
+});
+
+test('Planted feet hold their world position, follow platform translation and release in air',()=>{
+  const {actor,upper,mid,hand,rig}=limb();
+  mid.position.set(0,-1,0);hand.position.set(0,-1,0);upper.position.y=1.75;
+  const motion=new ProceduralAnimator(actor,{legs:[['upper','mid','hand']],ankle:0.05});
+  const mover=new CharacterLocomotion(actor,{acceleration:60});
+  const input={x:0,z:1,ground:()=>0};
+  assert.equal(motion.update(1/60,mover.advance(1/60,input))[0],true);
+  const initial=new Vec3().copy(rig.position('hand'));
+  for(let i=0;i<8;i++){
+    motion.restore();
+    motion.update(1/60,mover.advance(1/60,input));
+    assert.ok(initial.distanceTo(rig.position('hand'))<1e-5);
+  }
+  const delta=new Vec3(0.1,0.2,0.05);
+  motion.restore();
+  motion.update(1/60,mover.advance(1/60,{...input,platformDelta:delta,ground:()=>0.2}));
+  assert.ok(initial.add(delta).distanceTo(rig.position('hand'))<1e-5);
+  motion.restore();
+  assert.deepEqual(motion.update(1/60,mover.advance(1/60,{...input,ground:()=>0.2,jump:true})),[false]);
+  const x=actor.x;
+  mover.advance(1/60,{...input,platformDelta:delta,ground:()=>0.2});
+  assert.equal(actor.x,x);
+});
+
+test('Movement settings round trip and reject malformed projects before starting',async()=>{
+  const {actor}=layeredActor();
+  const data:AnimationProject={version:1,entry:'idle',states:{idle:{clip:'Idle'}},locomotion:{strideScale:1.2,footLock:false}};
+  const ready=await prepareAnimationProject(actor,saveAnimationProject(data));
+  assert.deepEqual(ready.locomotion,movementSettings(data.locomotion));
+  for(const locomotion of [{slope:90},{footLock:1},{braking:0},{stepHeight:-1},{strideScale:0},{other:true}])
+    assert.throws(()=>readAnimationProject(JSON.stringify({...data,locomotion})));
+});
+
+test('Motion warping preserves a curved clip path and its non-linear timing',()=>{
+  const {actor}=limb();
+  const motion=new CharacterLocomotion(actor);
+  const input={x:0,z:0,ground:()=>0};
+  motion.warpTo(2,0,1,t=>({x:0.2*Math.sin(Math.PI*t),z:t*t}));
+  motion.advance(0.5,input);
+  assert.ok(Math.abs(actor.x-0.5)<1e-6);
+  assert.ok(Math.abs(actor.z+0.4)<1e-6);
+  motion.advance(0,input);
+  assert.ok(Math.abs(actor.x-0.5)<1e-6);
+  motion.advance(0.5,input);
+  assert.ok(Math.abs(actor.x-2)<1e-6 && Math.abs(actor.z)<1e-6);
+  assert.throws(()=>motion.warpTo(0,1,1,()=>({x:0,z:0})));
+});

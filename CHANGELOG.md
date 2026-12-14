@@ -3,6 +3,27 @@
 Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). The story with pictures:
 [docs/journey/JOURNEY.md](docs/journey/JOURNEY.md).
 
+## Next
+
+- Enable optional character traversal for vaulting, ledge climbing, ladders, swimming, diving, wall slides, rolls and slope-aware slides. Try the new stations in Character course.
+- Add a collision-aware third-person camera with shoulder switching, target locking, zoom, shake and smooth shot transitions using `motor.camera()`. Try it in Character course.
+- Use the optional 3D physics world to control a capsule character. Try the Character course for sliding, steps, moving platforms, crouching, sprinting and camera switching.
+- Save movement settings in Rig Studio and load them in the terrain demo. The locomotion controller supports foot locking, moving surfaces, turns, jumps and path warping.
+- Layer procedural walking, foot placement, breathing, gaze, hand targets, joint limits and damped motion over clips. Try Procedural terrain walk in the Rig demo.
+- Pose skinned characters in Rig Studio, record poses as keys, edit a bone mask and transfer clips between compatible animated GLB models.
+- Shape animation curves, edit cubic tangents, snap and copy keys, adjust playback duration and preview local animated GLB files in the Rig editor.
+- Scrub clip states, edit animation keys and place event markers on the Rig animation timeline. See [STUDIO.md](STUDIO.md).
+- Edit animation graphs from the Rig demo. Drag states, set transition priorities and test inputs on a live character before saving JSON.
+- Save and validate versioned animation project files with the optional roar-engine/animation entry point.
+- Drive animation states and movement blends with parameters, one-shot triggers and completion rules. Try Greet once in the Rig demo.
+- Trigger sounds, effects and gameplay callbacks at named animation markers. Try Stride in the Rig demo to see footstep events.
+- Blend looping animations by speed and heading while preserving stride timing, root motion and masked layers. Try Speed in the Rig demo.
+- Blend independent animation clips on selected bones. Try Walk with Arm wave in the Rig demo.
+- Drive character movement from animation translation tracks with optional root motion. Try Stride in the Rig demo.
+- Transfer animation clips between compatible skeletons with different proportions. Try Transfer wave in the Rig demo.
+- Pose named bones and guide hands or feet towards world targets with native two-bone inverse kinematics. Try Reach in the Rig demo.
+- Control imported animation clips with named states, automatic transitions, crossfades, pause, resume and immediate pose selection. See [STUDIO.md](STUDIO.md).
+
 ## 0.4.0 — 13 December 2026 · Native 3D and Shape Studio
 
 - Preview screen-space reflections and refraction in two new Shape Studio rooms. Lit glass supports optical thickness in both renderers and GLB transfer. Cinematic mode can combine ambient occlusion and reflections and restore earlier settings on exit.

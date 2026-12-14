@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en-GB">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Animation graph · Roar Engine</title>
+  <link rel="icon" href="./favicon.png" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #0c111b;
+      color: #ecf1fa;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      --mint: #74e6c2;
+      --line: #313b50;
+      --panel: #151e2c;
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 16px 3vw;
+      border-bottom: 1px solid var(--line);
+      justify-content: space-between;
+    }
+    a {
+      color: var(--mint);
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 20px;
+    }
+    h2 {
+      font-size: 15px;
+    }
+    small,
+    p,
+    label {
+      color: #b3bfd2;
+      font-size: 13px;
+    }
+    button,
+    input,
+    select {
+      color: inherit;
+      font: inherit;
+      max-width: 100%;
+      border: 1px solid #40506a;
+      border-radius: 7px;
+      background: #202c40;
+      padding: 7px 10px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover,
+    button:focus-visible {
+      border-color: var(--mint);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .primary {
+      background: var(--mint);
+      color: #102e2a;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(310px, 29%);
+      gap: 16px;
+      margin: 0 3vw 24px;
+    }
+    section,
+    aside {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .pad,
+    form,
+    article {
+      padding: 15px;
+    }
+    .row {
+      justify-content: space-between;
+    }
+    .pad + article,
+    article + article,
+    form {
+      border-top: 1px solid var(--line);
+    }
+    #status {
+      display: block;
+      margin: 12px 3vw;
+      color: var(--mint);
+    }
+    #status.error {
+      color: #ffad95;
+    }
+    #scroll {
+      overflow: auto;
+      height: 380px;
+      background:
+        radial-gradient(#33405a 1px, transparent 1px) 0 0/18px 18px,
+        #0f1623;
+    }
+    #board {
+      position: relative;
+      min-width: 670px;
+      min-height: 375px;
+      height: 100%;
+    }
+    svg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .node {
+      position: absolute;
+      width: 148px;
+      height: 74px;
+      display: grid;
+      text-align: left;
+      touch-action: none;
+      cursor: grab;
+      box-shadow: 0 5px 10px #0004;
+      border-radius: 11px;
+    }
+    .node > * {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    .node.selected {
+      outline: 2px solid #b9afff;
+      outline-offset: 3px;
+    }
+    .node.live {
+      background: #183e3c;
+      border-color: var(--mint);
+      color: var(--mint);
+    }
+    #preview {
+      height: 290px;
+      background: #101725;
+    }
+    #active {
+      color: var(--mint);
+    }
+    #controls {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    form {
+      display: flex;
+      align-items: end;
+      flex-wrap: wrap;
+      gap: 9px;
+    }
+    form label {
+      display: grid;
+      gap: 3px;
+      max-width: 100%;
+    }
+    input:not([type='checkbox']) {
+      width: 125px;
+    }
+    select {
+      max-width: 160px;
+    }
+    article h2 {
+      margin-bottom: 9px;
+    }
+    #rules .row {
+      border-top: 1px solid var(--line);
+      padding: 8px 0;
+      overflow-wrap: anywhere;
+    }
+    #rules button {
+      padding: 4px 8px;
+    }
+    #rules .summary {
+      flex: 1;
+      min-width: 160px;
+    }
+    #rules small {
+      display: block;
+    }
+    #inspector {
+      background: #1b2536;
+    }
+    #controls label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    @media (min-width: 821px) {
+      aside {
+        align-self: start;
+        position: sticky;
+        top: 8px;
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
+      }
+    }
+    @media (max-width: 820px) {
+      main {
+        display: flex;
+        flex-direction: column;
+      }
+      aside {
+        order: -1;
+      }
+      #preview {
+        height: 200px;
+      }
+      #scroll {
+        height: 340px;
+      }
+    }
+    #timeline {
+      border-top: 1px solid var(--line);
+      background: #121b2a;
+    }
+    #timeline .row {
+      justify-content: flex-start;
+      margin-top: 8px;
+    }
+    #timeline h2 {
+      margin: 0 auto 0 0;
+    }
+    #clock {
+      font: 13px monospace;
+      color: var(--mint);
+    }
+    #ticks {
+      height: 26px;
+      position: relative;
+      margin: 0 9px;
+      background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 10%);
+      border-bottom: 1px solid var(--line);
+    }
+    #ticks i {
+      position: absolute;
+      background: var(--mint);
+      width: 7px;
+      height: 7px;
+      bottom: 3px;
+      transform: translateX(-50%) rotate(45deg);
+    }
+    #ticks i.flag {
+      top: 1px;
+      background: #ffcb72;
+      transform: translateX(-50%);
+      height: 10px;
+      width: 5px;
+    }
+    #timeline #scrub {
+      width: 100%;
+      padding: 0;
+      margin: 4px 0;
+      accent-color: var(--mint);
+    }
+    #track {
+      max-width: 100%;
+      flex: 1;
+      min-width: 150px;
+    }
+    #components input {
+      width: 104px;
+      margin-left: 4px;
+    }
+    #curveView {
+      overflow-x: auto;
+      background: #101827;
+      margin: 12px 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    #chart {
+      position: relative;
+      width: max-content;
+    }
+    #curve {
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    #needle {
+      position: absolute;
+      top: 0;
+      bottom: 20px;
+      width: 1px;
+      background: #ffca74;
+      pointer-events: none;
+    }
+    #rigStudio {
+      background: #121c2c;
+      border-bottom: 1px solid var(--line);
+    }
+    #rigStudio summary {
+      padding: 14px 16px;
+      cursor: pointer;
+      color: var(--mint);
+      font-weight: 700;
+    }
+    #rigStudio h2 {
+      margin: 12px 0 6px;
+      overflow-wrap: anywhere;
+    }
+    #rigStudio .row {
+      justify-content: flex-start;
+      margin: 10px 0;
+    }
+    #rigStudio .row input[type='number'] {
+      width: 80px;
+    }
+    #rigStudio .row label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .rigGrid {
+      display: grid;
+      grid-template-columns: minmax(180px, 35%) 1fr;
+      gap: 16px;
+    }
+    #boneTree {
+      height: 365px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      background: #0c111b;
+      border-radius: 8px;
+    }
+    #boneTree div {
+      white-space: nowrap;
+    }
+    #boneTree button {
+      border: none;
+      font-weight: 400;
+      background: none;
+      font-size: 12px;
+    }
+    #boneTree button[aria-pressed='true'] {
+      background: #184b45;
+      color: var(--mint);
+    }
+    #rigNote {
+      color: #ffcd8a;
+      margin: 0;
+    }
+    #stage {
+      position: relative;
+    }
+    #joints {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    #viewControls {
+      padding: 8px 15px;
+    }
+    #viewControls label {
+      display: flex;
+      justify-content: space-between;
+    }
+    @media (max-width: 1000px) {
+      .rigGrid {
+        grid-template-columns: 1fr;
+      }
+      #boneTree {
+        height: 160px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <a href="./rig.html">← Roar Rig</a>
+      <h1>Animation graph</h1>
+    </div>
+    <nav>
+      <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button>
+      <button id="loadModel" disabled>Open GLB</button
+      ><input type="file" hidden id="modelFile" accept=".glb" /><button id="open">Open JSON</button
+      ><input type="file" id="file" accept=".json" hidden />
+      <button class="primary" id="save">Save JSON</button>
+    </nav>
+  </header>
+  <output id="status" role="status">Loading preview…</output>
+  <main inert>
+    <section>
+      <details id="rigStudio">
+        <summary>Rig Studio · pose and retarget</summary>
+        <div class="pad">
+          <p id="rigNote" role="status">
+            Select a bone in the tree or preview. Record before changing time or resuming.
+          </p>
+          <div class="rigGrid">
+            <div>
+              <h2>Skeleton</h2>
+              <p>Tick bones for the layer mask.</p>
+              <div id="boneTree"></div>
+            </div>
+            <div>
+              <h2 id="jointName"></h2>
+              <p>Local rotation · degrees</p>
+              <div class="row" id="angles"></div>
+              <p>Local position</p>
+              <div class="row" id="offsets"></div>
+              <div class="row">
+                <label
+                  >Rotation limit ±° <input id="limit" type="number" min="0" max="180" value="180" /></label
+                ><button id="applyBone">Apply bone</button>
+              </div>
+              <div class="row">
+                <button id="mirror">Mirror pose</button><button id="rest">Rest pose</button
+                ><button id="poseFrame">Edit current frame</button>
+              </div>
+              <h2>Two-bone IK</h2>
+              <p id="chain"></p>
+              <div class="row" id="goal"></div>
+              <div class="row">
+                <button id="reach">Reach target</button><button id="centreTarget">Target at joint</button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="primary" id="recordPose">Record pose</button
+            ><button id="savePose">Save pose</button><button id="loadPose">Open pose</button
+            ><input type="file" id="poseFile" accept=".json" hidden />
+          </div>
+          <h2>Masked animation layer</h2>
+          <div class="row">
+            <select aria-label="Mask clip" id="maskClip"></select
+            ><label>Weight <input id="weight" type="number" value="1" step=".1" min="0" max="1" /></label
+            ><label><input id="children" type="checkbox" checked /> Include children</label
+            ><button id="applyMask">Apply mask</button><button id="clearMask">Remove mask</button>
+          </div>
+          <h2>Procedural movement</h2>
+          <p>
+            Apply settings and save JSON. Load the file under Movement JSON in the Rig terrain walk to test
+            it.
+          </p>
+          <div class="row" id="movementFields"></div>
+          <div class="row">
+            <button id="applyMovement">Apply movement</button
+            ><button id="defaultMovement">Restore defaults</button>
+          </div>
+          <h2>Transfer animation</h2>
+          <p>
+            Load a source GLB with matching bone names. Keep the source file to repeat the transfer when
+            reopening this project.
+          </p>
+          <div class="row">
+            <button id="source">Source GLB</button
+            ><input id="donor" type="file" accept=".glb" hidden /><select
+              aria-label="Source clip"
+              id="sourceClip"
+            ></select
+            ><input id="transferName" aria-label="New clip name" placeholder="New clip name" /><button
+              id="transfer"
+              disabled
+            >
+              Transfer clip
+            </button>
+          </div>
+        </div>
+      </details>
+
+      <div class="pad row">
+        <div>
+          <h2>State graph</h2>
+          <p>Drag to arrange. Select a state to edit it. Green shows playback.</p>
+        </div>
+        <button id="new">+ State</button>
+      </div>
+      <div id="scroll">
+        <div id="board">
+          <svg width="100%" height="100%">
+            <defs>
+              <marker id="arrow" orient="auto" markerWidth="7" markerHeight="7" refX="6" refY="3">
+                <path d="M0 0L6 3L0 6Z" fill="#b6a8fa" />
+              </marker>
+            </defs>
+            <g id="links"></g>
+          </svg>
+        </div>
+      </div>
+      <form id="inspector"></form>
+      <article id="timeline">
+        <div class="row">
+          <h2>Timeline · <span id="target"></span></h2>
+          <output id="clock"></output>
+        </div>
+        <p>Scrub to pause. Mint diamonds show keys. Gold flags show markers.</p>
+        <div id="ticks"></div>
+        <input id="scrub" aria-label="Clip time in seconds" type="range" min="0" step="any" />
+        <div class="row">
+          <select id="track" aria-label="Animation track"></select>
+          <select id="keys" aria-label="Jump to key"></select>
+          <button id="resetTrack">Reset track</button>
+        </div>
+        <div class="row">
+          <label
+            >Axis
+            <select id="axis">
+              <option>X</option>
+              <option>Y</option>
+              <option>Z</option>
+              <option>W</option>
+            </select></label
+          >
+          <select id="interpolation" aria-label="Interpolation">
+            <option value="STEP">Step</option>
+            <option value="LINEAR">Linear</option>
+            <option value="CUBICSPLINE">Cubic</option>
+          </select>
+          <button id="easeIn">Ease in</button><button id="easeOut">Ease out</button
+          ><button id="smooth">Ease both</button>
+        </div>
+        <div id="curveView">
+          <div id="chart">
+            <canvas id="curve" aria-label="Component curve"></canvas><span id="needle"></span>
+          </div>
+        </div>
+        <p>
+          Drag points to edit. Shift-click to select several. Drag purple handles vertically to adjust the
+          slope.
+        </p>
+        <div class="row">
+          <label
+            >Zoom
+            <select id="zoom">
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+              <option value="8">8×</option>
+            </select></label
+          >
+          <label
+            >Snap
+            <select id="snap">
+              <option value="0">Off</option>
+              <option>24</option>
+              <option>25</option>
+              <option>30</option>
+              <option>60</option>
+            </select>
+            fps</label
+          >
+          <button id="copyKeys">Copy</button><button id="pasteKeys">Paste</button
+          ><button id="removeKeys">Remove keys</button><small id="selection"></small>
+        </div>
+        <div class="row">
+          <label>Playback seconds <input type="number" id="duration" step="any" min="0.001" /></label
+          ><button id="retime">Set duration</button><small>Curve times use source seconds.</small>
+        </div>
+        <div class="row" id="components"></div>
+        <div class="row">
+          <button id="putKey" class="primary">Set key</button>
+          <button id="dropKey">Delete key</button>
+          <small id="mode"></small>
+        </div>
+        <div class="row">
+          <select id="markers" aria-label="Clip markers"></select>
+          <input id="eventName" aria-label="Marker name" placeholder="Footstep" maxlength="256" />
+          <button id="putMarker">Add marker</button>
+          <button id="dropMarker">Delete marker</button>
+        </div>
+        <small id="lastEvent" role="status"></small>
+      </article>
+
+      <article>
+        <h2>Transitions</h2>
+        <p>The first matching rule wins. Use the arrows to change priority.</p>
+        <div id="rules"></div>
+      </article>
+      <form id="rule">
+        <label>From<select id="from"></select></label><label>To<select id="to"></select></label>
+        <label>Condition<select id="condition"></select></label>
+        <label
+          >Operator<select id="op">
+            <option>&gt;</option>
+            <option>&lt;</option>
+            <option>==</option>
+            <option>!=</option>
+            <option>&gt;=</option>
+            <option>&lt;=</option>
+          </select></label
+        >
+        <label>Value<input id="value" value="0" /></label>
+        <label>Trigger<input id="signal" placeholder="Optional" /></label>
+        <label
+          ><span><input type="checkbox" id="finished" /> On finish</span></label
+        >
+        <button class="primary">Add transition</button>
+      </form>
+    </section>
+    <aside>
+      <div class="pad row">
+        <h2>Live preview</h2>
+        <strong id="active"></strong>
+      </div>
+      <div id="stage">
+        <div id="preview"></div>
+        <canvas id="joints" hidden aria-label="Select a joint or drag the gold IK target"></canvas>
+      </div>
+      <div id="viewControls" hidden>
+        <label>Orbit <input type="range" id="orbit" min="-180" max="180" value="0" /></label>
+        <label>Distance <input type="range" id="distance" min=".3" max="12" step=".1" value="3.2" /></label>
+        <label>Height <input type="range" id="height" min="-1" max="4" step=".02" value=".88" /></label>
+      </div>
+      <div class="pad row">
+        <button id="pause">Pause</button><button id="restart">Restart</button
+        ><small id="modelName">T-pose hero</small>
+      </div>
+      <article>
+        <h2>Test inputs</h2>
+        <p>Change a value or fire a trigger. Test values reset after editing.</p>
+        <div id="controls"></div>
+      </article>
+      <form id="parameter">
+        <label>New parameter<input id="key" required maxlength="60" placeholder="grounded" /></label>
+        <label>Default<input id="initial" value="0" required placeholder="0 or true" /></label
+        ><button>Add parameter</button>
+      </form>
+      <article>
+        <h2>Project</h2>
+        <p>
+          Edits restart the graph. Save JSON to keep your changes. Open files that use this model’s clips and
+          skeleton.
+        </p>
+      </article>
+    </aside>
+  </main>
+  <script type="module" src="./animator.ts"></script>
+</html>
