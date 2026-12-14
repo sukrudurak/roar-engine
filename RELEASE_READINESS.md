@@ -13,8 +13,8 @@ Date: 12 December 2026. Candidate: version 0.3.2 plus the stabilisation programm
 The engineering work is done and every automated check passes. Each fix has code, tests and evidence, and every PR head passed CI. Four things must still happen before a release:
 
 1. **An independent review** of PR1–PR9. The programme requires it: no finding can be "Fixed and verified" until it happens.
-2. **The owner turns on branch protection** for `main` (ROAR-042). Steps: [docs/RELEASING.md](docs/RELEASING.md).
-3. **The full texts of ROAR-024, 028, 031, 032 and 033** are needed, plus the name of the review item marked "Not fully fixed" that was cut off. Then they can be checked against the code. Their status is Open (scope unconfirmed).
+2. **The owner turns on branch protection** for `main` (ROAR-042). Steps: [docs/RELEASING.md](docs/RELEASING.md). **Done:** the "Protect main" ruleset is active (checked 14 December 2026).
+3. **The full texts of ROAR-024, 028, 031, 032 and 033** are needed, plus the name of the review item marked "Not fully fixed" that was cut off. Then they can be checked against the code. Their status is Open (scope unconfirmed). **Done:** recovered and checked in [STABILISATION-RECHECK-040](docs/STABILISATION-RECHECK-040.md); the cut-off item is ROAR-019.
 4. **Merge in order** #11 → #12 → … → PR9. Then let the phone and desktop app checks run on `main`; they have not run on these branches.
 
 After those steps, version 0.3.3 (or 0.4.0, the owner's choice) can be staged with the publish workflow. Its gates re-run the checks, and the owner approves the staged version on npm.
@@ -24,8 +24,8 @@ After those steps, version 0.3.3 (or 0.4.0, the owner's choice) can be staged wi
 | Blocker | Owner | Status |
 |---|---|---|
 | Independent review approval | Reviewer | Not started |
-| Branch protection / ruleset on `main` (ROAR-042) | Repository owner | Not done (this automation cannot change it: HTTP 403) |
-| Unknown scope of ROAR-024, 028, 031, 032, 033 and one cut-off item | Owner (send the review texts) | Waiting |
+| Branch protection / ruleset on `main` (ROAR-042) | Repository owner | Done: "Protect main" active, 5 required checks |
+| Unknown scope of ROAR-024, 028, 031, 032, 033 and one cut-off item | Owner | Done: recovered in docs/STABILISATION-RECHECK-040.md (cut-off item: ROAR-019) |
 
 None of these is a known defect in the code.
 
