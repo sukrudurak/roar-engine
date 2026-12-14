@@ -1,27 +1,7 @@
 import type R from '@dimforge/rapier3d-compat';
 import { DEG, Vec3 } from '../engine3d/math';
 import type { Actor3D } from './Actor3D';
-
-export interface GripOptions {
-  /** Drag keeps gravity and moves only horizontally. */
-  mode?: 'carry' | 'drag';
-  /** Carry target relative to the character's feet in metres. */
-  height?: number;
-  distance?: number;
-  side?: number;
-  /** Maximum object mass in kg and maximum reach in metres. */
-  capacity?: number;
-  reach?: number;
-  /** Maximum force in newtons. */
-  force?: number;
-}
-
-export interface PhysicalGrip {
-  readonly active: boolean;
-  readonly mass: number;
-  readonly speedScale: number;
-  release(): void;
-}
+import type { GripOptions, PhysicalGrip } from './physics3d';
 
 /** @internal Damped, force-limited control of a dynamic body. No transform writes. */
 export function makeGrip(

@@ -1,7 +1,7 @@
 import { DEG, Vec3 } from '../engine3d/math';
 import type { Actor3D, Vec3Like } from './Actor3D';
 
-import type { PhysicalGrip } from './physicalGrip';
+import type { PhysicalGrip } from './physics3d';
 
 type Prop = Pick<Actor3D, 'x' | 'y' | 'z' | 'ry'>;
 type Hold = { attach?: () => PhysicalGrip | undefined };

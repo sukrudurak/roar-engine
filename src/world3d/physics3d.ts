@@ -3,8 +3,7 @@
  * or actor.physics(), so only physics games pay for it. Units are metres (1 unit = 1 m), gravity −9.81.
  * @internal
  */
-import { makeGrip, type GripOptions, type PhysicalGrip } from './physicalGrip';
-export type { GripOptions, PhysicalGrip } from './physicalGrip';
+import { makeGrip } from './physicalGrip';
 import { makeCharacter } from './characterPhysics';
 import type { Camera3D } from './Camera3D';
 import type { AnimationController } from './AnimationController';
@@ -15,6 +14,27 @@ import { worldBox, type Actor3D, type Vec3Like } from './Actor3D';
 import type { Scene3D } from './Scene3D';
 import { makeCar, makeJoint, type CarOptions, type Joint3D, type Joint3DOptions, type JointKind, type VehicleEntry } from './joints3d';
 export type { CarOptions, Car3D, Joint3D, Joint3DOptions, JointKind } from './joints3d';
+
+export interface GripOptions {
+  /** Drag keeps gravity and moves only horizontally. */
+  mode?: 'carry' | 'drag';
+  /** Carry target relative to the character's feet in metres. */
+  height?: number;
+  distance?: number;
+  side?: number;
+  /** Maximum object mass in kg and maximum reach in metres. */
+  capacity?: number;
+  reach?: number;
+  /** Maximum force in newtons. */
+  force?: number;
+}
+
+export interface PhysicalGrip {
+  readonly active: boolean;
+  readonly mass: number;
+  readonly speedScale: number;
+  release(): void;
+}
 
 let ready: Promise<void> | undefined;
 export function initPhysics3D(): Promise<void> {
