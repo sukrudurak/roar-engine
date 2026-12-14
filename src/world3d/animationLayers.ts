@@ -53,7 +53,7 @@ function channel(track: Track) {
   };
 }
 
-function makeLayer(actor: Actor3D, options: AnimationLayerOptions, motionBone?: string) {
+export function makeLayer(actor: Actor3D, options: AnimationLayerOptions, motionBone?: string) {
   const { bones, weight = 1, speed = 1, loop = true, descendants = true } = options;
   const { duration, tracks } = uniqueClip(actor.clips, options.clip);
   if (!(speed > 0 && Number.isFinite(speed))) throw RangeError('Invalid layer speed');

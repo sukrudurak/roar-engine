@@ -1130,3 +1130,52 @@ test('Invalid machine definitions and inputs leave the previous configuration in
   tick(0.1);
   assert.equal(controller.state, 'run');
 });
+
+import { readAnimationProject, saveAnimationProject, prepareAnimationProject, type AnimationProject } from '../src/animation';
+
+test('Animation files preserve graphs, layer masks, markers, blend inputs and root movement', async () => {
+  const { actor, tick, arm } = layeredActor();
+  const data: AnimationProject = {
+    version: 1, entry: 'idle', states: { idle: { clip: 'Idle' } },
+    trees: { move: [{ clip: 'Idle', speed: 0 }, { clip: 'Run', speed: 1 }] },
+    machine: {
+      parameters: { speed: 0 }, blends: { move: { speed: 'speed' } },
+      transitions: [{ from: 'idle', to: 'move', trigger: 'go' }]
+    },
+    layers: { wave: { clip: 'Gesture', bones: ['Arm'] } },
+    markers: [{ state: 'move', name: 'step', phase: 0.25 }],
+    motion: { bone: 'Hips', axes: 'x' }, positions: { idle: { x: 8, y: 42 } }
+  };
+  const text = saveAnimationProject(data);
+  assert.deepEqual(readAnimationProject(text), data);
+  const seen: string[] = [];
+  const prepared = await prepareAnimationProject(actor, text, { marker: e => seen.push(e.name) });
+  const player = prepared.start().setParameter('speed', 1).trigger('go');
+  tick(0.25);
+  assert.equal(player.state, 'move');
+  assert.equal(actor.x, 2.5);
+  assert.equal(arm.position.x, 11);
+  assert.deepEqual(seen, ['step']);
+});
+
+test('Bad animation projects cannot replace an active controller', async () => {
+  const { actor, controller, tick } = layeredActor();
+  controller.play('idle');
+  const data: AnimationProject = { version: 1, entry: 'idle', states: { idle: { clip: 'Idle' } } };
+  for (const patch of [
+    { version: 2 }, { entry: 'invalid' }, { states: { idle: { clip: 'missing' } } },
+    { machine: { transitions: [{ from: 'idle', to: 'unknown', trigger: 'go' }] } },
+    { markers: [{ name: 'sound', state: 'unknown', phase: 0.5 }] },
+    { layers: { arm: { clip: 'Gesture', bones: ['missing'] } } },
+    { motion: { bone: 'Hips', apply: 'not code' } },
+    { trees: { bad: [] } },
+  ]) await assert.rejects(prepareAnimationProject(actor, JSON.stringify({ ...data, ...patch })));
+  assert.throws(() => readAnimationProject(' '.repeat(1048577)));
+  assert.throws(() => saveAnimationProject({ ...data, states: { idle: { clip: 'Idle', speed: Infinity } } }));
+  const ready = await prepareAnimationProject(actor, data);
+  data.entry = 'changed';
+  tick(0.25);
+  assert.equal(controller.time, 0.25);
+  assert.equal(ready.start().state, 'idle');
+  assert.equal(controller.state, null);
+});

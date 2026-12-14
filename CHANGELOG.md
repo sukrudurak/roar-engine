@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Save and validate versioned animation project files with the optional roar-engine/animation entry point.
 - Drive animation states and movement blends with parameters, one-shot triggers and completion rules. Try Greet once in the Rig demo.
 - Trigger sounds, effects and gameplay callbacks at named animation markers. Try Stride in the Rig demo to see footstep events.
 - Blend looping animations by speed and heading while preserving stride timing, root motion and masked layers. Try Speed in the Rig demo.

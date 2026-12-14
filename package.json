@@ -55,6 +55,16 @@
         "default": "./dist/3d.cjs"
       }
     },
+    "./animation": {
+      "import": {
+        "types": "./dist/animation.d.ts",
+        "default": "./dist/animation.js"
+      },
+      "require": {
+        "types": "./dist/animation.d.cts",
+        "default": "./dist/animation.cjs"
+      }
+    },
     "./motion": {
       "import": {
         "types": "./dist/motion.d.ts",

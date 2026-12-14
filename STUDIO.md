@@ -476,3 +476,24 @@ Call `movement.trigger('greet')` once on a button press. While airborne, set `gr
 - A non-looping clip also checks its `finished` rules after the final markers. If none matches, its existing `next` setting applies. Without a next state, the clip holds its final pose.
 - Pausing and seeking do not evaluate rules. Stopping clears pending triggers. Starting playback directly on the actor releases the controller.
 - A successful reconfiguration replaces the previous rules, values and triggers. Invalid configurations reject the promise and leave the current configuration intact.
+
+### Save and load an animation project
+
+Import the optional project functions from `roar-engine/animation`. Keep the configuration as data alongside the model. Version 1 stores an entry clip state, states, blend trees, machine parameters and transitions, initial layers, marker definitions, root motion settings and optional graph positions.
+
+```ts
+import { saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
+
+const text = saveAnimationProject({
+  version: 1,
+  entry: 'idle',
+  states: { idle: { clip: 'Idle' }, wave: { clip: 'Wave', next: 'idle' } },
+  machine: { transitions: [{ from: 'idle', to: 'wave', trigger: 'hello' }] },
+  markers: [{ state: 'wave', name: 'greeting', phase: 0.5 }]
+});
+const ready = await prepareAnimationProject(actor, text, { marker: e => console.log(e.name) });
+const movement = ready.start();
+movement.trigger('hello');
+```
+
+Save the returned text as UTF-8 JSON. Use `readAnimationProject(text)` for basic format checks before editing. Preparation validates against the actor and rejects broken references before switching playback. Load the model and any transferred clips first. Only call `start()` after preparation succeeds. The entry must be a clip state. Supply marker and physics handlers in game code. Files contain no executable callbacks, model bytes, live playback clocks or pending trigger requests. Unknown versions are rejected.
