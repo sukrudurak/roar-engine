@@ -51,33 +51,50 @@ test('autosave reports failure when IndexedDB is missing (some private modes)', 
   assert.equal(await settle(saveNow(project)), false);
 });
 
-test('ROAR-040: ids have 12 characters and every character is used about equally', () => {
-  const counts = new Map<string, number>();
-  for (let i = 0; i < 20_000; i++) {
-    const id = newId('obj').slice(4);
-    assert.equal(id.length, 12);
-    for (const c of id) counts.set(c, (counts.get(c) ?? 0) + 1);
+test('ROAR-040: all 256 input bytes map evenly or are rejected', (t) => {
+  let first = 0;
+  t.mock.method(crypto, 'getRandomValues', (bytes: Uint8Array) => {
+    bytes.fill(0);
+    bytes[0] = first;
+    bytes[1] = 35;
+    return bytes;
+  });
+  for (; first < 256; first++) {
+    // The last four values must be skipped. The marker then becomes the first character.
+    const suffix = first < 252 ? (first % 36).toString(36) + 'z0000000000' : 'z00000000000';
+    assert.equal(newId('obj'), 'obj-' + suffix);
   }
-  // 240,000 characters over 36 symbols: about 6,667 each. The old way (byte % 36) gave 0-3 about 14% more.
-  const expected = 240_000 / 36;
-  for (const [c, n] of counts) assert.ok(Math.abs(n - expected) / expected < 0.06, `character ${c} appeared ${n} times`);
-  assert.equal(counts.size, 36);
 });
 
-test('ROAR-040: new ids keep the old shape (prefix-base36)', () => {
-  for (let i = 0; i < 100; i++) assert.match(newId('obj'), /^obj-[0-9a-z]+$/);
-  assert.match(newId('scene'), /^scene-[0-9a-z]+$/);
+test('ROAR-040: retry after an entire batch is rejected', (t) => {
+  let draws = 0;
+  t.mock.method(crypto, 'getRandomValues', (bytes: Uint8Array) => {
+    assert.ok(++draws <= 2);
+    return bytes.fill(draws === 1 ? 255 : 35);
+  });
+  assert.equal(newId('scene'), 'scene-zzzzzzzzzzzz');
+  assert.equal(draws, 2);
 });
 
-test('ROAR-040: ids from different editor sessions do not repeat', () => {
-  // Each "session" is a fresh run of the generator; the old one restarted from the clock (Date.now() % 100000),
-  // so a session could hand out ids that a reopened project already used.
-  const seen = new Set<string>();
+test('ROAR-040: 200,000 distinct draws retain their prefix and full suffix', (t) => {
+  let draw = 0;
+  t.mock.method(crypto, 'getRandomValues', (bytes: Uint8Array) => {
+    bytes.fill(0);
+    let value = draw++;
+    for (let i = 11; i >= 0; i--) {
+      bytes[i] = value % 36;
+      value = Math.floor(value / 36);
+    }
+    return bytes;
+  });
   for (let i = 0; i < 200_000; i++) {
-    const id = newId('obj');
-    assert.ok(!seen.has(id), `id ${id} repeated after ${i} ids`);
-    seen.add(id);
+    assert.equal(newId('obj'), 'obj-' + i.toString(36).padStart(12, '0'));
   }
+});
+
+test('ROAR-040: real editor ids keep the prefix and base36 shape', () => {
+  assert.match(newId('obj'), /^obj-[0-9a-z]{12}$/);
+  assert.match(newId('scene'), /^scene-[0-9a-z]{12}$/);
 });
 
 test('ROAR-040: the old clock-based scheme really did repeat ids across sessions (reproduction)', () => {
