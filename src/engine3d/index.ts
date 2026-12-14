@@ -1,7 +1,7 @@
 /**
  * Roar's own 3D engine, for advanced students (scene.advanced()).
  * Downloaded only when asked for.
- * @internal
+ * Used by the advanced 3D API.
  */
 export * from './math';
 export * from './scene';

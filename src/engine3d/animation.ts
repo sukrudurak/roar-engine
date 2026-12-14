@@ -1,6 +1,6 @@
 /**
  * Model animations: clips made of tracks, and a player that blends between them.
- * @internal
+ * Used by the advanced 3D API.
  */
 import { quat, type Quat } from './math';
 import type { Node3D } from './scene';

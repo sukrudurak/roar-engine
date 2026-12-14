@@ -104,7 +104,7 @@ export interface ProjectObject {
   animation?: string;
   flipX?: boolean;
   tags?: string[];
-  behaviours?: { name: BehaviourName; options?: Record<string, any> }[];
+  behaviours?: { name: BehaviourName; options?: Record<string, unknown> }[];
   /** Real physics (null or missing = none). */
   physics?: PhysicsBodyOptions | null;
   /** Stay still on the screen when the camera moves (scores, buttons). */

@@ -1,3 +1,4 @@
+/// <reference path="./draco-bytes.d.ts" />
 /**
  * Opens Draco-compressed models (KHR_draco_mesh_compression).
  * Uses Google's Draco decoder (Apache-2.0), built in and downloaded only when such a model loads (about 300 KB).
@@ -5,7 +6,6 @@
  */
 // @ts-expect-error the decoder has no type file
 import createDecoderModule from 'draco3d/draco_decoder_nodejs.js';
-// @ts-expect-error the build turns .wasm files into bytes
 import wasmBinary from 'draco3d/draco_decoder.wasm';
 
 let mod: Promise<any> | undefined;

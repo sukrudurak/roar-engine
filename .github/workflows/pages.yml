@@ -24,7 +24,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -33,22 +33,52 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: node scripts/require-checks.mjs
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       # Nothing reaches the public site unless every check passes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: gokayfem/kinetic-atlas
+          ref: 19dc3916e71f0243de419728b0842aaaf1839829
+          path: .upstream/atlas
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: mrdoob/three.js
+          ref: 6574ba78797f754e9527e05b3dbe8e20a6e63edd
+          path: .upstream/graphics
+          sparse-checkout: |
+            src
+            examples/jsm
+            examples/models/md2/ogro
+            examples/models/vrml
+            examples/models/usdz
+            examples/models/collada/test
+            examples/models/kmz
+            examples/models/3mf
+            examples/models/amf
       - name: Type check (engine and editor)
         run: npm run check
       - name: Unit tests
         run: npm test
       - run: npm run build
       - run: npm run demo:build
+      - name: Build optional lesson site and self-hosted graphics download
+        run: |
+          npm ci --prefix scripts/optional --legacy-peer-deps --ignore-scripts
+          node scripts/prepare-atlas.mjs
+          node scripts/optional/prepare.mjs
+          node scripts/optional/pack.mjs
+          node scripts/optional/verify-pack.mjs
       - name: Browser smoke test (pages open, 2D and 3D games play in the locked frame)
         run: |
           npx playwright install --with-deps chromium
           npm run smoke
+          node scripts/test-browser.mjs pages
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: demo-dist
@@ -63,4 +93,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

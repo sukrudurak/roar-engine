@@ -126,7 +126,7 @@ class World2D implements PhysicsWorld {
     const entry: Entry = { actor, body, collider, type, handle, last: { x: actor.x, y: actor.y, vx: actor.vx, vy: actor.vy, rotation: actor.rotation } };
     // Dynamic and static bodies are moved by physics, not by vx / vy.
     if (type !== 'kinematic') {
-      entry.stub = { name: 'physics' as any, options: o, enabled: true, moves: true, update() {}, stop: () => self.remove(actor) };
+      entry.stub = { name: 'physics' as any, options: { ...o }, enabled: true, moves: true, update() {}, stop: () => self.remove(actor) };
       actor.behaviours.push(entry.stub);
     }
     this.entries.set(actor, entry);

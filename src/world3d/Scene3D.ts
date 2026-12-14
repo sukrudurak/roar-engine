@@ -1,7 +1,7 @@
 import { validateReflection } from '../engine3d/postinfo';
 import { finish, type Finish } from '../engine3d/finish';
 import * as native from '../engine3d/procedural';
-import { graphics, lab, type StageOptions, type Stage, type Experiment } from './extensions';
+import { graphics, lab, type StageOptions, type CompatibilityStage, type Stage, type Experiment } from './extensions';
 import { copyTriangles, type TriangleBuffer } from '../engine3d/buffer';
 import { Vec3, DEG, mat4, quat, colorToLinear } from '../engine3d/math';
 import {
@@ -472,7 +472,9 @@ export class Scene3D {
       body.obj.add(cabin.obj);
       half = { x: sx / 2, y: sy / 2, z: sz / 2 };
     } else {
-      body.x = x; body.y = y; body.z = z;
+      body.x = x;
+      body.y = y;
+      body.z = z;
       const b = worldBox(body.obj);
       half = b ? { x: (b.max.x - b.min.x) / 2, y: (b.max.y - b.min.y) / 2, z: (b.max.z - b.min.z) / 2 } : { x: 0.9, y: 0.3, z: 1.8 };
     }
@@ -660,142 +662,267 @@ export class Scene3D {
   }
 
   /** Build a native solid. Specialised add-on geometry is available through advancedSolid. */
-  solid(kind:string,x:number,y:number,z:number,args:number[]=[],look:Look={}):Actor3D {
-    return this.shape(native.solid(kind,args),x,y,z,look);
+  solid(kind: string, x: number, y: number, z: number, args: number[] = [], look: Look = {}): Actor3D {
+    return this.shape(native.solid(kind, args), x, y, z, look);
   }
 
-  knot(x:number,y:number,z:number,radius=1,thickness=.25,look:Look={}):Actor3D {
-    return this.shape(native.knot(radius,thickness),x,y,z,look);
+  knot(x: number, y: number, z: number, radius = 1, thickness = 0.25, look: Look = {}): Actor3D {
+    return this.shape(native.knot(radius, thickness), x, y, z, look);
   }
 
-  roundedBox(x:number,y:number,z:number,size:number|Vec3Like=1,rounding=.1,look:Look={}):Actor3D {
-    return this.shape(native.roundedBox(size,rounding),x,y,z,look);
+  roundedBox(
+    x: number,
+    y: number,
+    z: number,
+    size: number | Vec3Like = 1,
+    rounding = 0.1,
+    look: Look = {},
+  ): Actor3D {
+    return this.shape(native.roundedBox(size, rounding), x, y, z, look);
   }
 
-  pipe(points:Vec3Like[],radius=.1,look:Look={},closed=false):Actor3D {
-    return this.shape(native.pipe(points,radius,closed),0,0,0,look);
+  pipe(points: Vec3Like[], radius = 0.1, look: Look = {}, closed = false): Actor3D {
+    return this.shape(native.pipe(points, radius, closed), 0, 0, 0, look);
   }
 
-  vase(x:number,y:number,z:number,profile:[number,number][],look:Look={}):Actor3D {
-    return this.shape(native.vase(profile),x,y,z,look);
+  vase(x: number, y: number, z: number, profile: [number, number][], look: Look = {}): Actor3D {
+    return this.shape(native.vase(profile), x, y, z, look);
   }
 
-  extrude(x:number,y:number,z:number,outline:[number,number][],depth=.2,look:Look={}):Actor3D {
-    return this.shape(native.extrude(outline,depth),x,y,z,look);
+  extrude(
+    x: number,
+    y: number,
+    z: number,
+    outline: [number, number][],
+    depth = 0.2,
+    look: Look = {},
+  ): Actor3D {
+    return this.shape(native.extrude(outline, depth), x, y, z, look);
   }
 
-  hull(points:Vec3Like[],look:Look={}):Actor3D {
-    return this.shape(native.hull(points),0,0,0,look);
+  hull(points: Vec3Like[], look: Look = {}): Actor3D {
+    return this.shape(native.hull(points), 0, 0, 0, look);
   }
 
-  surface(point:(u:number,v:number)=>Vec3Like,look:Look={},columns=48,rows=48):Actor3D {
-    return this.shape(native.surface(point,columns,rows),0,0,0,look);
+  surface(point: (u: number, v: number) => Vec3Like, look: Look = {}, columns = 48, rows = 48): Actor3D {
+    return this.shape(native.surface(point, columns, rows), 0, 0, 0, look);
   }
 
   /** Load a Roar Lab lesson by number or shader name. */
-  async experiment(id:number|string,x=0,y=0,z=0,width?:number,height?:number):Promise<Actor3D & Experiment> {
-    return (await lab()).experiment(this,id,x,y,z,width,height);
+  async experiment(
+    id: number | string,
+    x = 0,
+    y = 0,
+    z = 0,
+    width?: number,
+    height?: number,
+  ): Promise<Actor3D & Experiment> {
+    return (await lab()).experiment(this, id, x, y, z, width, height);
   }
 
   /** Advanced renderers run on a separate canvas. */
-  async stage(x=0,y=0,z=0,options:StageOptions={}):Promise<Actor3D & {stage:Stage}> {
-    if(options.backend==='compatibility')return (await graphics()).stage(this,x,y,z,options);
-    return (await import('../engine3d/stage')).stage(this,x,y,z,options);
+  stage(
+    x?: number,
+    y?: number,
+    z?: number,
+    options?: StageOptions & { backend?: 'native' },
+  ): Promise<Actor3D & { stage: Stage }>;
+  stage(
+    x: number | undefined,
+    y: number | undefined,
+    z: number | undefined,
+    options: StageOptions & { backend: 'compatibility' },
+  ): Promise<Actor3D & { stage: CompatibilityStage }>;
+  stage(
+    x?: number,
+    y?: number,
+    z?: number,
+    options?: StageOptions,
+  ): Promise<Actor3D & { stage: Stage | CompatibilityStage }>;
+  async stage(
+    x = 0,
+    y = 0,
+    z = 0,
+    options: StageOptions = {},
+  ): Promise<Actor3D & { stage: Stage | CompatibilityStage }> {
+    if (options.backend === 'compatibility') return (await graphics()).stage(this, x, y, z, options);
+    return (await import('../engine3d/stage')).stage(this, x, y, z, options);
   }
 
-  async tool(name:string):Promise<Record<string,any>> {
-    if(name==='postprocessing/FilmPass')return {FilmPass:(await import('../engine3d/stage')).FilmPass};
-    if(name==='roar')return import('../engine3d/index');
-    return (await graphics()).tool(name.replace(/^compatibility\//,''));
+  tool(name: 'postprocessing/FilmPass'): Promise<Pick<typeof import('../engine3d/stage'), 'FilmPass'>>;
+  tool(name: 'roar'): Promise<typeof import('../engine3d/index')>;
+  tool(name: string): Promise<Record<string, unknown>>;
+  async tool(name: string): Promise<Record<string, unknown>> {
+    if (name === 'postprocessing/FilmPass') return { FilmPass: (await import('../engine3d/stage')).FilmPass };
+    if (name === 'roar') return import('../engine3d/index');
+    return (await graphics()).tool(name.replace(/^compatibility\//, ''));
   }
 
   /** Load native Bézier, Catmull–Rom and NURBS tools only when needed. */
-  curves() { return import('../engine3d/curves'); }
+  curves() {
+    return import('../engine3d/curves');
+  }
 
   /** Fill a simple 2D outline in the XY plane. */
-  async polygon(x:number,y:number,z:number,outline:[number,number][],look:Look={}):Promise<Actor3D>{
-    const {fill}=await import('../engine3d/profiles');
+  async polygon(
+    x: number,
+    y: number,
+    z: number,
+    outline: [number, number][],
+    look: Look = {},
+  ): Promise<Actor3D> {
+    const { fill } = await import('../engine3d/profiles');
     this.signal.throwIfAborted();
-    return this.shape(fill(outline),x,y,z,look);
+    return this.shape(fill(outline), x, y, z, look);
   }
 
   /** Sweep an outline along an open or closed path, with caps on open paths. */
-  async sweep(outline:[number,number][],path:{getPointAt(t:number):Vec3Like},look:Look={},segments=64,closed=false):Promise<Actor3D>{
-    const {sweepProfile}=await import('../engine3d/profiles');
+  async sweep(
+    outline: [number, number][],
+    path: { getPointAt(t: number): Vec3Like },
+    look: Look = {},
+    segments = 64,
+    closed = false,
+  ): Promise<Actor3D> {
+    const { sweepProfile } = await import('../engine3d/profiles');
     this.signal.throwIfAborted();
-    return this.shape(sweepProfile(outline,path,segments,closed),0,0,0,look);
+    return this.shape(sweepProfile(outline, path, segments, closed), 0, 0, 0, look);
   }
 
   /** Join consecutive cross-sections to build a shell. */
-  loft(sections:Vec3Like[][],look:Look={},closed=true):Actor3D {
-    return this.shape(native.loft(sections,closed),0,0,0,look);
+  loft(sections: Vec3Like[][], look: Look = {}, closed = true): Actor3D {
+    return this.shape(native.loft(sections, closed), 0, 0, 0, look);
   }
 
   /** Sweep a tube along a parametric path. */
-  tube(path:(t:number)=>Vec3Like,radius=.1,look:Look={},closed=false,segments=64,sides=12):Actor3D {
-    return this.shape(native.tube(path,segments,radius,sides,closed),0,0,0,look);
+  tube(
+    path: (t: number) => Vec3Like,
+    radius = 0.1,
+    look: Look = {},
+    closed = false,
+    segments = 64,
+    sides = 12,
+  ): Actor3D {
+    return this.shape(native.tube(path, segments, radius, sides, closed), 0, 0, 0, look);
   }
 
   /** Export static geometry to a Blob without triggering a browser download. */
-  async exportMesh(format:import('../engine3d/meshExport').MeshFormat='glb',actor?:Actor3D):Promise<Blob>{
-    const {exportMesh}=await import('../engine3d/meshExport');
-    return exportMesh(actor?.obj??this.world,format);
+  async exportMesh(
+    format: import('../engine3d/meshExport').MeshFormat = 'glb',
+    actor?: Actor3D,
+  ): Promise<Blob> {
+    const { exportMesh } = await import('../engine3d/meshExport');
+    return exportMesh(actor?.obj ?? this.world, format);
   }
 
-  async advancedSolid(kind:string,x:number,y:number,z:number,args:unknown[]=[],look:Look={}):Promise<Actor3D> {
-    if(kind.startsWith('compatibility/'))return (await graphics()).advancedSolid(this,kind.slice(14),x,y,z,args,look);
-    if(kind==='convex'&&Array.isArray(args[0]))return this.hull(args[0],look).moveTo(x,y,z);
-    if(kind==='lathe'&&Array.isArray(args[0])&&args.length<=2){
-      const profile:[number,number][]=args[0].map(p=>[p.x??p[0],p.y??p[1]]);
-      return this.shape(native.vase(profile,args[1] as number|undefined),x,y,z,look);
+  async advancedSolid(
+    kind: string,
+    x: number,
+    y: number,
+    z: number,
+    args: unknown[] = [],
+    look: Look = {},
+  ): Promise<Actor3D> {
+    if (kind.startsWith('compatibility/'))
+      return (await graphics()).advancedSolid(this, kind.slice(14), x, y, z, args, look);
+    if (kind === 'convex' && Array.isArray(args[0])) return this.hull(args[0], look).moveTo(x, y, z);
+    if (kind === 'lathe' && Array.isArray(args[0]) && args.length <= 2) {
+      const profile: [number, number][] = args[0].map((p) => [p.x ?? p[0], p.y ?? p[1]]);
+      return this.shape(native.vase(profile, args[1] as number | undefined), x, y, z, look);
     }
-    if(kind==='parametric'&&typeof args[0]==='function'){
-      const fn=args[0];
-      return this.surface((u,v)=>{const out=new Vec3();return fn(u,v,out)??out;},look,
-        Number(args[1]??48),Number(args[2]??48)).moveTo(x,y,z);
+    if (kind === 'parametric' && typeof args[0] === 'function') {
+      const fn = args[0];
+      return this.surface(
+        (u, v) => {
+          const out = new Vec3();
+          return fn(u, v, out) ?? out;
+        },
+        look,
+        Number(args[1] ?? 48),
+        Number(args[2] ?? 48),
+      ).moveTo(x, y, z);
     }
-    if(kind==='tube'&&typeof (args[0] as any)?.getPointAt==='function'){
-      return this.tube(t=>(args[0] as any).getPointAt(t),Number(args[2]??1),look,Boolean(args[4]),
-        Number(args[1]??64),Number(args[3]??8)).moveTo(x,y,z);
+    const path = args[0] as { getPointAt?: (t: number) => Vec3Like } | undefined;
+    if (kind === 'tube' && typeof path?.getPointAt === 'function') {
+      return this.tube(
+        (t) => path.getPointAt!(t),
+        Number(args[2] ?? 1),
+        look,
+        Boolean(args[4]),
+        Number(args[1] ?? 64),
+        Number(args[3] ?? 8),
+      ).moveTo(x, y, z);
     }
-    const argc:Record<string,number>={box:3,sphere:3,cylinder:4,cone:3,capsule:4,plane:4,torus:4,torusKnot:6,roundedBox:5,circle:4,ring:6,icosahedron:1,tetrahedron:1,dodecahedron:1,octahedron:1,teapot:2};
-    if(Object.prototype.hasOwnProperty.call(argc,kind)&&args.length<=argc[kind]&&args.every(n=>typeof n==='number'))
-      return this.solid(kind,x,y,z,args as number[],look);
-    const geometry=(await import('../engine3d/sections')).section(kind,args);
+    const argc: Record<string, number> = {
+      box: 3,
+      sphere: 3,
+      cylinder: 4,
+      cone: 3,
+      capsule: 4,
+      plane: 4,
+      torus: 4,
+      torusKnot: 6,
+      roundedBox: 5,
+      circle: 4,
+      ring: 6,
+      icosahedron: 1,
+      tetrahedron: 1,
+      dodecahedron: 1,
+      octahedron: 1,
+      teapot: 2,
+    };
+    if (
+      Object.prototype.hasOwnProperty.call(argc, kind) &&
+      args.length <= argc[kind] &&
+      args.every((n) => typeof n === 'number')
+    )
+      return this.solid(kind, x, y, z, args as number[], look);
+    const geometry = (await import('../engine3d/sections')).section(kind, args);
     this.signal.throwIfAborted();
-    if(geometry)return this.shape(geometry,x,y,z,look);
-    return (await graphics()).advancedSolid(this,kind,x,y,z,args,look);
+    if (geometry) return this.shape(geometry, x, y, z, look);
+    return (await graphics()).advancedSolid(this, kind, x, y, z, args, look);
   }
 
-  async adopt(object:unknown,clips?:unknown[]):Promise<Actor3D> {
-    if(object instanceof Actor3D)return this.copy(object);
-    if(object instanceof Node3D){
-      const {cloneTree}=await import('../engine3d/gltf');
-      const model=cloneTree(object,(clips??[]) as import('../engine3d/animation').Clip[]);
-      return this.add(new Actor3D(model.scene,model.clips));
+  async adopt(object: unknown, clips?: unknown[]): Promise<Actor3D> {
+    if (object instanceof Actor3D) return this.copy(object);
+    if (object instanceof Node3D) {
+      const { cloneTree } = await import('../engine3d/gltf');
+      const model = cloneTree(object, (clips ?? []) as import('../engine3d/animation').Clip[]);
+      return this.add(new Actor3D(model.scene, model.clips));
     }
-    if(object instanceof ArrayBuffer)return this.fromGLB(object);
-    const {convertObject}=await import('../engine3d/adopt');
+    if (object instanceof ArrayBuffer) return this.fromGLB(object);
+    const { convertObject } = await import('../engine3d/adopt');
     this.signal.throwIfAborted();
-    const model=convertObject(object,clips);
-    if(model)return this.add(new Actor3D(model.scene,model.clips)).shadows(true,true);
-    return (await graphics()).adopt(this,object,clips);
+    const model = convertObject(object, clips);
+    if (model) return this.add(new Actor3D(model.scene, model.clips)).shadows(true, true);
+    return (await graphics()).adopt(this, object, clips);
   }
 
   /** Native formats use Roar's own loader. Only use optional loaders for trusted files. */
-  async artwork(url:string,x=0,y=0,z=0,look:Look={},mode:'native'|'compatibility'='native'):Promise<Actor3D> {
-    if (/\.(glb|gltf|obj|stl|ply|fbx)$/i.test(url.split(/[?#]/)[0])) return this.model(url,x,y,z,{look});
-    const ext=url.split(/[?#]/)[0].split('.').pop()!.toLowerCase();
-    if(mode==='native'&&['3ds','md2','vtk','dae','3mf','amf','kmz','wrl','vrml','usd','usda','usdz'].includes(ext)){
-      const {parseArtwork}=await import('../engine3d/artwork');
-      const data=await fetchBytes(url,{signal:this.signal,maxBytes:64*1024*1024});
-      if(ext==='usd'&&new TextDecoder().decode(data.slice(0,8))==='PXR-USDC')
-        return (await graphics()).artwork(this,url,x,y,z,look);
-      const geo=await parseArtwork(ext,data);
+  async artwork(
+    url: string,
+    x = 0,
+    y = 0,
+    z = 0,
+    look: Look = {},
+    mode: 'native' | 'compatibility' = 'native',
+  ): Promise<Actor3D> {
+    if (/\.(glb|gltf|obj|stl|ply|fbx)$/i.test(url.split(/[?#]/)[0]))
+      return this.model(url, x, y, z, { look });
+    const ext = url.split(/[?#]/)[0].split('.').pop()!.toLowerCase();
+    if (
+      mode === 'native' &&
+      ['3ds', 'md2', 'vtk', 'dae', '3mf', 'amf', 'kmz', 'wrl', 'vrml', 'usd', 'usda', 'usdz'].includes(ext)
+    ) {
+      const { parseArtwork } = await import('../engine3d/artwork');
+      const data = await fetchBytes(url, { signal: this.signal, maxBytes: 64 * 1024 * 1024 });
+      if (ext === 'usd' && new TextDecoder().decode(data.slice(0, 8)) === 'PXR-USDC')
+        return (await graphics()).artwork(this, url, x, y, z, look);
+      const geo = await parseArtwork(ext, data);
       this.signal.throwIfAborted();
-      return this.shape(geo,x,y,z,look);
+      return this.shape(geo, x, y, z, look);
     }
-    return (await graphics()).artwork(this,url,x,y,z,look);
+    return (await graphics()).artwork(this, url, x, y, z, look);
   }
 
   /** Adopt triangle geometry as a native actor, with a fresh Roar material. */
@@ -1730,7 +1857,7 @@ export class Scene3D {
    * For advanced students: Roar's own 3D engine pieces (nodes, meshes, materials, lights).
    * Use add(obj) to turn any object you make into a Roar actor.
    */
-  async advanced(): Promise<{ engine: any; world: any; camera: any; renderer: any; add: (obj: any) => Actor3D }> {
+  async advanced() {
     engineModule ??= import('../engine3d/index');
     const engine = await engineModule;
     return {
@@ -1738,7 +1865,7 @@ export class Scene3D {
       world: this.world,
       camera: this.camera.cam,
       renderer: this.game.renderer,
-      add: (obj: any) => this.add(new Actor3D(obj)),
+      add: (obj: Node3D) => this.add(new Actor3D(obj)),
     };
   }
 
@@ -1796,7 +1923,7 @@ export class Scene3D {
 
   /** Smoothly change numbers, e.g. tween(gem, { y: 3, scale: 0 }, 0.4). */
   tween(target: object, to: Record<string, number>, seconds: number, opts?: TweenOptions): Tween {
-    const tw = new Tween(target as Record<string, any>, to, seconds, opts);
+    const tw = new Tween(target as Record<string, unknown>, to, seconds, opts);
     this.tweens.push(tw);
     return tw;
   }
@@ -1837,12 +1964,12 @@ export class Scene3D {
   }
 
   /** Animate from one set of values to another. */
-  fromTo(targets: Targets, fromVars: Record<string, any>, toVars: AnimVars): Playable {
+  fromTo(targets: Targets, fromVars: Record<string, unknown>, toVars: AnimVars): Playable {
     return this.motion.fromTo(targets, fromVars, toVars);
   }
 
   /** Set values instantly. */
-  set(targets: Targets, vars: Record<string, any>): void {
+  set(targets: Targets, vars: Record<string, unknown>): void {
     this.motion.set(targets, vars);
   }
 

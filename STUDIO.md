@@ -5,7 +5,7 @@
 From the repository root with Node 22 run `npm ci` then `npm run build`. Serve this folder using `py -m http.server 8080 --bind 127.0.0.1` on Windows or `python3 -m http.server 8080 --bind 127.0.0.1` on Linux or macOS.
 
 - [Shape studio](http://127.0.0.1:8080/studio.html) runs without optional assets. Drag to orbit, pause motion or toggle wireframe. Use Export mesh to save a shape as GLB, OBJ, STL, VTK or PLY. The experiment and live stage are animated displays so their mesh export controls are disabled.
-- After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](http://127.0.0.1:8080/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
+- After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](https://sukrudurak.github.io/roar-engine/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
 - Preparing the optional graphics modules generates TOOLS.md with 506 registered modules. The catalogue identifies related Roar operations for 30 modules. These are partial mappings. The other 476 entries still need individual assessment.
 
 Use a current WebGL 2 browser. Opening the HTML directly from a file manager can block module and shader loading. Stop the server with Ctrl+C.
@@ -196,11 +196,22 @@ These readers accept files up to 64 MiB with a maximum of 32 MiB for the selecte
 
 ## Optional compatibility pack
 
-The generated graphics folder must sit beside dist. The optional pack contains adapted Three.js 0.187.0 source and supporting libraries. It remains necessary for the full original add-on collection, the low-level node shading API and some specialised materials, controls and import options.
+The npm package contains the native engine. For additional features, download the [Roar extras ZIP](https://sukrudurak.github.io/roar-engine/roar-extras.zip) and [SHA-256 checksum](https://sukrudurak.github.io/roar-engine/roar-extras.zip.sha256). Use a pack matching your engine version. For a reproducible build, generate the pack from the same source revision as your engine using the steps below.
 
-To request the original implementation explicitly, use `await this.stage(0,0,0,{backend:'compatibility'})`, `await this.tool('compatibility/postprocessing/FilmPass')`, `await this.advancedSolid('compatibility/teapot',0,0,0,[1])` or `await this.artwork(url,0,0,0,{},'compatibility')`. Preserve both sides of a renderer-specific workflow together. The old Studio3D class in graphics/studio.js retains the compatibility renderer and original geometry constructors. Run `node graphics/enable.mjs` before packing if you require the original npm subpaths. It adds the corresponding exports to package.json.
+Extract the archive into your site's public `roar-extras/` directory. Keep the internal directory structure. In a bundled game, configure the trusted location once before using the optional methods.
 
-For static web deployment keep dist and atlas together if using lessons. Include graphics only if used. For bundled applications copy these optional assets so ../atlas/player.js and ../graphics/bridge.js resolve relative to the emitted 3D chunk. A simple way to preserve all paths is to serve the supplied folders directly. The editor's standalone exported player does not automatically include these folders.
+```js
+import { useRoarExtras } from 'roar-engine/3d';
+useRoarExtras(new URL('./roar-extras/', document.baseURI));
+```
+
+The location supplies executable modules. Only configure a directory you trust. Calling `useRoarExtras(null)` restores the default sibling folders beside dist. No remote scripts are downloaded automatically.
+
+ The optional pack contains adapted Three.js 0.187.0 source and supporting libraries. It remains necessary for the full original add-on collection, the low-level node shading API and some specialised materials, controls and import options.
+
+To request the original implementation explicitly, use `await this.stage(0,0,0,{backend:'compatibility'})`, `await this.tool('compatibility/postprocessing/FilmPass')`, `await this.advancedSolid('compatibility/teapot',0,0,0,[1])` or `await this.artwork(url,0,0,0,{},'compatibility')`. Preserve both sides of a renderer-specific workflow together. The old Studio3D class in graphics/studio.js retains the compatibility renderer and original geometry constructors. For legacy browser imports, run `node graphics/enable.mjs ./roar-extras/graphics/` and place the printed JSON in an import map before your modules. This leaves the installed npm package untouched. Bundlers can use equivalent aliases.
+
+For a local static site keep dist and atlas together if using lessons. Include graphics only if used. For bundled applications copy these optional assets so ../atlas/player.js and ../graphics/bridge.js resolve relative to the emitted 3D chunk. A simple way to preserve all paths is to serve the supplied folders directly. The editor's standalone exported player does not automatically include these folders.
 
 ### Advanced effects in a Roar scene
 
@@ -241,6 +252,8 @@ git -C .upstream/graphics sparse-checkout set src examples/jsm examples/models
 git -C .upstream/graphics checkout 6574ba78797f754e9527e05b3dbe8e20a6e63edd
 npm ci --prefix scripts/optional --ignore-scripts --legacy-peer-deps
 node scripts/optional/prepare.mjs
+node scripts/optional/pack.mjs
+node scripts/optional/verify-pack.mjs
 ```
 
 ## Verification

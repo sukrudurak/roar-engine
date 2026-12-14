@@ -14,7 +14,7 @@ const SETTINGS = new Set([
 
 const isElement = (t: any) => typeof HTMLElement !== 'undefined' && t instanceof HTMLElement;
 const list = (t: Targets): object[] => (Array.isArray(t) ? t : [t]);
-const props = (v: Record<string, any>) => Object.keys(v).filter((k) => !SETTINGS.has(k));
+const props = (v: Record<string, unknown>) => Object.keys(v).filter((k) => !SETTINGS.has(k));
 
 function value(v: any, i: number, t: object, all: object[], current: number): number {
   if (typeof v === 'function') v = v(i, t, all);
@@ -62,14 +62,14 @@ export class SceneMotion {
     return standIn(this.load(), (m) => m.fromTo(targets, fromVars, toVars));
   }
 
-  fromTo(targets: Targets, fromVars: Record<string, any>, toVars: AnimVars): Playable {
+  fromTo(targets: Targets, fromVars: Record<string, unknown>, toVars: AnimVars): Playable {
     if (this.motion) return this.motion.fromTo(targets, fromVars, toVars);
     const all = list(targets);
     if (!all.some(isElement)) this.setNow(all, fromVars);
     return standIn(this.load(), (m) => m.fromTo(targets, fromVars, toVars));
   }
 
-  set(targets: Targets, vars: Record<string, any>): void {
+  set(targets: Targets, vars: Record<string, unknown>): void {
     if (this.motion) return this.motion.set(targets, vars);
     const all = list(targets);
     if (all.some(isElement)) {
@@ -92,7 +92,7 @@ export class SceneMotion {
     this.motion?.tick(dt);
   }
 
-  private setNow(all: object[], vars: Record<string, any>): void {
+  private setNow(all: object[], vars: Record<string, unknown>): void {
     const keys = props(vars);
     all.forEach((t: any, i) => keys.forEach((k) => (t[k] = value(vars[k], i, t, all, Number(t[k]) || 0))));
   }

@@ -1,7 +1,7 @@
 /**
  * Camera and pointer controls: first person, fly and drag.
  * Downloaded only when a game calls scene.firstPerson(), scene.fly() or scene.drag().
- * @internal
+ * Used by the advanced 3D API.
  */
 import { Vec3 } from './math';
 import type { Camera, Node3D } from './scene';

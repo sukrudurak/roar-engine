@@ -41,7 +41,7 @@ export interface AnimVars {
   /** Spread over many targets: a number of seconds, or StaggerVars. */
   stagger?: number | StaggerVars;
   /** A list of steps, played one after another. */
-  keyframes?: Record<string, any>[];
+  keyframes?: Record<string, unknown>[];
   /** Move along a smooth path through these points, e.g. [{x:100,y:50},{x:200,y:0}]. */
   path?: Record<string, number>[];
   /** Turn to face the direction of the path (true, or an extra angle in degrees). */
@@ -53,7 +53,7 @@ export interface AnimVars {
   onUpdate?: (progress: number) => void;
   onRepeat?: () => void;
   onComplete?: () => void;
-  [prop: string]: any;
+  [prop: string]: unknown;
 }
 
 export interface TimelineVars extends Pick<AnimVars, 'repeat' | 'yoyo' | 'repeatDelay' | 'delay' | 'paused' | 'onStart' | 'onUpdate' | 'onRepeat' | 'onComplete'> {
@@ -116,7 +116,7 @@ function resolve(value: any, start: number): number {
   return parseFloat(s);
 }
 
-function propsOf(vars: Record<string, any>): string[] {
+function propsOf(vars: Record<string, unknown>): string[] {
   return Object.keys(vars).filter((k) => !RESERVED.has(k));
 }
 
@@ -266,7 +266,7 @@ export class Anim extends Playable {
   constructor(
     readonly target: Target,
     private vars: AnimVars,
-    private fromVars?: Record<string, any>,
+    private fromVars?: Record<string, unknown>,
   ) {
     super();
     this.duration = vars.duration ?? 0.5;
@@ -396,12 +396,12 @@ export class Timeline extends Playable {
   }
 
   /** Animate targets from one set of values to another. */
-  fromTo(targets: Targets, fromVars: Record<string, any>, toVars: AnimVars, position?: Position): this {
+  fromTo(targets: Targets, fromVars: Record<string, unknown>, toVars: AnimVars, position?: Position): this {
     return this.add(build(targets, { ...this.defaults, ...toVars }, 'fromTo', fromVars), position, toVars.delay);
   }
 
   /** Set values instantly at a point in the timeline. */
-  set(targets: Targets, vars: Record<string, any>, position?: Position): this {
+  set(targets: Targets, vars: Record<string, unknown>, position?: Position): this {
     return this.add(build(targets, { ...vars, duration: 0 }), position);
   }
 
@@ -497,15 +497,15 @@ function staggerOffsets(count: number, s: number | StaggerVars): number[] {
 }
 
 /** Values can be functions: (index, target, allTargets) => value — a different value for each target. */
-function perTarget(vars: Record<string, any> | undefined, i: number, t: Target, all: Target[]): any {
+function perTarget(vars: Record<string, unknown> | undefined, i: number, t: Target, all: Target[]): any {
   if (!vars) return vars;
-  const out: Record<string, any> = {};
+  const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(vars)) out[k] = typeof v === 'function' && !RESERVED.has(k) ? v(i, t, all) : v;
   return out;
 }
 
 /** @internal Make the right kind of animation for targets and vars. */
-export function build(targets: Targets, vars: AnimVars, mode: 'to' | 'from' | 'fromTo' = 'to', fromVars?: Record<string, any>): Playable {
+export function build(targets: Targets, vars: AnimVars, mode: 'to' | 'from' | 'fromTo' = 'to', fromVars?: Record<string, unknown>): Playable {
   const list = Array.isArray(targets) ? targets : [targets];
 
   // Many targets + stagger → a small timeline.
@@ -532,8 +532,8 @@ export function build(targets: Targets, vars: AnimVars, mode: 'to' | 'from' | 'f
 
   if (mode === 'from') {
     // Start from vars, end where the target is now.
-    const startVals: Record<string, any> = {};
-    const endVals: Record<string, any> = {};
+    const startVals: Record<string, unknown> = {};
+    const endVals: Record<string, unknown> = {};
     for (const k of propsOf(vars)) {
       startVals[k] = vars[k];
       endVals[k] = read(target, k);
@@ -570,12 +570,12 @@ export class Motion {
   }
 
   /** Animate from one set of values to another. */
-  fromTo(targets: Targets, fromVars: Record<string, any>, toVars: AnimVars): Playable {
+  fromTo(targets: Targets, fromVars: Record<string, unknown>, toVars: AnimVars): Playable {
     return this.start(build(targets, toVars, 'fromTo', fromVars), toVars.delay, toVars.paused);
   }
 
   /** Set values straight away. */
-  set(targets: Targets, vars: Record<string, any>): void {
+  set(targets: Targets, vars: Record<string, unknown>): void {
     build(targets, { ...vars, duration: 0 }).renderTotal(0);
   }
 
