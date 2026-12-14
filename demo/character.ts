@@ -77,14 +77,23 @@ class Course extends Scene3D {
     const hero = (this.hero = await this.model('./models/rig/t-pose-hero-rigged.glb', 0, 0.02, 5));
     const parcel = this.box(-10, 0.19, 4.4, { x: 0.42, y: 0.38, z: 0.32 }, { color: '#ffac59' });
     const cart = this.box(-15, 0.69, 4.2, { x: 0.96, y: 1.38, z: 0.7 }, { color: '#48b7ab' });
+    const parcelBody = await parcel.physics({ density: 80, fixedRotation: true, bounce: 0, damping: 1 });
+    const cartBody = await cart.physics({ density: 36, fixedRotation: true, bounce: 0, damping: 2 });
+    await block(-15, 0.55, 1.3, 3.6, 1.1, 0.22, '#bb7252');
     const seat = this.box(-20, 0.23, 4.5, { x: 0.9, y: 0.46, z: 0.68 }, { color: '#5498ed' });
     this.box(-20, 0.76, 4.16, { x: 0.9, y: 0.76, z: 0.09 }, { color: '#4275bc' });
     const door = this.box(-25, 1, 4.45, { x: 1.1, y: 2, z: 0.08 }, { color: '#ff985a' });
     for (const x of [-25.62, -24.38])
       this.box(x, 1.04, 4.45, { x: 0.13, y: 2.08, z: 0.18 }, { color: '#87a9cd' });
     const actions = (this.actions = new CharacterInteractions(hero, [
-      { kind: 'carry', object: parcel, width: 0.42 },
-      { kind: 'push', object: cart, width: 0.96, depth: 0.7 },
+      { kind: 'carry', object: parcel, width: 0.42, attach: () => world.grab(hero, parcel) },
+      {
+        kind: 'push',
+        object: cart,
+        width: 0.96,
+        depth: 0.7,
+        attach: () => world.grab(hero, cart, { mode: 'drag' }),
+      },
       { kind: 'seat', object: seat },
       { kind: 'door', object: door, width: 1.1, radius: 1.4 },
     ]));
@@ -163,7 +172,10 @@ class Course extends Scene3D {
             this.chase.blocked ? 'obstructed' : this.zoom + ' m',
           ].join(' · ');
       el('state').textContent =
-        motor.state + (motor.wall ? ' · wall' : '') + (motor.ceiling ? ' · ceiling' : '');
+        motor.state +
+        (motor.balance < 0.85 ? ' · stumbling' : '') +
+        (motor.wall ? ' · wall' : '') +
+        (motor.ceiling ? ' · ceiling' : '');
       (el('energy') as HTMLMeterElement).value = motor.stamina;
     };
     el('view').onclick = () => {
@@ -180,8 +192,8 @@ class Course extends Scene3D {
       'Walk forward holding F to vault the orange rail and climb the mint ledge.',
       'Walk to the ladder. Hold F to rise or G to descend. Walk forward at the top to step off.',
       'Walk into the blue pool. Hold G to dive. Release to float back up.',
-      'Press H to lift the orange parcel. Walk and turn, then press H again to put it down.',
-      'Press H to grip the crate. Use W to push or S to pull. Press H to release.',
+      'Press H to lift the parcel. Walk with its weight, then press H again to drop it.',
+      'Press H to grip the crate. Push with W up to the barrier. Pull with S and release with H.',
       'Press H to sit on the bench. Press H again to stand.',
       'Press H to swing the door open. Press H again to close it.',
     ];
@@ -191,6 +203,8 @@ class Course extends Scene3D {
       actions.reset();
       parcel.moveTo(-10, 0.19, 4.4).ry = 0;
       cart.moveTo(-15, 0.69, 4.2);
+      parcelBody.setVelocity(0, 0, 0);
+      cartBody.setVelocity(0, 0, 0);
       this.poses.reset();
       hero.ry = 180;
       this.yaw = 180;
@@ -209,6 +223,13 @@ class Course extends Scene3D {
     if (!this.motor) return;
     this.poses.restore();
     const input = this.input;
+    if (input.wasPressed('KeyJ') && this.motor.grounded && !this.actions.current) {
+      this.motor.stagger(
+        -Math.sin((this.hero.ry * Math.PI) / 180) * 4,
+        -Math.cos((this.hero.ry * Math.PI) / 180) * 4,
+      );
+      this.chase.shake(0.045, 0.22);
+    }
     if (input.wasPressed('KeyH')) el('interact').click();
     this.turntable.ry += 25 * dt;
     if (!this.first) {

@@ -1,12 +1,15 @@
 import { DEG, Vec3 } from '../engine3d/math';
 import type { Actor3D, Vec3Like } from './Actor3D';
 
+import type { PhysicalGrip } from './physics3d';
+
 type Prop = Pick<Actor3D, 'x' | 'y' | 'z' | 'ry'>;
+type Hold = { attach?: () => PhysicalGrip | undefined };
 type Target = { object: Prop; radius?: number };
 export type InteractionTarget = Target &
   (
-    | { kind: 'carry'; width: number; hands?: 'both' | 'left' | 'right' }
-    | { kind: 'push'; width: number; depth: number }
+    | (Hold & { kind: 'carry'; width: number; hands?: 'both' | 'left' | 'right' })
+    | (Hold & { kind: 'push'; width: number; depth: number })
     | { kind: 'seat' }
     | { kind: 'door'; width: number; angle?: number }
   );
@@ -24,10 +27,11 @@ const offset = (p: Vec3Like, yaw: number, side: number, up: number, front: numbe
   );
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
-/** Kinematic, world-space props. Call update after moving the character. */
+/** World-space props with optional dynamic grips. Call update after moving the character. */
 export class CharacterInteractions {
   private targets: InteractionTarget[] = [];
   private open = new Set<Prop>();
+  private hold?: PhysicalGrip;
   private active?: InteractionTarget;
   private start = new Vec3();
   private origin = new Vec3();
@@ -95,13 +99,21 @@ export class CharacterInteractions {
   use() {
     if (this.active?.kind === 'door') return false;
     if (this.active) {
-      if (this.active.kind === 'carry') this.active.object.y = this.start.y;
+      if (this.hold) {
+        this.hold.release();
+        this.hold = undefined;
+      } else if (this.active.kind === 'carry') this.active.object.y = this.start.y;
       if (this.active.kind === 'seat') this.leaveSeat();
       this.active = undefined;
       return true;
     }
     const t = this.nearby;
     if (!t) return false;
+    if ('attach' in t && t.attach) {
+      const hold = t.attach();
+      if (!hold?.active) return false;
+      this.hold = hold;
+    }
     this.start.copy(t.object);
     this.origin.copy(this.actor);
     this.yaw = t.object.ry;
@@ -123,7 +135,10 @@ export class CharacterInteractions {
   }
   /** Cancel unfinished movement before a teleport. Completed door swings are preserved. */
   reset() {
-    if (this.active) {
+    if (this.hold) {
+      this.hold.release();
+      this.hold = undefined;
+    } else if (this.active) {
       if (this.active.kind === 'seat') this.leaveSeat();
       const p = this.active.object;
       p.x = this.start.x;
@@ -135,6 +150,10 @@ export class CharacterInteractions {
   }
   update(dt: number): InteractionPose | undefined {
     if (!Number.isFinite(dt) || dt < 0 || dt > 1) throw RangeError('Invalid interaction time');
+    if (this.hold && !this.hold.active) {
+      this.active = undefined;
+      this.hold = undefined;
+    }
     const t = this.active;
     if (!t) {
       if (this.fading) {
@@ -150,20 +169,24 @@ export class CharacterInteractions {
     const weight = smooth(Math.min(1, this.elapsed / this.blend));
     const pose: InteractionPose = { kind: t.kind, weight };
     if (t.kind === 'carry') {
-      const side = t.hands === 'left' ? 0.2 : t.hands === 'right' ? -0.2 : 0;
-      const goal = offset(a, yaw, side, 1.05, 0.42);
-      const at = this.start.clone().lerp(goal, weight);
-      p.x = at.x;
-      p.y = at.y;
-      p.z = at.z;
-      p.ry =
-        this.yaw +
-        (Math.atan2(Math.sin(yaw - this.yaw * DEG), Math.cos(yaw - this.yaw * DEG)) * weight) / DEG;
+      if (!this.hold) {
+        const side = t.hands === 'left' ? 0.2 : t.hands === 'right' ? -0.2 : 0;
+        const goal = offset(a, yaw, side, 1.05, 0.42);
+        const at = this.start.clone().lerp(goal, weight);
+        p.x = at.x;
+        p.y = at.y;
+        p.z = at.z;
+        p.ry =
+          this.yaw +
+          (Math.atan2(Math.sin(yaw - this.yaw * DEG), Math.cos(yaw - this.yaw * DEG)) * weight) / DEG;
+      }
       if (t.hands !== 'right') pose.left = offset(p, p.ry * DEG, t.width / 2, 0, 0);
       if (t.hands !== 'left') pose.right = offset(p, p.ry * DEG, -t.width / 2, 0, 0);
     } else if (t.kind === 'push') {
-      p.x = this.start.x + a.x - this.origin.x;
-      p.z = this.start.z + a.z - this.origin.z;
+      if (!this.hold) {
+        p.x = this.start.x + a.x - this.origin.x;
+        p.z = this.start.z + a.z - this.origin.z;
+      }
       const span = Math.min(0.23, t.width * 0.4);
       pose.left = offset(p, yaw, span, 0, -t.depth / 2);
       pose.right = offset(p, yaw, -span, 0, -t.depth / 2);

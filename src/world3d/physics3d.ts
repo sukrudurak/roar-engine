@@ -3,6 +3,7 @@
  * or actor.physics(), so only physics games pay for it. Units are metres (1 unit = 1 m), gravity −9.81.
  * @internal
  */
+import { makeGrip } from './physicalGrip';
 import { makeCharacter } from './characterPhysics';
 import type { Camera3D } from './Camera3D';
 import type { AnimationController } from './AnimationController';
@@ -13,6 +14,27 @@ import { worldBox, type Actor3D, type Vec3Like } from './Actor3D';
 import type { Scene3D } from './Scene3D';
 import { makeCar, makeJoint, type CarOptions, type Joint3D, type Joint3DOptions, type JointKind, type VehicleEntry } from './joints3d';
 export type { CarOptions, Car3D, Joint3D, Joint3DOptions, JointKind } from './joints3d';
+
+export interface GripOptions {
+  /** Drag keeps gravity and moves only horizontally. */
+  mode?: 'carry' | 'drag';
+  /** Carry target relative to the character's feet in metres. */
+  height?: number;
+  distance?: number;
+  side?: number;
+  /** Maximum object mass in kg and maximum reach in metres. */
+  capacity?: number;
+  reach?: number;
+  /** Maximum force in newtons. */
+  force?: number;
+}
+
+export interface PhysicalGrip {
+  readonly active: boolean;
+  readonly mass: number;
+  readonly speedScale: number;
+  release(): void;
+}
 
 let ready: Promise<void> | undefined;
 export function initPhysics3D(): Promise<void> {
@@ -103,6 +125,10 @@ export interface PhysicsCharacter {
   readonly ceiling: boolean;
   readonly stamina: number;
   readonly impact: number;
+  /** Remaining footing, from zero (off balance) to one (steady). */
+  readonly balance: number;
+  /** Apply a horizontal change in speed in metres per second. */
+  stagger(x: number, z: number): void;
   readonly height: number;
   /** Hold until the next input. Jump is edge-triggered. */
   move(input: CharacterInput): void;
@@ -158,6 +184,8 @@ export interface Body3D {
 
 /** The physics world of a scene. */
 export interface PhysicsWorld3D {
+  /** Begin a physical hold. Returns undefined when too heavy, already held or out of reach. */
+  grab(actor: Actor3D, object: Actor3D, options?: GripOptions): PhysicalGrip | undefined;
   /** Attach an upright capsule to a feet-origin actor. */
   character(actor: Actor3D, options?: CharacterOptions): PhysicsCharacter;
   gravity: number;
@@ -198,6 +226,35 @@ export class World3D implements PhysicsWorld3D {
     this.characters.set(actor, entry);
     this.byCollider.set(entry.collider.handle, actor);
     return entry.handle;
+  }
+
+  private grips = new Map<Actor3D, NonNullable<ReturnType<typeof makeGrip>>>();
+
+  grab(actor: Actor3D, object: Actor3D, options: GripOptions = {}) {
+    const character = this.characters.get(actor), target = this.entries.get(object);
+    if (!character || !actor.alive || !object.alive || target?.type !== 'dynamic' || target.collider.isSensor())
+      throw Error('A grip needs a live character and a dynamic solid in the same world');
+    if (this.grips.has(actor) || this.grips.has(object)) return;
+    const hold = makeGrip(actor, object, target.body, options, () => {
+      this.grips.delete(actor);
+      this.grips.delete(object);
+      character.load = 1;
+    });
+    if (!hold) return;
+    const from = new Vec3(actor.x, actor.y + Math.min(1.05, character.handle.height * 0.7), actor.z);
+    const delta = new Vec3().copy(target.body.translation()).sub(from);
+    const hit = delta.length() > 1e-5 && this.world.castRay(
+      new RAPIER.Ray(from, delta), 1, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined, character.collider, undefined, other => other.handle !== target.collider.handle,
+    );
+    if (hit) {
+      hold.handle.release();
+      return;
+    }
+    character.load = hold.handle.speedScale;
+    this.grips.set(actor, hold);
+    this.grips.set(object, hold);
+    return hold.handle;
   }
 
   private events = new RAPIER.EventQueue(true);
@@ -373,6 +430,7 @@ export class World3D implements PhysicsWorld3D {
   }
 
   remove(actor: Actor3D): void {
+    this.grips.get(actor)?.handle.release();
     const character = this.characters.get(actor);
     if (character) {
       this.byCollider.delete(character.collider.handle);
@@ -415,6 +473,7 @@ export class World3D implements PhysicsWorld3D {
     });
     while (this.acc >= STEP) {
       for (const v of this.vehicles) v.ctrl.updateVehicle(STEP);
+      for (const [owner, grip] of this.grips) if (owner === grip.actor) grip.tick(STEP, this.gravity);
       this.world.step(this.events);
       for (const [actor, character] of this.characters) {
         if (!actor.alive) this.remove(actor);
