@@ -71,3 +71,134 @@ test('the game can still move a body itself, and kinematic bodies follow the act
   assert.equal(lift.y, 31, 'kinematic actor stays where the code puts it');
   w.dispose();
 });
+
+async function course(floor=true) {
+  const w=await makePhysics3D({world:new Scene(),terrainInfo:()=>undefined,groundAt:()=>floor?0:null} as never);
+  function box(x:number,y:number,z:number,sx:number,sy:number,sz:number,moving=false){
+    const a=new Actor3D(new Mesh(shapes.box(sx,sy,sz),new StandardMaterial()));
+    a.moveTo(x,y,z);a.shapeInfo={kind:'box',x:sx,y:sy,z:sz};
+    w.add(a,{type:moving?'kinematic':'static'});
+    return a;
+  }
+  const actor=ball(0.1,0,0.02,0);
+  const step=(n=1)=>{for(let i=0;i<n;i++)w.step(1/60)};
+  return {w,actor,box,step};
+}
+
+test('Capsule slides along walls and can only stand when there is headroom',async()=>{
+  const {w,actor,box,step}=await course();
+  box(1,1,0,0.2,2,12);
+  const c=w.character(actor);
+  step(5);
+  assert.ok(c.grounded);
+  c.move({x:1,z:1});step(40);
+  assert.ok(c.wall && actor.x<0.62 && actor.z>1.25,JSON.stringify([c.wall,actor.x,actor.z]));
+  c.move({crouch:true});step();
+  const roof=box(actor.x,1.45,actor.z,2,0.2,2);
+  step(2);c.move({});step(2);
+  assert.ok(c.crouched);
+  w.remove(roof);step(3);
+  assert.ok(!c.crouched);
+  c.remove();c.remove();
+  assert.equal(actor.physicsDriven,false);
+  assert.throws(()=>c.move({}));
+  w.dispose();
+});
+
+test('Capsule stops at a ceiling, lands once and recovers sprint stamina',async()=>{
+  const {w,actor,box,step}=await course();
+  const impacts:number[]=[];
+  const c=w.character(actor,{stamina:0.2,onLand:v=>impacts.push(v)});
+  box(0,2.25,0,6,0.2,6);step(6);
+  c.move({jump:true});
+  let bumped=false;
+  for(let i=0;i<60;i++){step();bumped ||=c.ceiling;assert.ok(actor.y<0.37)}
+  assert.ok(bumped&&c.grounded);
+  assert.equal(impacts.length,1);
+  assert.ok(impacts[0]>1);
+  c.move({z:1,sprint:true});step(6);
+  assert.equal(c.state,'sprint');
+  step(9);assert.equal(c.state,'walk');
+  c.move({});step(30);assert.equal(c.stamina,0.2);
+  w.dispose();
+});
+
+test('Capsule climbs a small step, rejects a tall one and snaps down',async()=>{
+  const {w,actor,box,step}=await course();
+  box(0,0.08,1.5,3,0.16,1.5);
+  box(0,0.6,4,3,1.2,0.4);
+  const c=w.character(actor,{snap:0.22});step(5);
+  c.move({z:1});step(30);
+  assert.ok(actor.y>0.15&&actor.z>1,JSON.stringify([actor.y,actor.z]));
+  step(32);
+  assert.ok(c.grounded&&actor.y<0.05);
+  step(30);assert.ok(actor.z<3.55&&actor.z>3.3);
+  w.dispose();
+});
+
+test('Moving platforms rotate the foot anchor and impart take-off velocity',async()=>{
+  const {w,actor,box,step}=await course(false);
+  const lift=box(0,-0.1,0,5,0.2,5,true);
+  actor.x=1;
+  const c=w.character(actor);step(6);
+  for(let i=0;i<30;i++){lift.ry+=3;step()}
+  assert.ok(Math.abs(actor.x)<0.08&&Math.abs(actor.z+1)<0.08,JSON.stringify([actor.x,actor.y,actor.z]));
+  lift.x+=0.04;step();
+  const start=actor.x;
+  lift.x+=0.04;c.move({jump:true});step(5);
+  assert.ok(actor.x>start+0.14&&!c.grounded,JSON.stringify([actor.x,actor.y,c.state]));
+  w.dispose();
+});
+
+import { Camera3D } from '../src/world3d/Camera3D';
+
+test('Coyote time allows one late jump and input buffered before landing launches once',async()=>{
+  const {w,actor,box,step}=await course(false);
+  const ledge=box(0,-0.1,0,3,0.2,3);
+  const c=w.character(actor);
+  step(4);w.remove(ledge);step(3);
+  assert.equal(c.state,'fall');
+  c.move({jump:true});step();assert.equal(c.state,'jump');
+  c.move({});step(5);
+  actor.moveTo(0,0.16,0);
+  box(0,-0.1,0,3,0.2,3);step(7);
+  c.move({jump:true});step(8);
+  assert.ok(c.state==='jump'&&actor.y>0.05,JSON.stringify([c.state,actor.y]));
+  step(75);assert.ok(c.grounded);
+  w.dispose();
+});
+
+test('Lift carries a capsule vertically, camera modes respect crouching and removal is safe',async()=>{
+  const {w,actor,box,step}=await course(false);
+  const lift=box(0,-0.1,0,4,0.2,4,true);
+  assert.throws(()=>w.character(actor,{radius:-1}));
+  const c=w.character(actor);
+  const camera=new Camera3D(1);
+  step(6);
+  for(let i=0;i<30;i++){lift.y+=0.02;step()}
+  assert.ok(Math.abs(actor.y-0.61)<0.025, String(actor.y));
+  c.view(camera,'third',0);assert.equal(camera.z,-4);
+  c.move({crouch:true});step();c.view(camera,'first',0);
+  assert.equal(camera.z,0);assert.ok(Math.abs(camera.y-actor.y-0.968)<1e-5);
+  w.remove(lift);step();actor.alive=false;step();
+  assert.throws(()=>c.move({}));
+  w.dispose();
+});
+
+test('Character remains still at rest, ignores sensors and releases its body with the world',async()=>{
+  const {w,actor,step}=await course();
+  const zone=ball(1,0,1,1);
+  w.add(zone,{type:'static',sensor:true});
+  const c=w.character(actor);
+  step(120);
+  assert.ok(Math.hypot(actor.x,actor.z)<0.002);
+  assert.throws(()=>w.character(actor));
+  c.move({z:1});step(50);
+  assert.ok(actor.z>2.2);
+  w.paused=true;
+  const z=actor.z;step(5);
+  assert.equal(actor.z,z);
+  w.dispose();
+  assert.equal(actor.physicsDriven,false);
+  assert.throws(()=>c.move({}));
+});

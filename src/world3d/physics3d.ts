@@ -3,6 +3,9 @@
  * or actor.physics(), so only physics games pay for it. Units are metres (1 unit = 1 m), gravity −9.81.
  * @internal
  */
+import { makeCharacter } from './characterPhysics';
+import type { Camera3D } from './Camera3D';
+import type { AnimationController } from './AnimationController';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { quat, Vec3 } from '../engine3d/math';
 import { Geometry, Line, LineMaterial, Mesh } from '../engine3d/scene';
@@ -15,6 +18,48 @@ let ready: Promise<void> | undefined;
 export function initPhysics3D(): Promise<void> {
   ready ??= RAPIER.init();
   return ready;
+}
+
+export type CharacterState = 'idle' | 'walk' | 'sprint' | 'crouch' | 'jump' | 'fall' | 'land';
+export interface CharacterInput {
+  /** World direction. Magnitudes above one are normalised. */
+  x?: number;
+  z?: number;
+  jump?: boolean;
+  crouch?: boolean;
+  sprint?: boolean;
+}
+export interface CharacterOptions {
+  radius?: number;
+  height?: number;
+  crouchHeight?: number;
+  speed?: number;
+  sprintSpeed?: number;
+  jumpHeight?: number;
+  stepHeight?: number;
+  snap?: number;
+  slope?: number;
+  /** Grace windows and sprint capacity are in seconds. */
+  coyoteTime?: number;
+  jumpBuffer?: number;
+  stamina?: number;
+  onLand?: (impactSpeed: number) => void;
+}
+export interface PhysicsCharacter {
+  readonly state: CharacterState;
+  readonly grounded: boolean;
+  readonly crouched: boolean;
+  readonly wall: boolean;
+  readonly ceiling: boolean;
+  readonly stamina: number;
+  readonly impact: number;
+  readonly height: number;
+  /** Hold until the next input. Jump is edge-triggered. */
+  move(input: CharacterInput): void;
+  animate(controller: AnimationController, states: Partial<Record<CharacterState, string>>): void;
+  /** Position a camera along a yaw in degrees, with zero looking towards positive Z. */
+  view(camera: Camera3D, mode: 'first' | 'third', yaw: number, distance?: number): void;
+  remove(): void;
 }
 
 export interface Physics3DOptions {
@@ -62,6 +107,8 @@ export interface Body3D {
 
 /** The physics world of a scene. */
 export interface PhysicsWorld3D {
+  /** Attach an upright capsule to a feet-origin actor. */
+  character(actor: Actor3D, options?: CharacterOptions): PhysicsCharacter;
   gravity: number;
   paused: boolean;
   /** Show every collision shape as green lines. */
@@ -91,6 +138,17 @@ export type ShapeInfo =
 
 export class World3D implements PhysicsWorld3D {
   readonly world: RAPIER.World;
+  private characters = new Map<Actor3D, ReturnType<typeof makeCharacter>>();
+
+  character(actor: Actor3D, options: CharacterOptions = {}): PhysicsCharacter {
+    if (!actor.alive || actor.physicsDriven || this.entries.has(actor) || actor.body || actor.gravity)
+      throw Error('Expected a live actor without a body or gravity');
+    const entry = makeCharacter(this.world, actor, options, () => this.remove(actor));
+    this.characters.set(actor, entry);
+    this.byCollider.set(entry.collider.handle, actor);
+    return entry.handle;
+  }
+
   private events = new RAPIER.EventQueue(true);
   private entries = new Map<Actor3D, Entry>();
   private byCollider = new Map<number, Actor3D | null>();
@@ -264,6 +322,12 @@ export class World3D implements PhysicsWorld3D {
   }
 
   remove(actor: Actor3D): void {
+    const character = this.characters.get(actor);
+    if (character) {
+      this.byCollider.delete(character.collider.handle);
+      this.characters.delete(actor);
+      character.dispose();
+    }
     const e = this.entries.get(actor);
     if (!e) return;
     this.byCollider.delete(e.collider.handle);
@@ -301,6 +365,10 @@ export class World3D implements PhysicsWorld3D {
     while (this.acc >= STEP) {
       for (const v of this.vehicles) v.ctrl.updateVehicle(STEP);
       this.world.step(this.events);
+      for (const [actor, character] of this.characters) {
+        if (!actor.alive) this.remove(actor);
+        else character.tick(STEP);
+      }
       this.acc -= STEP;
       this.events.drainCollisionEvents((h1, h2, started) => {
         if (!started) return;
@@ -328,6 +396,7 @@ export class World3D implements PhysicsWorld3D {
   }
 
   dispose(): void {
+    for (const actor of this.characters.keys()) this.remove(actor);
     this.debug(false);
     for (const a of this.entries.keys()) a.physicsDriven = false;
     this.world.free();

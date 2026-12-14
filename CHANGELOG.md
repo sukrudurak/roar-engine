@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Use the optional 3D physics world to control a capsule character. Try the Character course for sliding, steps, moving platforms, crouching, sprinting and camera switching.
 - Save movement settings in Rig Studio and load them in the terrain demo. The locomotion controller supports foot locking, moving surfaces, turns, jumps and path warping.
 - Layer procedural walking, foot placement, breathing, gaze, hand targets, joint limits and damped motion over clips. Try Procedural terrain walk in the Rig demo.
 - Pose skinned characters in Rig Studio, record poses as keys, edit a bone mask and transfer clips between compatible animated GLB models.

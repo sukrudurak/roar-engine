@@ -378,6 +378,31 @@ async function run(name, launcher, contextOpts, base) {
       check(await page.evaluate(() => window.roarGame.scene.heroes.every(({actor})=>
         Math.abs(actor.y-window.roarGame.scene.groundAt(actor.x,actor.z))<0.0001)), 'both characters pivot, jump and return to terrain');
 
+      await page.goto(base + '/character.html');
+      await page.waitForFunction(() => window.roarGame?.scene?.motor?.grounded);
+      await page.keyboard.down('Shift');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'sprint');
+      await page.keyboard.up('Shift');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 0.28);
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < -2.2 && window.roarGame.scene.motor.wall);
+      await page.keyboard.down('c');
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < -2.92);
+      await page.keyboard.up('w');
+      await page.keyboard.up('c');
+      await page.click('#view');
+      await page.waitForFunction(() => !window.roarGame.scene.hero.visible);
+      check(await page.evaluate(() => window.roarGame.scene.motor.crouched), 'character sprints up steps and stays crouched under the beam');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < -4 && !window.roarGame.scene.motor.crouched);
+      await page.keyboard.up('w');
+      await page.click('#view');
+      await page.waitForFunction(() => window.roarGame.scene.hero.visible);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'jump');
+      await page.waitForFunction(() => window.roarGame.scene.motor.grounded);
+      check(await page.locator('#impact').textContent() !== 'Ready', 'camera switches, jump and landing work in the character course');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

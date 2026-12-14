@@ -76,7 +76,7 @@ check(v.out.trim() === 'same', `VERSION matches the package version (${v.out.tri
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
 import { readAnimationProject, saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
-import { AnimationController, type AnimationMarker, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
+import { AnimationController, type AnimationMarker, type PhysicsCharacter, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
 class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } update(dt: number) { this.input.axisX() * dt; } }
 class World extends Scene3D {
   async create() {
@@ -92,6 +92,11 @@ class World extends Scene3D {
       const data = readAnimationProject(saveAnimationProject({ version: 1, entry: "idle", states: { idle: { clip } } }));
       (await prepareAnimationProject(actor, data)).start();
       const movement = new AnimationController(actor, { walk: { clip } }).play('walk');
+      const motor: PhysicsCharacter = (await this.physics()).character(actor, { onLand: speed => console.log(speed.toFixed(2)) });
+      motor.animate(movement, { walk: 'walk' });
+      motor.move({ x: 1, jump: true });
+      motor.view(this.camera, 'third', 180);
+      motor.remove();
       movement.playLayer('arm', { clip, bones: [rig.bones[0]] }).setLayerWeight('arm', 0.5);
       const elapsed: number | undefined = movement.layerTime('arm');
       movement.stopLayer('arm');

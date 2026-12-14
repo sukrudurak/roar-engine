@@ -601,3 +601,42 @@ hero.onUpdate = dt => {
 - The controller samples a height field at intervals of up to 5 cm. It distinguishes isolated steps from sustained slopes. A gap or excessive rise blocks grounded travel. Use a physics controller for walls, ceilings or other collision geometry.
 - Call `mover.warpTo(x, z, seconds)` for a straight approach. Pass a fourth argument such as `t => ({ x: 0.1 * Math.sin(Math.PI * t), z: t * t })` to rotate and scale a curved root path onto the destination. The callback samples cumulative horizontal displacement at a phase from 0 to 1. The path needs non-zero net travel. An obstruction cancels the warp. Avoid applying the original clip's root movement twice.
 - The project stores settings only. Game code supplies the bone mapping, ground sampler, movement input and any warp path. Existing projects without settings use the defaults.
+
+### Drive a character through a physics scene
+
+Run `npm run dev` and open **Character course** from Roar Rig or 3D Physics. Use WASD or the arrow keys to move, Shift to sprint, C to crouch, Space to jump and Q or E to turn the camera. Try the steps, low beam and rotating platform. The view button switches between first and third person.
+
+Use `world.character()` when you want an upright capsule that collides with the physics world. The actor's origin must be at its feet. Set up ground and obstacles first. The controller owns movement and gravity, so use an actor without a separate physics body, built-in gravity or another movement controller.
+
+```ts
+import { Scene3D, type PhysicsCharacter } from 'roar-engine/3d';
+
+class WalkScene extends Scene3D {
+  player?: PhysicsCharacter;
+  async create() {
+    this.ground(30);
+    const world = await this.physics();
+    const hero = await this.model('./models/rig/t-pose-hero-rigged.glb', 0, 0.02, 4);
+    this.player = world.character(hero, {
+      height: 1.72, radius: 0.3, crouchHeight: 1.17,
+      stepHeight: 0.28, snap: 0.16, slope: 48,
+      onLand: speed => console.log('Landing speed', speed)
+    });
+    hero.onUpdate = () => this.player?.view(this.camera, 'third', 180);
+  }
+  update() {
+    this.player?.move({
+      x: this.input.axisX(), z: this.input.axisY(),
+      sprint: this.input.isDown('ShiftLeft'),
+      crouch: this.input.isDown('KeyC'),
+      jump: this.input.isDown('Space') || this.input.wasPressed('Space')
+    });
+  }
+}
+```
+
+- The fixed physics step consumes the most recent input. Directions are world-space and diagonal travel is normalised. Movement slides along walls and ignores sensors. Crouching changes the collision height and standing waits for headroom. Adjust the visual pose separately as shown in the course.
+- Dimensions use metres and the slope limit uses degrees. The default jump buffer remembers an early press for 0.12 seconds. Coyote time permits a jump within 0.1 seconds of leaving a ledge. Holding jump does not repeat it. Sprint stamina defaults to three seconds and recharges at half speed.
+- Give lifts and turntables kinematic bodies. The controller tracks the supporting body's local contact position and carries that movement into take-off. The actor stays upright. Platform rotation moves its position without forcing a new facing.
+- Read `grounded`, `wall`, `ceiling`, `crouched`, `stamina` and `state`. Use `onLand` to capture downward impact speed even when several physics steps run in one frame. Use `player.animate(controller, { idle: 'Idle', walk: 'Walk', sprint: 'Run' })` to map movement states to existing animation states.
+- Call `view(camera, 'first', yaw)` for eye level or `view(camera, 'third', yaw, distance)` for a trailing camera. Hide the model yourself in first person if needed. The camera uses a fixed offset and does not avoid scenery. Call `remove()` to detach the controller.
