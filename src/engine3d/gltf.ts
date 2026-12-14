@@ -2,7 +2,7 @@ import { finish } from './finish';
 /**
  * Roar's own glTF 2.0 / GLB loader (downloaded only when a game loads a model).
  * Reads meshes, materials, pictures, vertex colours, node trees, skins and animations.
- * @internal
+ * Used by the advanced 3D API.
  */
 import { mat4, Vec3, type Mat4 } from './math';
 import { Geometry, AmbientLight, HemisphereLight, PointLight, DirectionalLight, SpotLight, Light, InstancedMesh, Mesh, Node3D, Skeleton, SkinnedMesh, StandardMaterial, Texture } from './scene';

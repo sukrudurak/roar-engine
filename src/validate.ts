@@ -81,7 +81,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const str = (v: unknown, max = LIMITS.text): v is string => typeof v === 'string' && v.length <= max;
 
 /** Check every part of a project. Returns all findings (empty = all fine). */
-export function validateProject(p: any): Issue[] {
+export function validateProject(p: unknown): Issue[] {
   const out: Issue[] = [];
   const add = (level: IssueLevel, where: string, message: string) => { if (out.length < 200) out.push({ level, where, message }); };
   const err = (where: string, message: string) => add('error', where, message);

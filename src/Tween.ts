@@ -30,7 +30,7 @@ export class Tween {
   done = false;
 
   constructor(
-    private target: Record<string, any>,
+    private target: Record<string, unknown>,
     private to: Record<string, number>,
     private duration: number,
     private opts: TweenOptions = {},

@@ -283,3 +283,4 @@ export {
   type GroundProbe,
   type JointChain,
 } from './world3d/procedural';
+export { TraversalAnimator, type TraversalRig, type LadderRungs } from './world3d/traversalAnimator';

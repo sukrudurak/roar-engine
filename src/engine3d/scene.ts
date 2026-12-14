@@ -27,7 +27,7 @@ export class Node3D {
   receiveShadow = false;
   readonly children: Node3D[] = [];
   parent: Node3D | null = null;
-  userData: Record<string, any> = {};
+  userData: Record<string, unknown> = {};
   readonly matrix: Mat4 = mat4.create();
   readonly worldMatrix: Mat4 = mat4.create();
   /** Set false to provide matrix yourself. */

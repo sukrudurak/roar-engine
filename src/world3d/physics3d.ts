@@ -92,6 +92,10 @@ export interface CharacterCamera {
   shake(power?: number, seconds?: number): void;
 }
 export interface PhysicsCharacter {
+  /** World contact at the front of a ledge during a climb or vault. */
+  readonly grip?: Readonly<Vec3Like>;
+  /** Progress through the current roll, from zero to one. */
+  readonly rollPhase: number;
   readonly state: CharacterState;
   readonly grounded: boolean;
   readonly crouched: boolean;

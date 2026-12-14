@@ -1,0 +1,8 @@
+{
+  "name": "roar-compiler-check",
+  "private": true,
+  "scripts": {
+    "check": "tsc --noEmit -p ../../tsconfig.json && tsc --noEmit -p ../../editor/tsconfig.json"
+  },
+  "devDependencies": { "typescript": "7.0.2" }
+}

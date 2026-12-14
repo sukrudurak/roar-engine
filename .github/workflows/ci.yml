@@ -19,16 +19,20 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Type check (engine and editor)
         run: npm run check
+      - name: Check the engine and editor with TypeScript 7 alongside the TypeDoc compiler
+        run: |
+          npm ci --prefix scripts/compiler --ignore-scripts
+          npm run check --prefix scripts/compiler
       - name: Unit tests with coverage
         run: npm run coverage
       - name: Coverage must not go down (coverage-thresholds.json)
@@ -61,10 +65,10 @@ jobs:
   browsers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -110,16 +114,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: gokayfem/kinetic-atlas
           ref: 19dc3916e71f0243de419728b0842aaaf1839829
           path: .upstream/atlas
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: mrdoob/three.js
@@ -135,7 +139,7 @@ jobs:
             examples/models/kmz
             examples/models/3mf
             examples/models/amf
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -148,3 +152,6 @@ jobs:
       - run: node scripts/check-native.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run test:studio:browser
+      - run: node scripts/optional/pack.mjs
+      - run: node scripts/optional/verify-pack.mjs
+      - run: node scripts/test-browser.mjs pages

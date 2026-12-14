@@ -1,6 +1,6 @@
 /**
  * Picking: find what is under the mouse or finger.
- * @internal
+ * Used by the advanced 3D API.
  */
 import { Vec3, mat4 } from './math';
 import { Camera, InstancedMesh, Mesh, Node3D } from './scene';

@@ -271,7 +271,7 @@ export class Scene {
   }
 
   /** @internal Used by actor.behave(). */
-  async addBehaviour(actor: Actor, name: BehaviourName, options: Record<string, any>): Promise<Behaviour> {
+  async addBehaviour(actor: Actor, name: BehaviourName, options: Record<string, unknown>): Promise<Behaviour> {
     behaviourModule ??= import('./two/behaviours');
     const mod = await behaviourModule;
     this.assertOpen();
@@ -312,7 +312,7 @@ export class Scene {
 
   /** Smoothly change numbers on an actor, e.g. tween(coin, { alpha: 0, scale: 2 }, 0.3). */
   tween(target: object, to: Record<string, number>, seconds: number, opts?: TweenOptions): Tween {
-    const tw = new Tween(target as Record<string, any>, to, seconds, opts);
+    const tw = new Tween(target as Record<string, unknown>, to, seconds, opts);
     this.tweens.push(tw);
     return tw;
   }
@@ -356,12 +356,12 @@ export class Scene {
   }
 
   /** Animate from one set of values to another. */
-  fromTo(targets: Targets, fromVars: Record<string, any>, toVars: AnimVars): Playable {
+  fromTo(targets: Targets, fromVars: Record<string, unknown>, toVars: AnimVars): Playable {
     return this.motion.fromTo(targets, fromVars, toVars);
   }
 
   /** Set values instantly. */
-  set(targets: Targets, vars: Record<string, any>): void {
+  set(targets: Targets, vars: Record<string, unknown>): void {
     this.motion.set(targets, vars);
   }
 

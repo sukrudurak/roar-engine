@@ -25,6 +25,7 @@ type Action = {
   top: number;
   endX: number;
   endZ: number;
+  grip?: Readonly<{ x: number; y: number; z: number }>;
 };
 
 const flags = R.QueryFilterFlags.EXCLUDE_SENSORS;
@@ -115,9 +116,29 @@ export function traversal(
       )
     )
       return;
-    return { state: vault ? 'vault' : 'climb', x, z, top: crest, endX, endZ, remaining: 1 + maxClimb / 3 };
+    const grip = Object.freeze({
+      x: actor.x + x * (face.timeOfImpact + 0.06),
+      y: top,
+      z: actor.z + z * (face.timeOfImpact + 0.06),
+    });
+    return {
+      grip,
+      state: vault ? 'vault' : 'climb',
+      x,
+      z,
+      top: crest,
+      endX,
+      endZ,
+      remaining: 1 + maxClimb / 3,
+    };
   }
   return {
+    get grip() {
+      return action?.grip;
+    },
+    get rollPhase() {
+      return action?.state === 'roll' ? Math.min(1, 1 - action.remaining / 0.42) : 0;
+    },
     reset() {
       action = requested = undefined;
     },

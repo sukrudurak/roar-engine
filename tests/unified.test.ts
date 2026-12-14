@@ -1411,3 +1411,88 @@ test('Motion warping preserves a curved clip path and its non-linear timing',()=
   assert.ok(Math.abs(actor.x-2)<1e-6 && Math.abs(actor.z)<1e-6);
   assert.throws(()=>motion.warpTo(0,1,1,()=>({x:0,z:0})));
 });
+
+import { TraversalAnimator, type TraversalRig } from '../src/animation';
+const traversalBones: TraversalRig = {
+  hips:'mixamorig:Hips',spine:'mixamorig:Spine',
+  arms:[['mixamorig:LeftArm','mixamorig:LeftForeArm','mixamorig:LeftHand'],['mixamorig:RightArm','mixamorig:RightForeArm','mixamorig:RightHand']],
+  legs:[['mixamorig:LeftUpLeg','mixamorig:LeftLeg','mixamorig:LeftFoot'],['mixamorig:RightUpLeg','mixamorig:RightLeg','mixamorig:RightFoot']],
+};
+async function swimmer(pose='t-pose', options:Partial<TraversalRig>={}){
+  const bytes=readFileSync('demo/public/models/rig/'+pose+'-hero-rigged.glb');
+  const {scene,clips}=await parseGLTF(Uint8Array.from(bytes).buffer);
+  const actor=new Actor3D(scene,clips),rig=new CharacterRig(actor);
+  actor.play('Idle'); actor.step(0.1,0,null);
+  const poses=new TraversalAnimator(actor,{...traversalBones,...options});
+  const point=(name:string)=>new Vec3().copy(rig.position('mixamorig:'+name));
+  return {actor,poses,point};
+}
+for (const pose of ['t-pose','a-pose']){
+  test(pose+' swimming, diving and rolling restore the sampled clip',async()=>{
+    const height=pose==='a-pose'?1.46:1.72;
+    const {actor,poses,point}=await swimmer(pose,{height});
+    const start=point('LeftHand');
+    const swim={state:'swim',rollPhase:0} as const;
+    poses.update(0.2,swim);
+    const stroke=point('LeftHand');
+    poses.update(0.25,swim);
+    assert.ok(stroke.distanceTo(point('LeftHand'))>0.1);
+    const before=point('Head');
+    assert.ok(before.y>height*0.72, String(before.y));
+    poses.update(0,{state:'dive',rollPhase:0});
+    assert.ok(before.distanceTo(point('Head'))<1e-5);
+    poses.update(0.2,{state:'dive',rollPhase:0});
+    assert.ok(before.y>point('Head').y+0.1);
+    poses.update(0.2,{state:'roll',rollPhase:0.5});
+    assert.ok(point('Head').y<point('Hips').y);
+    poses.reset();
+    assert.ok(start.distanceTo(point('LeftHand'))<1e-5);
+    assert.equal(actor.y,0);
+  });
+}
+test('Traversal hand placement, planted rungs and landing recovery',async()=>{
+  const {actor,poses,point}=await swimmer('t-pose',{blend:0});
+  const anchor={x:0,y:1.24,z:0.35};
+  poses.update(0.1,{state:'climb',grip:anchor,rollPhase:0});
+  assert.ok(point('LeftHand').distanceTo({...anchor,x:0.14*1.72})<0.01);
+  const ladder={first:{x:0,y:0.2,z:0.3},spacing:0.3,count:10};
+  const climb={state:'ladder',rollPhase:0} as const;
+  poses.update(0.1,climb,ladder);
+  const hand=point('RightHand'),foot=point('LeftFoot');
+  assert.ok(hand.distanceTo({x:-0.14*1.72,y:1.7,z:0.3})<0.001);
+  assert.ok(foot.distanceTo({x:0.08*1.72,y:0.5,z:0.3})<0.001);
+  actor.y+=0.05;
+  poses.update(0.1,climb,ladder);
+  assert.ok(hand.distanceTo(point('RightHand'))<0.001 && foot.distanceTo(point('LeftFoot'))<0.001);
+  actor.y=0;
+  poses.reset();
+  const hips=point('Hips');
+  poses.land(6);
+  for(let i=0;i<5;i++)poses.update(1/60,{state:'land',rollPhase:0});
+  assert.ok(point('Hips').y<hips.y-0.04);
+  for(let i=0;i<60;i++)poses.update(1/60,{state:'idle',rollPhase:0});
+  assert.ok(point('Hips').distanceTo(hips)<0.001);
+  assert.equal(actor.x,0);
+});
+
+test('Traversal validates settings, supports partial weight and leans into turns without moving the actor',async()=>{
+  const {actor,poses,point}=await swimmer('t-pose',{weight:0.5,blend:0});
+  assert.throws(()=>new TraversalAnimator(actor,{...traversalBones,weight:2}));
+  assert.throws(()=>new TraversalAnimator(actor,{...traversalBones,hips:'missing'}));
+  assert.throws(()=>poses.update(0.1,{state:'ladder',rollPhase:0},{first:actor,spacing:0,count:1}));
+  assert.throws(()=>poses.land(NaN));
+  const start=point('Hips');
+  poses.update(0.1,{state:'crouch',rollPhase:0});
+  assert.ok(Math.abs(start.y-point('Hips').y-1.72*0.245*0.5)<0.001);
+  poses.restore();
+  const run={state:'sprint',rollPhase:0} as const;
+  poses.update(0.1,run);
+  poses.restore();
+  actor.ry=45;
+  const before=point('Head');
+  poses.update(0.1,run);
+  assert.ok(point('Head').distanceTo(before)>0.04);
+  poses.reset();
+  assert.ok(point('Head').distanceTo(before)<1e-5);
+  assert.equal(actor.ry,45);
+});

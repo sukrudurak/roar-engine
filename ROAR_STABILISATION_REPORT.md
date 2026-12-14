@@ -1,5 +1,7 @@
 # Roar Engine — Stabilisation Report
 
+> [14 December recheck for 0.4.0](docs/STABILISATION-RECHECK-040.md) records new evidence and outstanding items. The status below is historical.
+
 Programme: "Final Stabilisation, Security and Production Readiness". Baseline `affea8d0d055a6a7698881a3fe087f29f733c9e0`, reviewed version 0.3.2 (not released). Date: 12 December 2026.
 
 **Pull requests** (stacked: each one builds on the one before it; all drafts, none merged):

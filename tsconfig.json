@@ -5,12 +5,12 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2021", "DOM", "DOM.Iterable"],
     "strict": true,
+    "types": ["@webgpu/types"],
     "skipLibCheck": true,
     "esModuleInterop": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
     "noEmit": true,
-    "baseUrl": ".",
     "paths": { "roar-engine": ["./src/index.ts"], "roar-engine/3d": ["./src/3d.ts"], "roar-engine/motion": ["./src/motion.ts"] }
   },
   "include": ["src", "demo/main.ts", "demo/main3d.ts", "demo/toolbox.ts", "demo/motion.ts", "demo/platformer.ts", "demo/physics.ts", "demo/cinematic.ts", "demo/physics3d.ts", "demo/character.ts", "demo/rig.ts", "demo/animator.ts", "demo/stress.ts", "demo/renderers.ts", "demo/bench.ts"]

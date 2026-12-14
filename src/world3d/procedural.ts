@@ -52,7 +52,8 @@ function heightAt(probe: GroundProbe, x: number, z: number) {
   if (h !== null) finite(h);
   return h;
 }
-function rotate(node: Node3D, x: number, y: number, z: number) {
+/** @internal */
+export function rotate(node: Node3D, x: number, y: number, z: number) {
   const [a, b, c, d] = node.currentQuat();
   const [i, j, k, r] = quat.fromEuler(quat.create(), x, y, z);
   node.quaternion.set([

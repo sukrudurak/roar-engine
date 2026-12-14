@@ -1,7 +1,7 @@
 /**
  * Orbit controls: drag to spin the camera around a point, scroll or pinch to zoom.
  * Downloaded only when a game calls scene.orbit().
- * @internal
+ * Used by the advanced 3D API.
  */
 import { Vec3 } from './math';
 import type { Camera } from './scene';

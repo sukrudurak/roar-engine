@@ -1,6 +1,6 @@
+import { TraversalAnimator } from '../src/animation';
 import {
   AnimationController,
-  CharacterRig,
   Game3D,
   Scene3D,
   type Actor3D,
@@ -10,6 +10,7 @@ import {
 const el = (id: string) => document.getElementById(id)!;
 class Course extends Scene3D {
   hero!: Actor3D;
+  poses!: TraversalAnimator;
   motor!: PhysicsCharacter;
   turntable!: Actor3D;
   chase!: CharacterCamera;
@@ -73,7 +74,18 @@ class Course extends Scene3D {
       { color: '#42c3fb', opacity: 0.35 },
     );
     const hero = (this.hero = await this.model('./models/rig/t-pose-hero-rigged.glb', 0, 0.02, 5));
-    const rig = new CharacterRig(hero);
+    this.poses = new TraversalAnimator(hero, {
+      hips: 'mixamorig:Hips',
+      spine: 'mixamorig:Spine',
+      arms: [
+        ['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand'],
+        ['mixamorig:RightArm', 'mixamorig:RightForeArm', 'mixamorig:RightHand'],
+      ],
+      legs: [
+        ['mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:LeftFoot'],
+        ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot'],
+      ],
+    });
     const clips = new AnimationController(hero, {
       Idle: { clip: 'Idle' },
       Walk: { clip: 'Walk' },
@@ -85,6 +97,7 @@ class Course extends Scene3D {
       height: 1.72,
       crouchHeight: 1.17,
       onLand: (s) => {
+        this.poses.land(s);
         el('impact').textContent = 'Landing speed ' + s.toFixed(1) + ' m/s';
         if (s > 3) this.chase.shake(Math.min(0.1, s * 0.01));
       },
@@ -99,33 +112,18 @@ class Course extends Scene3D {
       fall: 'Idle',
       land: 'Idle',
       crouch: 'Idle',
-      climb: 'Walk',
-      vault: 'Run',
-      ladder: 'Walk',
+      climb: 'Idle',
+      vault: 'Idle',
+      ladder: 'Idle',
       slide: 'Idle',
       roll: 'Idle',
-      swim: 'Walk',
-      dive: 'Walk',
+      swim: 'Idle',
+      dive: 'Idle',
       wallSlide: 'Idle',
     });
-    const hips = hero.clips[0].tracks.find((t) => t.node.name === 'mixamorig:Hips')!.node;
-    let rollTime = 0;
+    const rungs = { first: { x: 16, y: 0.2, z: 0.06 }, spacing: 0.3, count: 8 };
     hero.onUpdate = (dt) => {
-      rollTime = motor.state === 'roll' ? rollTime + dt : 0;
-      if (motor.state === 'swim' || motor.state === 'dive')
-        rig.setRotation('mixamorig:Spine', motor.state === 'dive' ? 65 : 35, 0, 0);
-      if (motor.crouched) {
-        const feet = ['Left', 'Right'].map((side) => rig.position('mixamorig:' + side + 'Foot'));
-        hips.position.y -= 0.42;
-        rig.setRotation('mixamorig:Spine', 38, 0, 0);
-        for (const [i, side] of ['Left', 'Right'].entries()) {
-          const prefix = 'mixamorig:' + side;
-          rig.reach(prefix + 'UpLeg', prefix + 'Leg', prefix + 'Foot', feet[i], {
-            pole: { x: hero.x, y: hero.y + 0.4, z: hero.z - 2 },
-          });
-        }
-      }
-      if (rollTime) rig.setRotation('mixamorig:Hips', 360 * Math.min(1, rollTime / 0.42), 0, 0);
+      this.poses.update(dt, motor, rungs);
       if (this.first) {
         motor.view(this.camera, 'first', this.yaw);
         hero.visible = false;
@@ -162,6 +160,7 @@ class Course extends Scene3D {
     const reset = () => {
       el('guide').textContent = guides[station.selectedIndex];
       station.blur();
+      this.poses.reset();
       hero.ry = 180;
       this.yaw = 180;
       this.locked = false;
@@ -177,6 +176,7 @@ class Course extends Scene3D {
   }
   update(dt: number) {
     if (!this.motor) return;
+    this.poses.restore();
     const input = this.input;
     this.turntable.ry += 25 * dt;
     if (!this.first) {

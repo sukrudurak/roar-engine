@@ -5,11 +5,13 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Layer procedural strokes, rung and ledge contacts, rolls, turning lean and landing compression over character clips with TraversalAnimator in roar-engine/animation.
 - Enable optional character traversal for vaulting, ledge climbing, ladders, swimming, diving, wall slides, rolls and slope-aware slides. Try the new stations in Character course.
 - Add a collision-aware third-person camera with shoulder switching, target locking, zoom, shake and smooth shot transitions using `motor.camera()`. Try it in Character course.
 - Use the optional 3D physics world to control a capsule character. Try the Character course for sliding, steps, moving platforms, crouching, sprinting and camera switching.
 - Save movement settings in Rig Studio and load them in the terrain demo. The locomotion controller supports foot locking, moving surfaces, turns, jumps and path warping.
 - Layer procedural walking, foot placement, breathing, gaze, hand targets, joint limits and damped motion over clips. Try Procedural terrain walk in the Rig demo.
+- New editor IDs use 12 unbiased random base36 characters. Deterministic tests cover all 256 byte values, retries and 200,000 distinct inputs. Existing project IDs stay unchanged.
 - Pose skinned characters in Rig Studio, record poses as keys, edit a bone mask and transfer clips between compatible animated GLB models.
 - Shape animation curves, edit cubic tangents, snap and copy keys, adjust playback duration and preview local animated GLB files in the Rig editor.
 - Scrub clip states, edit animation keys and place event markers on the Rig animation timeline. See [STUDIO.md](STUDIO.md).

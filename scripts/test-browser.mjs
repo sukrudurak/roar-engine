@@ -6,12 +6,13 @@ import {readFile} from 'node:fs/promises';
 import {extname,resolve,sep} from 'node:path';
 const mode=process.argv[2]??'core';
 const checks={
+  pages:[['verify-atlas']],
   core:[['verify-studio','--native'],['verify-materials']],
   lab:[['verify-atlas'],['verify-studio','--native']],
   full:[['verify-atlas'],['verify-studio'],['verify-tools'],['check-assets'],['verify-materials']]
 };
-if(!Object.hasOwn(checks,mode))throw Error('Choose core, lab or full');
-const root=process.cwd();
+if(!Object.hasOwn(checks,mode))throw Error('Choose core, lab, pages or full');
+const root=mode==='pages'?resolve('demo-dist'):process.cwd();
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.ttf':'font/ttf'};
 const server=createServer(async(req,res)=>{
   try{

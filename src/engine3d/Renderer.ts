@@ -2,7 +2,7 @@ import { baseFinish } from './finish';
 /**
  * Roar's own WebGL 2 renderer.
  * Draws a Scene through a Camera: shadows → main pass → (optional glow) → screen.
- * @internal
+ * Used by the advanced 3D API.
  */
 import { Vec3, mat4, type Mat4 } from './math';
 import {

@@ -20,7 +20,7 @@ export type BehaviourName = 'platformer' | 'eightDirection' | 'bullet' | 'wrap' 
 export interface Behaviour {
   readonly name: BehaviourName;
   /** Its settings (speed, jump...). */
-  options: Record<string, any>;
+  options: Record<string, unknown>;
   /** Switch it off for a while (true = working). */
   enabled: boolean;
   /** Remove the behaviour from the actor. */
@@ -109,7 +109,7 @@ export class Actor {
    * await player.behave('platformer', { speed: 250, jump: 520 });
    * ```
    */
-  async behave(name: BehaviourName, options: Record<string, any> = {}): Promise<Behaviour> {
+  async behave(name: BehaviourName, options: Record<string, unknown> = {}): Promise<Behaviour> {
     return this.scene.addBehaviour(this, name, options);
   }
 

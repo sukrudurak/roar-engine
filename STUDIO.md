@@ -5,7 +5,7 @@
 From the repository root with Node 22 run `npm ci` then `npm run build`. Serve this folder using `py -m http.server 8080 --bind 127.0.0.1` on Windows or `python3 -m http.server 8080 --bind 127.0.0.1` on Linux or macOS.
 
 - [Shape studio](http://127.0.0.1:8080/studio.html) runs without optional assets. Drag to orbit, pause motion or toggle wireframe. Use Export mesh to save a shape as GLB, OBJ, STL, VTK or PLY. The experiment and live stage are animated displays so their mesh export controls are disabled.
-- After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](http://127.0.0.1:8080/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
+- After preparing the optional lessons, [enable the experiment](http://127.0.0.1:8080/studio.html?lab=1). [Kinetic Atlas](https://sukrudurak.github.io/roar-engine/atlas/) has all 50 studies, their controls, equations, downloads and guide. The lessons run locally. The original film and narration links require internet access.
 - Preparing the optional graphics modules generates TOOLS.md with 506 registered modules. The catalogue identifies related Roar operations for 30 modules. These are partial mappings. The other 476 entries still need individual assessment.
 
 Use a current WebGL 2 browser. Opening the HTML directly from a file manager can block module and shader loading. Stop the server with Ctrl+C.
@@ -196,11 +196,22 @@ These readers accept files up to 64 MiB with a maximum of 32 MiB for the selecte
 
 ## Optional compatibility pack
 
-The generated graphics folder must sit beside dist. The optional pack contains adapted Three.js 0.187.0 source and supporting libraries. It remains necessary for the full original add-on collection, the low-level node shading API and some specialised materials, controls and import options.
+The npm package contains the native engine. For additional features, download the [Roar extras ZIP](https://sukrudurak.github.io/roar-engine/roar-extras.zip) and [SHA-256 checksum](https://sukrudurak.github.io/roar-engine/roar-extras.zip.sha256). Use a pack matching your engine version. For a reproducible build, generate the pack from the same source revision as your engine using the steps below.
 
-To request the original implementation explicitly, use `await this.stage(0,0,0,{backend:'compatibility'})`, `await this.tool('compatibility/postprocessing/FilmPass')`, `await this.advancedSolid('compatibility/teapot',0,0,0,[1])` or `await this.artwork(url,0,0,0,{},'compatibility')`. Preserve both sides of a renderer-specific workflow together. The old Studio3D class in graphics/studio.js retains the compatibility renderer and original geometry constructors. Run `node graphics/enable.mjs` before packing if you require the original npm subpaths. It adds the corresponding exports to package.json.
+Extract the archive into your site's public `roar-extras/` directory. Keep the internal directory structure. In a bundled game, configure the trusted location once before using the optional methods.
 
-For static web deployment keep dist and atlas together if using lessons. Include graphics only if used. For bundled applications copy these optional assets so ../atlas/player.js and ../graphics/bridge.js resolve relative to the emitted 3D chunk. A simple way to preserve all paths is to serve the supplied folders directly. The editor's standalone exported player does not automatically include these folders.
+```js
+import { useRoarExtras } from 'roar-engine/3d';
+useRoarExtras(new URL('./roar-extras/', document.baseURI));
+```
+
+The location supplies executable modules. Only configure a directory you trust. Calling `useRoarExtras(null)` restores the default sibling folders beside dist. No remote scripts are downloaded automatically.
+
+ The optional pack contains adapted Three.js 0.187.0 source and supporting libraries. It remains necessary for the full original add-on collection, the low-level node shading API and some specialised materials, controls and import options.
+
+To request the original implementation explicitly, use `await this.stage(0,0,0,{backend:'compatibility'})`, `await this.tool('compatibility/postprocessing/FilmPass')`, `await this.advancedSolid('compatibility/teapot',0,0,0,[1])` or `await this.artwork(url,0,0,0,{},'compatibility')`. Preserve both sides of a renderer-specific workflow together. The old Studio3D class in graphics/studio.js retains the compatibility renderer and original geometry constructors. For legacy browser imports, run `node graphics/enable.mjs ./roar-extras/graphics/` and place the printed JSON in an import map before your modules. This leaves the installed npm package untouched. Bundlers can use equivalent aliases.
+
+For a local static site keep dist and atlas together if using lessons. Include graphics only if used. For bundled applications copy these optional assets so ../atlas/player.js and ../graphics/bridge.js resolve relative to the emitted 3D chunk. A simple way to preserve all paths is to serve the supplied folders directly. The editor's standalone exported player does not automatically include these folders.
 
 ### Advanced effects in a Roar scene
 
@@ -241,6 +252,8 @@ git -C .upstream/graphics sparse-checkout set src examples/jsm examples/models
 git -C .upstream/graphics checkout 6574ba78797f754e9527e05b3dbe8e20a6e63edd
 npm ci --prefix scripts/optional --ignore-scripts --legacy-peer-deps
 node scripts/optional/prepare.mjs
+node scripts/optional/pack.mjs
+node scripts/optional/verify-pack.mjs
 ```
 
 ## Verification
@@ -685,4 +698,39 @@ hero.onUpdate = () => motor.move({
 - Approach a fixed obstacle while grounded and hold climb. The controller checks height, slope, overhead clearance and landing space. It vaults low narrow obstacles up to 0.95 m high or climbs onto a walkable top. A moving platform cannot be a climb target. Hold climb while pushing into a wall during a fall to slow your descent.
 - Ladder input overrides swimming where zones overlap. Release both controls to let go. Water raises the character towards the surface and diving moves towards the bottom. Place solid ground under the water and leave a walkable way out.
 - Slides and rolls use the crouched capsule and start once per press. Slides travel further downhill. The controller waits for headroom before standing.
-- Map `climb`, `vault`, `ladder`, `swim`, `dive`, `wallSlide`, `slide` and `roll` through `motor.animate()`. Supply in-place clips for your rig. The course reuses the sample walk and idle clips with pose adjustments.
+- Map `climb`, `vault`, `ladder`, `swim`, `dive`, `wallSlide`, `slide` and `roll` through `motor.animate()`. Supply in-place clips for your rig. The course layers procedural movement over the sample clips.
+
+### Animate traversal on a humanoid
+
+Open **Character course** and switch between the rail, ladder and pool stations. The controller moves the capsule. `TraversalAnimator` changes the skeleton after the base clip has been sampled. Use the following setup with the sample hero, an upright character facing local positive Z. The actor origin must be at its feet.
+
+```ts
+import { TraversalAnimator } from 'roar-engine/animation';
+
+const poses = new TraversalAnimator(hero, {
+  hips: 'mixamorig:Hips',
+  spine: 'mixamorig:Spine',
+  arms: [
+    ['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand'],
+    ['mixamorig:RightArm', 'mixamorig:RightForeArm', 'mixamorig:RightHand']
+  ],
+  legs: [
+    ['mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:LeftFoot'],
+    ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot']
+  ],
+  height: 1.72, blend: 0.14, strokeRate: 0.95, weight: 1
+});
+const motor = world.character(hero, {
+  height: 1.72, traversal: { water: [pool], ladders: [ladder] },
+  onLand: speed => poses.land(speed)
+});
+const rungs = { first: { x: 16, y: 0.2, z: 0.06 }, spacing: 0.3, count: 8 };
+hero.onUpdate = dt => poses.update(dt, motor, rungs);
+```
+
+Call `poses.restore()` at the start of each scene update before Roar samples the next clip. Keep the existing movement and camera calls. Call `poses.reset()` on teleport or before detaching the layer.
+
+- Map direct joint chains in left then right order. Match the model's standing height in metres. Set the transition time in seconds, swimming cycles per second and a layer weight between 0 and 1.
+- The controller provides the world-space ledge contact through `motor.grip` and roll timing through `motor.rollPhase`. Hand targets beyond the arm's reach are limited by the skeleton.
+- For a vertical ladder, face the character towards the rungs and supply the lowest rung centre, spacing in metres and rung count. Pass the current ladder's data when switching ladders. Omit the third argument if there is no ladder.
+- The sample assumes Y is up and forward bending uses local X. Different joint axes may need rig adjustments. The layer does not change the collision shape or simulate water forces.
