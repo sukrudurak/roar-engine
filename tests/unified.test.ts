@@ -1614,3 +1614,42 @@ for (const pose of ['a-pose', 't-pose']) {
     assert.ok(point('Head').distanceTo(before) < 1e-4);
   });
 }
+
+import { CharacterControls } from '../src/animation';
+
+const neutralInput = {
+  axisX: () => 0, axisY: () => 0, isDown: () => false, wasPressed: () => false,
+};
+function controller(axes: number[], active: number[] = []): Gamepad {
+  return {
+    connected: true, mapping: 'standard', axes,
+    buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: active.includes(i), touched: false, value: 0 })),
+  } as Gamepad;
+}
+
+test('character stick filters drift and normalises diagonal movement across devices', () => {
+  const input = new CharacterControls();
+  const rest = input.sample(neutralInput, controller([0.1, -0.1, 0.1]));
+  assert.deepEqual([rest.x, rest.y, rest.turn], [0, 0, 0]);
+  const half = input.sample(neutralInput, controller([0, -0.575, 1]));
+  assert.ok(Math.abs(half.y + 0.5) < 1e-6);
+  assert.equal(half.turn, -1);
+  const mixed = input.sample({ ...neutralInput, axisX: () => 1 }, controller([0, -1]));
+  assert.ok(Math.abs(Math.hypot(mixed.x, mixed.y) - 1) < 1e-6);
+  assert.equal(mixed.x, -mixed.y);
+});
+
+test('gamepad actions trigger once, release on disconnect and preserve keyboard input', () => {
+  const input = new CharacterControls();
+  const pad = controller([], [0, 2, 7, 12]);
+  const start = input.sample(neutralInput, pad);
+  assert.ok(start.wasPressed('KeyH') && start.isDown('Space') && start.isDown('ShiftLeft'));
+  assert.equal(start.y, -1);
+  const held = input.sample(neutralInput, pad);
+  assert.ok(!held.wasPressed('KeyH') && held.isDown('KeyH'));
+  const removed = input.sample({ ...neutralInput, isDown: (code: string) => code === 'Space' }, null);
+  assert.ok(!removed.isDown('KeyH') && removed.isDown('Space'));
+  assert.equal(removed.y, 0);
+  assert.ok(input.sample(neutralInput, pad).wasPressed('KeyH'));
+  input.dispose();
+});

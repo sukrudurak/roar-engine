@@ -532,6 +532,26 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForFunction(z => window.roarGame.scene.hero.z < z - 0.4, startZ);
       await page.keyboard.up('w');
       check(true, 'ragdoll stands and resumes walking');
+      const originalSize = page.viewportSize();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.click('#reset');
+      await page.waitForFunction(() => window.roarGame.scene.motor.grounded && window.roarGame.scene.hero.z > 4.9);
+      const touchSession = await page.context().newCDPSession(page);
+      const touchAt = async (selector, id, y = 0.5) => {
+        const rect = await page.locator(selector).boundingBox();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height * y, id };
+      };
+      const moveTouch = await touchAt('#stick', 1, 0.08);
+      const sprintTouch = await touchAt('[data-key="ShiftLeft"]', 2);
+      const sendTouch = (type, ...touchPoints) => touchSession.send('Input.dispatchTouchEvent', { type, touchPoints });
+      await sendTouch('touchStart', moveTouch);
+      await sendTouch('touchStart', moveTouch, sprintTouch);
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'sprint');
+      await sendTouch('touchCancel');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'idle');
+      check(await page.locator('#controls .held').count() === 0, 'touch movement and sprint release on cancellation');
+      await touchSession.detach();
+      await page.setViewportSize(originalSize);
 
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
