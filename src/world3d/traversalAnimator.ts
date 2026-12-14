@@ -30,7 +30,7 @@ export interface LadderRungs {
 type Pose = Map<Node3D, { q: Quat; use: boolean; p: Vec3 }>;
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const smooth = (v: number) => v * v * (3 - 2 * v);
-type Motion = Pick<PhysicsCharacter, 'state' | 'grip' | 'rollPhase'>;
+type Motion = Pick<PhysicsCharacter, 'state' | 'grip' | 'rollPhase'> & { balance?: number };
 
 /** Layer traversal over sampled animation without moving the actor or capsule. */
 export class TraversalAnimator {
@@ -122,6 +122,7 @@ export class TraversalAnimator {
     const { state, grip, rollPhase } = motion;
     if (!Number.isFinite(dt) || dt < 0 || dt > 1) throw RangeError('Invalid pose time');
     checkWeight(rollPhase);
+    checkWeight(motion.balance ?? 1);
     if (interaction) checkWeight(interaction.weight);
     if (
       ladder &&
@@ -254,6 +255,14 @@ export class TraversalAnimator {
           reach(leg, point(side * 0.08, 0.07, i ? 0.14 : 0.39), knee);
         } else if (low || this.compression > 0.001) {
           reach(leg, feet[i], knee);
+        }
+      }
+      const stumble = 1 - (motion.balance ?? 1);
+      if (stumble && !wet && !ledge && !low && state !== 'ladder') {
+        rotate(this.node(spine), 0.4 * stumble, 0, 0.12 * stumble);
+        for (const i of [0, 1] as const) {
+          const side = i === 0 ? 1 : -1;
+          reach(arms[i], point(side * 0.38, 0.7, 0.17), point(side * 0.3, 0.45, 0), stumble);
         }
       }
       if (interaction && !wet && !ledge && !low && state !== 'ladder') {

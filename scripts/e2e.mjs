@@ -470,7 +470,12 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForFunction(() => window.roarGame.scene.actions.current?.object.y > 1);
       await page.click('#interact');
       await page.waitForFunction(() => !window.roarGame.scene.actions.current);
-      check(await page.evaluate(() => window.roarGame.scene.actions.nearby?.object.y < 0.2), 'parcel lifts and returns to ground');
+      await page.waitForFunction(() => window.roarGame.scene.actions.nearby?.object.y < 0.21);
+      check(true, 'parcel lifts and drops under gravity');
+      await page.keyboard.press('j');
+      await page.waitForFunction(() => window.roarGame.scene.motor.balance < 0.7);
+      await page.waitForFunction(() => window.roarGame.scene.motor.balance === 1);
+      check(true, 'character recovers balance after a stumble');
       await visitProp('-15', 'Push or pull');
       await page.click('#interact');
       await page.keyboard.down('w');

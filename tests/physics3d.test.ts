@@ -409,3 +409,84 @@ test('Traversal is optional and invalid zones are rejected before claiming the a
   assert.equal(c.state, 'walk');
   w.dispose();
 });
+
+test('physical grips lift by force, slow movement, drop under gravity and clean up', async () => {
+  const { w, actor, step } = await course();
+  const c = w.character(actor);
+  const parcel = ball(0.18, 0, 0.19, 0.62);
+  const body = w.add(parcel, { density: 300, fixedRotation: true, bounce: 0 });
+  step(8);
+  assert.equal(w.grab(actor, parcel, { capacity: 1 }), undefined);
+  const hold = w.grab(actor, parcel)!;
+  assert.ok(hold.mass > 7 && hold.speedScale < 0.7 && hold.active);
+  assert.equal(w.grab(actor, parcel), undefined);
+  step(60);
+  assert.ok(Math.abs(parcel.y - 1.06) < 0.06, String(parcel.y));
+  c.move({ z: 1 });
+  step(30);
+  assert.ok(actor.z > 0.7 && actor.z < 1.1, String(actor.z));
+  c.move({});
+  step(25);
+  hold.release();
+  hold.release();
+  assert.ok(!hold.active && parcel.y > 1);
+  step(60);
+  assert.ok(parcel.y < 0.2 && parcel.y > 0.15);
+  const again = w.grab(actor, parcel)!;
+  body.remove();
+  assert.ok(!again.active);
+  w.dispose();
+});
+
+test('dragging a solid box meets a wall and reverses without teleporting', async () => {
+  const { w, actor, box, step } = await course();
+  const c = w.character(actor);
+  box(0, 1, 2, 5, 2, 0.2);
+  const crate = new Actor3D(new Mesh(shapes.box(1,1,0.7),new StandardMaterial()));
+  crate.shapeInfo={kind:'box',x:1,y:1,z:0.7};
+  crate.moveTo(0,0.51,0.8);
+  w.add(crate, { fixedRotation:true, density:60, bounce:0 });
+  step(10);
+  const hold = w.grab(actor, crate, {mode:'drag'})!;
+  c.move({ z: 1 });
+  step(100);
+  assert.ok(hold.active && crate.z > 1.45 && crate.z < 1.57, String(crate.z));
+  assert.ok(actor.z < 1);
+  c.move({ z: -1 });
+  step(55);
+  assert.ok(crate.z < 0.6 && Math.abs(crate.y - 0.5) < 0.03);
+  actor.moveTo(12,0.02,5);
+  step();
+  assert.ok(!hold.active);
+  assert.ok(crate.x < 0.1);
+  w.dispose();
+});
+
+test('stumbles respect walls, reduce movement and recover on the floor', async () => {
+  const { w, actor, box, step } = await course();
+  box(0, 1, 0.75, 4, 2, 0.2);
+  const c = w.character(actor);
+  step(10);
+  assert.throws(() => c.stagger(NaN,0));
+  c.stagger(0,5);
+  assert.equal(c.balance, 0);
+  c.move({jump:true});
+  step(12);
+  assert.ok(c.grounded && actor.z > 0.2 && actor.z < 0.36);
+  assert.ok(c.balance > 0 && c.balance < 0.5);
+  step(60);
+  assert.equal(c.balance, 1);
+  w.dispose();
+});
+
+test('physical grips cannot pick up a solid through a wall', async () => {
+  const { w, actor, box, step } = await course();
+  w.character(actor);
+  box(0, 1, 0.6, 3, 2, 0.1);
+  const p = ball(0.16, 0, 0.17, 1);
+  w.add(p, {});
+  step(5);
+  assert.equal(w.grab(actor, p), undefined);
+  assert.equal(w.bodyOf(p)?.isCcdEnabled(), false);
+  w.dispose();
+});

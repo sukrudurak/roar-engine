@@ -71,6 +71,9 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
   const moves =
     options.traversal &&
     traversal(world, actor, collider, options.traversal, radius, height, stepHeight, slope, speed);
+  let speedScale = 1;
+  const recoil = new Vec3();
+  let balance = 1;
   const motor = world.createCharacterController(0.01);
   motor.setSlideEnabled(true);
   motor.setMaxSlopeClimbAngle(slope * DEG);
@@ -144,6 +147,18 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     get impact() {
       return impact;
     },
+    get balance() {
+      return balance;
+    },
+    stagger(x, z) {
+      if (dead) throw Error('Character removed');
+      const amount = Math.hypot(x, z);
+      if (!Number.isFinite(amount) || amount > 30) throw RangeError('Invalid impact speed');
+      recoil.x += x;
+      recoil.z += z;
+      if (recoil.length() > 12) recoil.normalize().scale(12);
+      balance = Math.max(0, balance - amount / 5);
+    },
     move(next) {
       if (dead) throw Error('Character removed');
       if (![next.x ?? 0, next.z ?? 0].every(Number.isFinite)) throw RangeError('Invalid movement direction');
@@ -185,6 +200,8 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       body.setTranslation(actor.obj.position, true);
       world.propagateModifiedBodyPositionsToColliders();
       grounded = started = wall = false;
+      recoil.set(0, 0, 0);
+      balance = 1;
       moves?.reset();
       support = undefined;
       vy = 0;
@@ -227,7 +244,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       buffer = grace = -1;
       momentum.set(0, 0, 0);
     }
-    const jump = buffer >= 0 && grace >= 0 && !crouched && gravity > 0 && jumpHeight > 0;
+    const jump = balance >= 0.6 && buffer >= 0 && grace >= 0 && !crouched && gravity > 0 && jumpHeight > 0;
     if (jump) {
       vy = Math.sqrt(2 * gravity * jumpHeight) + momentum.y;
       grace = buffer = -1;
@@ -236,17 +253,32 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     const x = input.x ?? 0,
       z = input.z ?? 0,
       len = Math.hypot(x, z);
-    const sprint = !move && !!input.sprint && len > 0 && !crouched && energy > 0 && !exhausted && grounded;
+    const sprint =
+      balance >= 0.85 &&
+      !move &&
+      !!input.sprint &&
+      len > 0 &&
+      !crouched &&
+      energy > 0 &&
+      !exhausted &&
+      grounded;
     energy = sprint ? Math.max(0, energy - dt) : Math.min(stamina, energy + dt * 0.5);
     if (!energy) exhausted = true;
     else if (energy >= stamina * 0.3) exhausted = false;
-    const rate = (crouched ? speed * 0.5 : sprint ? sprintSpeed : speed) / Math.max(1, len);
+    const rate =
+      (balance * speedScale * (crouched ? speed * 0.5 : sprint ? sprintSpeed : speed)) / Math.max(1, len);
     vy = move?.y ?? vy - gravity * dt;
     const desired = {
       x: (move?.x ?? x * rate) * dt + (grounded && !controlled ? carry.x : momentum.x * dt),
       y: vy * dt + (grounded && !controlled ? carry.y : 0),
       z: (move?.z ?? z * rate) * dt + (grounded && !controlled ? carry.z : momentum.z * dt),
     };
+    if (!controlled) {
+      desired.x += recoil.x * dt;
+      desired.z += recoil.z * dt;
+    }
+    recoil.scale(Math.exp(-6 * dt));
+    if (grounded) balance = Math.min(1, balance + 1.4 * dt);
     // Keep ground actions tangent to descending slopes instead of briefly falling each tick.
     if (
       snap &&
@@ -343,6 +375,9 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
   }
   return {
     handle,
+    set load(value: number) {
+      speedScale = value;
+    },
     tick,
     collider,
     dispose() {

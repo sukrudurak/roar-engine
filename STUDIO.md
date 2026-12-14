@@ -764,3 +764,23 @@ hero.onUpdate = dt => poses.update(dt, motor, rungs, actions.update(dt));
 - Carrying supports `left`, `right` or `both` hands. The hand layer blends over 0.24 seconds by default. Pass a different duration as the third constructor argument. The example uses a level floor and returns the parcel to its original height on release.
 - A seat marks the seated character's X, Z and yaw. Standing restores the approach position. A door swings around the negative local X edge of its panel. The panel origin is its centre.
 - These are scripted props. Supply top-level actors without dynamic rigid bodies. The host game handles obstacles, terrain height and collision checks. Call `actions.reset()` before teleporting to cancel an unfinished action. Completed door swings keep their state.
+
+### Phase 3U — physical grips and balance
+
+The parcel and crate stations now use dynamic bodies. The scripted behaviour above is still the default when a target has no `attach` callback. Use this setup after creating the physics character and before the first interaction.
+
+```ts
+await parcel.physics({ density: 80, fixedRotation: true, bounce: 0 });
+await crate.physics({ density: 36, fixedRotation: true, damping: 2 });
+const actions = new CharacterInteractions(hero, [
+  { kind: 'carry', object: parcel, width: 0.42, attach: () => world.grab(hero, parcel) },
+  { kind: 'push', object: crate, width: 0.96, depth: 0.7,
+    attach: () => world.grab(hero, crate, { mode: 'drag' }) },
+]);
+```
+
+A physical grip uses a spring and a force limit at the world's fixed timestep. The body's actual position drives the hands. A release keeps momentum and gravity. A drag applies horizontal force only. The prop can meet walls just like other dynamic objects. Keep a clear path to the prop and use a carrying distance larger than the combined character radius and half-depth of the object.
+
+- `world.grab` returns a handle with `mass`, `speedScale`, `active` and `release()`. It returns undefined when out of range, obstructed, already held or over capacity. Supply a live character and a dynamic solid in the same world.
+- Default capacity is 20 kg for carrying and 80 kg for dragging. Default force limits are 450 N and 650 N respectively. Adjust `height`, `distance`, `side` and `reach` in metres. Releasing, removing either actor or exceeding reach ends the hold. Use fixed rotation for parcels that must stay upright.
+- Press **J** in the course to stumble. `motor.stagger(x, z)` takes a horizontal change of speed in m/s. The character controller resolves collisions and restores `motor.balance` on the ground. Passing the motor to TraversalAnimator also applies the recovery pose.
