@@ -1653,3 +1653,48 @@ test('gamepad actions trigger once, release on disconnect and preserve keyboard 
   assert.ok(input.sample(neutralInput, pad).wasPressed('KeyH'));
   input.dispose();
 });
+
+test('solid doors check both directions of the sweep before starting a swing', () => {
+  for (const sign of [-1, 1]) {
+    const hero = propAt(0, -sign * 0.45);
+    hero.ry = sign === 1 ? 0 : 180;
+    const panel = propAt(0, 0, 1);
+    const actions = new CharacterInteractions(hero, [
+      { kind: 'door', object: panel, width: 1, angle: sign * 90, clearance: 0.34 },
+    ]);
+    assert.equal(actions.prompt, 'Step clear');
+    assert.equal(actions.use(), false);
+    assert.equal(actions.current, undefined);
+    assert.equal(panel.ry, 0);
+    hero.z *= -1;
+    hero.ry += 180;
+    assert.ok(actions.use());
+    actions.update(0.8);
+    hero.z *= -1;
+    hero.ry = -90;
+    assert.equal(actions.prompt, 'Step clear');
+    assert.equal(actions.use(), false);
+    assert.equal(panel.ry, sign * 90);
+    hero.z *= -1;
+    hero.ry = sign === 1 ? -150 : -30;
+    assert.ok(actions.use());
+    actions.update(0.8);
+    assert.equal(panel.ry, 0);
+  }
+});
+
+test('door clearance protects the tip and edges without blocking distant actors', () => {
+  const hero = propAt(0.66, -0.1);
+  hero.ry = -90;
+  const panel = propAt(0, 0, 1);
+  const target = { kind: 'door' as const, object: panel, width: 1, clearance: 0.25 };
+  const actions = new CharacterInteractions(hero, [target]);
+  assert.equal(actions.use(), false);
+  hero.z = 0.1;
+  assert.equal(actions.use(), false);
+  hero.x = 0.85;
+  assert.equal(actions.use(), true);
+  actions.reset();
+  for (const clearance of [-1, NaN, Infinity])
+    assert.throws(() => new CharacterInteractions(hero, [{ ...target, clearance }]), RangeError);
+});
