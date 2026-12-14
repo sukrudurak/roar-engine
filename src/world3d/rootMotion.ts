@@ -1,6 +1,5 @@
-import { sample, type Action, type Clip, type Track } from '../engine3d/animation';
+import { sample, uniqueJoint, type Action, type Clip, type Track } from '../engine3d/animation';
 import { Vec3 } from '../engine3d/math';
-import type { Node3D } from '../engine3d/scene';
 import type { Actor3D, Vec3Like } from './Actor3D';
 
 export interface RootMotionOptions {
@@ -14,13 +13,8 @@ export interface RootMotionOptions {
 
 /** @internal Capture the reference pose once, before playback. */
 export function rootMotion(actor: Actor3D, { bone, axes = 'xz', apply }: RootMotionOptions) {
-  const matches: Node3D[] = [];
-  actor.obj.traverse((node) => {
-    if (node.name === bone) matches.push(node);
-  });
-  const root = matches[0];
-  if (!bone || matches.length !== 1 || root === actor.obj || !root.matrixAuto)
-    throw RangeError('Expected one movable child for root motion: ' + bone);
+  const root = uniqueJoint(actor.obj, bone);
+  if (!root.matrixAuto) throw RangeError('Fixed target joint: ' + bone);
   if (!['x', 'y', 'z', 'xz', 'xyz'].includes(axes)) throw RangeError('Invalid root motion axes');
   if (actor.physicsDriven && !apply) throw RangeError('Physics-driven actors need a root motion handler');
   const rest = root.position.clone();

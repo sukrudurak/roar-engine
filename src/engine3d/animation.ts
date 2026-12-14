@@ -22,6 +22,27 @@ export class Clip {
   }
 }
 
+export function checkWeight(weight: number) {
+  if (!Number.isFinite(weight) || weight < 0 || weight > 1)
+    throw RangeError('Animation weight must be between 0 and 1');
+}
+
+/** Resolve an exact clip name without guessing between duplicates. */
+export function uniqueClip(clips: Clip[], name: string): Clip {
+  const matches = clips.filter(c => c.name === name);
+  if (matches.length !== 1) throw RangeError('Expected one animation clip: ' + name);
+  return matches[0];
+}
+
+/** Resolve a named descendant for bone masks and root motion. */
+export function uniqueJoint(root: Node3D, name: string): Node3D {
+  const matches: Node3D[] = [];
+  root.traverse(node => { if (node.name === name) matches.push(node); });
+  if (!name || matches.length !== 1 || matches[0] === root)
+    throw RangeError('Expected one movable child: ' + name);
+  return matches[0];
+}
+
 /** Read a track at time t into out (3 values, or 4 for rotation). */
 export function sample(tr: Track, t: number, out: Float32Array): void {
   const size = tr.path === 'rotation' ? 4 : 3;
@@ -67,6 +88,7 @@ export class AnimationPlayer {
   private actions: Action[] = [];
   private tmp = new Float32Array(4);
   paused = false;
+  beforeUpdate?: () => void;
   beforePose?: () => void;
   onPose?: (actions: readonly Action[], seeking: boolean, dt: number) => void;
   onFinish?: () => void;
@@ -92,7 +114,7 @@ export class AnimationPlayer {
   play(clip: Clip, opts: { loop?: boolean; fade?: number; speed?: number } = {}): void {
     this.paused = false;
     this.beforePose?.();
-    this.beforePose = this.onFinish = this.onPose = undefined;
+    this.beforeUpdate = this.beforePose = this.onFinish = this.onPose = undefined;
     const fade = opts.fade ?? 0.2;
     for (const a of this.actions) { a.target = 0; a.fadeSpeed = fade > 0 ? 1 / fade : Infinity; }
     const existing = this.actions.find((a) => a.clip === clip);
@@ -111,11 +133,12 @@ export class AnimationPlayer {
     this.actions = [];
     this.paused = false;
     this.beforePose?.();
-    this.beforePose = this.onFinish = this.onPose = undefined;
+    this.beforeUpdate = this.beforePose = this.onFinish = this.onPose = undefined;
   }
 
   update(dt: number): void {
     if (!this.actions.length || this.paused) return;
+    if (dt > 0) this.beforeUpdate?.();
     let completed = false;
     for (const a of this.actions) {
       a.weight += Math.sign(a.target - a.weight) * Math.min(Math.abs(a.target - a.weight), (isFinite(a.fadeSpeed) ? dt * a.fadeSpeed : 1));

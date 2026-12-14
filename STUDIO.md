@@ -433,3 +433,46 @@ Call `removeLeft()` and `removeRight()` to unsubscribe. Registrations survive st
 - Pausing, seeking and adjusting blend weights emit no markers. Playback resumes from the new position.
 - Callbacks run after root motion and masked layers update, before automatic state transitions. Starting a new state or seeking in a callback cancels remaining events from the old timeline.
 - If a frame crosses several markers, callbacks run in order using the frame's final pose. The event's `time` is the marker position in seconds within the cycle. After an extreme time jump Roar processes at most the last 256 complete cycles and the current partial cycle.
+
+### Choose animations with a state machine
+
+In the Rig demo, select **Greet once**. Move **Speed** to zero during the wave and the characters will return to Idle. Leave Speed above zero and they will resume the movement blend. The active state is shown below the timeline.
+
+Define your clips and blend trees first. In an async scene setup, await `configureMachine()` before starting playback. Roar loads the transition module on demand. This example uses the Idle, Walk and Wave clips from the demo.
+
+```ts
+import { AnimationController } from 'roar-engine/3d';
+
+const movement = new AnimationController(actor, {
+  idle: { clip: 'Idle' },
+  greeting: { clip: 'Wave', loop: false }
+});
+movement.defineBlend('move', [
+  { speed: 0, clip: 'Idle' },
+  { speed: 1, clip: 'Walk' }
+]);
+
+await movement.configureMachine({
+  parameters: { speed: 0, grounded: true },
+  blends: { move: { speed: 'speed' } },
+  transitions: [
+    { from: ['idle', 'move'], to: 'greeting', trigger: 'greet',
+      when: [{ parameter: 'grounded', op: '==', value: true }] },
+    { from: 'idle', to: 'move', when: [{ parameter: 'speed', op: '>', value: 0.1 }] },
+    { from: 'move', to: 'idle', when: [{ parameter: 'speed', op: '<=', value: 0.05 }] },
+    { from: 'greeting', to: 'move', finished: true,
+      when: [{ parameter: 'speed', op: '>', value: 0.1 }] },
+    { from: 'greeting', to: 'idle', finished: true }
+  ]
+});
+movement.play('idle');
+```
+
+Update the speed with `movement.setParameter('speed', 0.8)`. The separate start and stop thresholds prevent rapid switching near zero. Bind a second numeric parameter with `direction: 'heading'` for a directional tree. A binding controls the tree's inputs on each playback step.
+
+Call `movement.trigger('greet')` once on a button press. While airborne, set `grounded` to false. The queued greeting waits until the condition passes. Calling `movement.trigger('greet', false)` cancels it. Repeating a pending trigger queues only one request.
+
+- Before each positive playback step, the first eligible rule wins. Every condition in its `when` list must pass. Numbers support `==`, `!=`, `<`, `<=`, `>` and `>=`. Booleans support equality and inequality.
+- A non-looping clip also checks its `finished` rules after the final markers. If none matches, its existing `next` setting applies. Without a next state, the clip holds its final pose.
+- Pausing and seeking do not evaluate rules. Stopping clears pending triggers. Starting playback directly on the actor releases the controller.
+- A successful reconfiguration replaces the previous rules, values and triggers. Invalid configurations reject the promise and leave the current configuration intact.

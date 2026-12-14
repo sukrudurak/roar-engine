@@ -1,4 +1,4 @@
-import { AnimationPlayer, Clip, type Track } from '../engine3d/animation';
+import { AnimationPlayer, Clip, checkWeight, uniqueClip, type Track } from '../engine3d/animation';
 import { DEG, Vec3, mat4, quat, type Quat } from '../engine3d/math';
 import { Node3D, SkinnedMesh } from '../engine3d/scene';
 import type { Actor3D, Vec3Like } from './Actor3D';
@@ -88,12 +88,12 @@ function aim(q: Quat, offset: Vec3, desired: Vec3) {
   const sin = axis.length(),
     cos = from.dot(to);
   if (sin < 1e-10 && cos >= 0) return q.slice();
-  const [x, y, z, w] = quat.fromAxisAngle(
+  const swing = quat.fromAxisAngle(
     quat.create(),
     sin < 1e-10 ? perpendicular(from) : axis.normalize(),
     Math.atan2(sin, cos),
   );
-  return quat.normalize(quat.create(), product(new Float32Array([x, y, z, w]), q));
+  return quat.normalize(quat.create(), product(swing, q));
 }
 
 function uniformScale(node: Node3D) {
@@ -137,8 +137,7 @@ export class CharacterRig {
    * in their rest poses. Returns the new clip name for actor.play().
    */
   retargetFrom(source: CharacterRig, clip: string, options: RetargetOptions = {}): string {
-    const matches = source.actor.clips.filter((c) => c.name === clip);
-    if (matches.length !== 1) throw RangeError('Expected one source clip: ' + clip);
+    const original = uniqueClip(source.actor.clips, clip);
     const name = options.name ?? clip;
     if (!name.trim() || this.actor.clips.some((c) => c.name === name))
       throw RangeError('Empty or duplicate animation name: ' + name);
@@ -152,7 +151,7 @@ export class CharacterRig {
     const translated = options.translation && source.joint(options.translation.bone);
     const tracks: Track[] = [];
     const owners = new Map<Node3D, Node3D>();
-    for (const track of matches[0].tracks) {
+    for (const track of original.tracks) {
       const bone = track.node;
       const from = source.initial.get(bone);
       if (!from || (track.path !== 'rotation' && !(track.path === 'translation' && bone === translated)))
@@ -175,7 +174,7 @@ export class CharacterRig {
     if (!tracks.length) throw RangeError('No matching animation tracks');
     if (translated && !tracks.some((t) => t.path === 'translation'))
       throw RangeError('Missing mapped translation track');
-    const result = new Clip(name, tracks, matches[0].duration);
+    const result = new Clip(name, tracks, original.duration);
     this.actor.clips = [...this.actor.clips, result];
     this.actor.animations = [...this.actor.animations, name];
     this.actor.player ??= new AnimationPlayer();
@@ -230,8 +229,7 @@ export class CharacterRig {
       tip = this.joint(end);
     if (joint.parent !== root || tip.parent !== joint) throw RangeError('Expected a direct bone chain');
     const weight = options.weight ?? 1;
-    if (!Number.isFinite(weight) || weight < 0 || weight > 1)
-      throw RangeError('IK weight must be between 0 and 1');
+    checkWeight(weight);
     const scale = uniformScale(root),
       lowerScale = uniformScale(joint);
     const a = joint.position.length() * scale,

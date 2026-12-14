@@ -1003,3 +1003,130 @@ test('Marker registration validates inputs and handles listener edits during dis
   tick(1);
   assert.deepEqual(seen, ['first', 'new']);
 });
+
+test('Machine evaluates ordered conditions, consumes queued triggers once and keeps next as fallback', async () => {
+  const { controller, tick } = animatedActor();
+  await controller.configureMachine({
+    parameters: { grounded: false, speed: 0 },
+    transitions: [
+      { from: ['idle', 'run'], to: 'jump', trigger: 'go', when: [{ parameter: 'grounded', op: '==', value: true }] },
+      { from: 'idle', to: 'run', when: [{ parameter: 'speed', op: '>', value: 1 }] },
+      { from: 'jump', to: 'run', finished: true, when: [{ parameter: 'speed', op: '>=', value: 2 }] },
+      { from: 'run', to: 'idle', when: [{ parameter: 'speed', op: '<', value: 0.5 }] },
+    ],
+  });
+  controller.play('idle').trigger('go').trigger('go');
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.setParameter('grounded', true).setParameter('speed', 2);
+  tick(0.25);
+  assert.equal(controller.state, 'jump');
+  assert.equal(controller.time, 0.25);
+  tick(0.75);
+  assert.equal(controller.state, 'run');
+  tick(0.25);
+  assert.equal(controller.time, 0.5);
+  controller.setParameter('speed', 0);
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.trigger('go');
+  tick(1);
+  assert.equal(controller.state, 'idle');
+});
+
+test('Machine binds speed and heading to a blend without restarting the gait or arm layer', async () => {
+  const { actor, controller, tick } = layeredActor();
+  controller.defineBlend('move', [
+    { speed: 0, clip: 'Idle' },
+    { speed: 2, direction: 0, clip: 'Run' },
+    { speed: 2, direction: 90, clip: 'Jump' },
+  ]);
+  await controller.configureMachine({
+    parameters: { speed: 0, heading: 0, enabled: true },
+    blends: { move: { speed: 'speed', direction: 'heading' } },
+    transitions: [
+      { from: 'idle', to: 'move', when: [
+        { parameter: 'enabled', op: '!=', value: false },
+        { parameter: 'speed', op: '>', value: 0.1 },
+      ] },
+      { from: 'move', to: 'idle', when: [{ parameter: 'speed', op: '<=', value: 0.05 }] },
+    ],
+  });
+  controller.play('idle').playLayer('arm', { clip: 'Gesture', bones: ['Arm'] });
+  controller.setParameter('speed', 1);
+  tick(0.25);
+  assert.equal(controller.state, 'move');
+  assert.deepEqual(controller.blendWeights, { Idle: 0.5, Run: 0.5 });
+  assert.equal(actor.x, 1.25);
+  controller.setParameter('heading', 45).setParameter('speed', 2);
+  tick(0.25);
+  assert.deepEqual(controller.blendWeights, { Run: 0.5, Jump: 0.5 });
+  assert.equal(controller.time, 0.5);
+  assert.equal(controller.layerTime('arm'), 0.5);
+  assert.equal(actor.x, 5);
+  controller.setParameter('speed', 0.05);
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+});
+
+test('Machine pauses, cancels pending signals and releases playback to the actor', async () => {
+  const { actor, controller, tick } = animatedActor();
+  await controller.play('idle').configureMachine({ transitions: [{ from: 'idle', to: 'jump', trigger: 'jump' }] });
+  controller.pause().trigger('jump').seek(0.2);
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.trigger('jump', false).resume();
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.trigger('jump');
+  actor.play('Run', { fade: 0 });
+  tick(0.1);
+  assert.equal(actor.player!.current!.clip.name, 'Run');
+  controller.play('idle');
+  tick(0.1);
+  assert.equal(controller.state, 'idle');
+  controller.pause().trigger('jump').resume();
+  tick(0);
+  assert.equal(controller.state, 'idle');
+  tick(0.1);
+  assert.equal(controller.state, 'jump');
+});
+
+test('Machine checks completion after markers and honours an explicit state change', async () => {
+  const { controller, tick } = animatedActor();
+  await controller.configureMachine({ parameters: { ready: false }, transitions: [
+    { from: 'jump', to: 'run', finished: true, when: [{ parameter: 'ready', op: '==', value: true }] },
+  ] });
+  const remove = controller.onMarker('jump', 'land', 1, () => controller.setParameter('ready', true));
+  controller.play('jump');
+  tick(1);
+  assert.equal(controller.state, 'run');
+  remove();
+  controller.onMarker('jump', 'interrupt', 1, () => controller.play('hold'));
+  controller.play('jump');
+  tick(1);
+  assert.equal(controller.state, 'hold');
+});
+
+test('Invalid machine definitions and inputs leave the previous configuration intact', async () => {
+  const { controller, tick } = animatedActor();
+  await controller.play('idle').configureMachine({ parameters: { speed: 0 }, transitions: [
+    { from: 'idle', to: 'run', trigger: 'start' },
+  ] });
+  controller.trigger('start');
+  const bad = (from: string, to: string) => controller.configureMachine({ transitions: [{ from, to, finished: true }] });
+  await assert.rejects(() => bad('missing', 'idle'));
+  await assert.rejects(() => bad('idle', 'missing'));
+  await assert.rejects(() => bad('run', 'idle'));
+  await assert.rejects(() => controller.configureMachine({ transitions: [{ from: 'idle', to: 'run' }] }));
+  await assert.rejects(() => controller.configureMachine({ parameters: { flag: true }, transitions: [
+    { from: 'idle', to: 'run', when: [{ parameter: 'flag', op: '>', value: true }] },
+  ] }));
+  await assert.rejects(() => controller.configureMachine({ transitions: [], blends: { unknown: { speed: 'speed' } } }));
+  assert.throws(() => controller.setParameter('speed', true));
+  assert.throws(() => controller.setParameter('speed', NaN));
+  assert.throws(() => controller.setParameter('missing', 1));
+  assert.throws(() => controller.trigger('unknown'));
+  tick(0.1);
+  assert.equal(controller.state, 'run');
+});

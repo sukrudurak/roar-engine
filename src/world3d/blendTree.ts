@@ -1,4 +1,4 @@
-import type { Action, Clip } from '../engine3d/animation';
+import { uniqueClip, type Action, type Clip } from '../engine3d/animation';
 
 /** A looping clip at a speed threshold and optional heading. */
 export interface BlendPoint {
@@ -30,9 +30,7 @@ export class BlendTree {
     if (points.length < 2) throw RangeError('A blend tree needs at least two points');
     const groups = new Map<number, Sample[]>();
     for (const { clip: name, speed, direction = 0, rate = 1 } of points) {
-      const matches = clips.filter((c) => c.name === name);
-      if (matches.length !== 1) throw RangeError('Expected one blend clip: ' + name);
-      const clip = matches[0],
+      const clip = uniqueClip(clips, name),
         period = clip.duration / rate;
       if (![speed, direction, rate, period].every(Number.isFinite) || speed < 0 || rate <= 0 || period <= 0)
         throw RangeError('Invalid blend point or clip duration');

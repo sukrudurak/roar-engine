@@ -27,11 +27,12 @@
 <body>
   <div id="panel">
     <h1>🦴 Roar Rig — automatic rigging</h1>
-    <p>Drag Speed from idle through walking to a faster walk. Add Arm wave or use Reach to follow the orange balls. Green pulses mark footsteps. Stride travels 1.2 units.</p>
+    <p>Set Speed and select Greet once. Change Speed during the wave to decide whether the characters return to idle or walking.</p>
     <div id="buttons"></div>
     <label>Speed <input id="speed" type="range" min="0" max="2" step="0.01" value="0" /><output id="mix" for="speed">Idle</output></label>
     <label>Wave strength <input id="wave-weight" type="range" min="0" max="1" step="0.01" value="1" disabled /></label>
     <input id="timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation progress" />
+    <div>Active state · <strong id="active-state">Idle</strong></div>
     <div id="steps">Footsteps · 0</div>
     <div id="report"></div>
     <a href="./toolbox.html">3D Toolbox</a><a href="./index.html">Home</a>

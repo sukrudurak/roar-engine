@@ -8,10 +8,13 @@ class RigShow extends Scene3D {
   heroes: { actor: Actor3D; controller: AnimationController; rig: CharacterRig; marker: Actor3D }[] = [];
   reaching = false;
   private steps = 0;
+  private stateLabel = document.getElementById('active-state')!;
   scrubber = document.querySelector<HTMLInputElement>('#timeline')!;
 
   update() {
     const controller = this.heroes[0]?.controller;
+    if (controller?.state && this.stateLabel.textContent !== controller.state)
+      this.stateLabel.textContent = controller.state;
     if (controller?.duration) this.scrubber.valueAsNumber = controller.time / controller.duration;
   }
 
@@ -45,15 +48,34 @@ class RigShow extends Scene3D {
           Idle: { clip: 'Idle' },
           Walk: { clip: 'Walk' },
           Wave: { clip: 'Wave' },
+          Greeting: { clip: 'Wave', loop: false },
         },
         { bone, axes: 'z' },
-      )
-        .defineBlend('Locomotion', [
-          { clip: 'Idle', speed: 0 },
-          { clip: 'Walk', speed: 1 },
-          { clip: 'Walk', speed: 2, rate: 1.6 },
-        ])
-        .play('Idle');
+      ).defineBlend('Locomotion', [
+        { clip: 'Idle', speed: 0 },
+        { clip: 'Walk', speed: 1 },
+        { clip: 'Walk', speed: 2, rate: 1.6 },
+      ]);
+      await controller.configureMachine({
+        parameters: { speed: 0 },
+        blends: { Locomotion: { speed: 'speed' } },
+        transitions: [
+          {
+            from: ['Idle', 'Walk', 'Wave', 'Transfer wave', 'Stride', 'Locomotion'],
+            to: 'Greeting',
+            trigger: 'greet',
+          },
+          {
+            from: 'Greeting',
+            to: 'Locomotion',
+            finished: true,
+            when: [{ parameter: 'speed', op: '>', value: 0 }],
+          },
+          { from: 'Greeting', to: 'Idle', finished: true },
+          { from: 'Locomotion', to: 'Idle', when: [{ parameter: 'speed', op: '==', value: 0 }] },
+        ],
+      });
+      controller.play('Idle');
       for (const [side, phase] of [
         ['Left', 0.1],
         ['Right', 0.6],
@@ -123,9 +145,11 @@ class RigShow extends Scene3D {
       anims.forEach((b) => b.classList.remove('on'));
       for (const { actor, controller } of this.heroes) {
         actor.z = 0;
-        controller.blend('Locomotion', speed.valueAsNumber);
+        controller.setParameter('speed', speed.valueAsNumber);
+        if (controller.state !== 'Greeting') controller.blend('Locomotion', speed.valueAsNumber);
       }
-      const { Idle = 0, Walk = 0 } = this.heroes[0].controller.blendWeights;
+      const Walk = Math.min(speed.valueAsNumber, 1);
+      const Idle = 1 - Walk;
       readout.value =
         speed.valueAsNumber > 1
           ? 'Walk ×' + (1 / (2 - speed.valueAsNumber + (speed.valueAsNumber - 1) / 1.6)).toFixed(2)
@@ -144,7 +168,10 @@ class RigShow extends Scene3D {
         this.heroes.forEach(({ actor, controller }) => {
           if (controller.state === 'Stride') controller.stop();
           actor.z = 0;
-          controller.play(name, true);
+          controller
+            .setParameter('speed', name === 'Walk' ? 1 : 0)
+            .play(name, true)
+            .trigger('greet', false);
           if (waving && controller.layerTime('arm') === undefined) wave(controller);
           if (paused) controller.pause().seek(0);
         });
@@ -155,6 +182,12 @@ class RigShow extends Scene3D {
       anims.push(b);
       if (name === 'Idle') b.classList.add('on');
     }
+    add('Greet once', () => {
+      anims.forEach((b) => b.classList.remove('on'));
+      for (const { controller } of this.heroes) {
+        if (controller.state !== 'Greeting') controller.trigger('greet');
+      }
+    });
     const toggle = add('Arm wave', (button) => {
       waving = !waving;
       button.classList.toggle('on', waving);

@@ -143,6 +143,19 @@ async function run(name, launcher, contextOpts, base) {
       check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ marker, controller }) =>
         !marker.visible && !controller.paused)), 'both rigged characters reach, scrub and resume');
 
+      const waitForState = state => page.waitForFunction(expected =>
+        window.roarGame.scene.heroes.every(({ controller }) => controller.state === expected), state);
+      await page.click('[data-feature="Greet once"]');
+      await waitForState('Greeting');
+      await page.locator('#speed').fill('0');
+      await waitForState('Idle');
+      await page.click('[data-feature="Greet once"]');
+      await waitForState('Greeting');
+      await page.locator('#speed').fill('0.75');
+      await waitForState('Locomotion');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ controller }) =>
+        controller.blendWeights.Walk === 0.75)), 'both characters return to idle or walking after greeting');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

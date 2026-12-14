@@ -1,3 +1,4 @@
+import type { AnimationMachine, AnimationMachineOptions } from './animationMachine';
 import { AnimationMarkers, type AnimationMarker } from './animationMarkers';
 import { BlendTree, type BlendPoint } from './blendTree';
 import { AnimationLayers, type AnimationLayerOptions } from './animationLayers';
@@ -24,6 +25,7 @@ export interface AnimationState {
 export class AnimationController {
   private readonly states = new Map<string, AnimationState>();
   private active?: string;
+  private machine?: AnimationMachine;
   private readonly markers = new AnimationMarkers();
   private readonly trees = new Map<string, BlendTree>();
   private mix?: ReturnType<BlendTree['evaluate']>;
@@ -40,14 +42,39 @@ export class AnimationController {
     if (motion) this.motion = rootMotion(actor, motion);
     for (const [name, state] of Object.entries(states)) {
       if (!name || !actor.clips.some((clip) => clip.name === state.clip))
-        throw RangeError('Unknown animation clip for state ' + name + ' on this actor');
+        throw RangeError('Unknown animation clip: ' + state.clip);
       const { speed = 1, fade = 0.2, next } = state;
       if (!Number.isFinite(speed) || speed <= 0 || !Number.isFinite(fade) || fade < 0)
         throw RangeError('Invalid animation speed or fade for ' + name);
       if (next !== undefined && (state.loop || !Object.prototype.propertyIsEnumerable.call(states, next)))
-        throw RangeError('Invalid next animation state for ' + name);
+        throw RangeError('Invalid next state: ' + next);
       this.states.set(name, { ...state, loop: state.loop ?? next === undefined });
     }
+  }
+
+  /** Install a validated set of transition rules and reset its parameters and triggers. */
+  async configureMachine(options: AnimationMachineOptions): Promise<this> {
+    const { AnimationMachine } = await import('./animationMachine');
+    this.machine = new AnimationMachine(this, options, this.states, this.trees);
+    if (this.state) this.bindPose();
+    return this;
+  }
+
+  private configured() {
+    if (!this.machine) throw RangeError('Configure animation transitions first');
+    return this.machine;
+  }
+
+  /** Update a declared numeric or boolean input for the next playback step. */
+  setParameter(name: string, value: number | boolean): this {
+    this.configured().set(name, value);
+    return this;
+  }
+
+  /** Queue one signal. Pass false to cancel a pending signal. */
+  trigger(name: string, active = true): this {
+    this.configured().signal(name, active);
+    return this;
   }
 
   /** The active state or null when stopped or replaced by another player. */
@@ -84,15 +111,11 @@ export class AnimationController {
     const same = this.state === name;
     if (same && this.mix?.speed === speed && this.mix.direction === direction) return this;
     const mix = tree.evaluate(speed, direction, same ? this.time / this.duration : 0);
-    const player = this.actor.player!;
-    if (!this.state) {
-      this.layers = undefined;
-      player.stop();
-    }
+    if (!this.state) this.actor.player!.stop();
+    this.acquire();
     if (!same) this.markers.reset(true);
     this.active = name;
     this.mix = mix;
-    player.onFinish = this.advance;
     this.bindPose();
     this.showMix();
     return this;
@@ -139,20 +162,27 @@ export class AnimationController {
     const state = this.states.get(name);
     if (!state) throw RangeError('Unknown animation state ' + name);
     if (this.state === name && !restart) return this;
-    if (!this.state) this.layers = undefined;
+    this.acquire();
     this.markers.reset(true);
     this.mix = undefined;
     this.actor.play(state.clip, state);
     this.active = name;
-    this.actor.player!.onFinish = this.advance;
     this.bindPose();
     this.layers?.draw();
     return this;
   }
 
+  private acquire() {
+    if (this.state) return;
+    this.layers = undefined;
+    this.machine?.clear();
+  }
+
   private bindPose() {
     const player = this.actor.player!;
+    player.onFinish = this.advance;
     const layers = this.layers;
+    player.beforeUpdate = this.machine?.evaluate;
     player.beforePose = layers?.restore;
     player.onPose = (actions, seeking, dt) => {
       const revision = this.markers.revision;
@@ -218,13 +248,14 @@ export class AnimationController {
   }
 
   stop(): this {
+    this.machine?.clear();
     if (this.state) this.actor.stop();
     return this;
   }
 
   private readonly advance = () => {
     // An end marker may already have switched state, restarted or sought.
-    if (!this.finished) return;
+    if (!this.finished || this.machine?.evaluate(true)) return;
     const next = this.states.get(this.active!)?.next;
     if (next !== undefined) this.play(next, true);
   };

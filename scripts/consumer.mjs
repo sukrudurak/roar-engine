@@ -94,6 +94,12 @@ class World extends Scene3D {
       movement.stopLayer('arm');
       movement.defineBlend('move', [{ clip, speed: 0 }, { clip, speed: 2, direction: 90, rate: 1.5 }]);
       const weights: Readonly<Record<string, number>> = movement.blend('move', 1, 45).blendWeights;
+      await movement.configureMachine({
+        parameters: { speed: 0 },
+        blends: { move: { speed: 'speed' } },
+        transitions: [{ from: 'move', to: 'walk', trigger: 'walk' }]
+      });
+      movement.setParameter('speed', 1).trigger('walk');
       const unsubscribe = movement.onMarker('move', 'step', 0.5, (event: AnimationMarker) => {
         const seconds: number = event.time;
         void seconds;

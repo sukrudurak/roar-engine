@@ -1,4 +1,4 @@
-import { sample, type Track } from '../engine3d/animation';
+import { checkWeight, sample, uniqueClip, uniqueJoint, type Track } from '../engine3d/animation';
 import { quat, Vec3 } from '../engine3d/math';
 import type { Node3D } from '../engine3d/scene';
 import type { Actor3D } from './Actor3D';
@@ -15,11 +15,6 @@ export interface AnimationLayerOptions {
   speed?: number;
   /** Defaults to true. A single play holds its last pose until removed. */
   loop?: boolean;
-}
-
-function checkWeight(weight: number) {
-  if (!Number.isFinite(weight) || weight < 0 || weight > 1)
-    throw RangeError('Layer weight must be between 0 and 1');
 }
 
 // Save only the channels this layer changes. Reuse the buffers on each frame.
@@ -60,22 +55,15 @@ function channel(track: Track) {
 
 function makeLayer(actor: Actor3D, options: AnimationLayerOptions, motionBone?: string) {
   const { bones, weight = 1, speed = 1, loop = true, descendants = true } = options;
-  const clips = actor.clips.filter((c) => c.name === options.clip);
-  if (clips.length !== 1) throw RangeError('Expected one layer clip: ' + options.clip);
+  const { duration, tracks } = uniqueClip(actor.clips, options.clip);
   if (!(speed > 0 && Number.isFinite(speed))) throw RangeError('Invalid layer speed');
   checkWeight(weight);
   const mask = new Set<Node3D>();
   for (const name of bones) {
-    const matches: Node3D[] = [];
-    actor.obj.traverse((node) => {
-      if (node.name === name) matches.push(node);
-    });
-    if (!name || matches.length !== 1 || matches[0] === actor.obj)
-      throw RangeError('Expected one named joint: ' + name);
-    if (descendants) matches[0].traverse((node) => mask.add(node));
-    else mask.add(matches[0]);
+    const joint = uniqueJoint(actor.obj, name);
+    if (descendants) joint.traverse((node) => mask.add(node));
+    else mask.add(joint);
   }
-  const { duration, tracks } = clips[0];
   const channels = tracks
     .filter(
       (t) =>
