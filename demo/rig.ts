@@ -1,3 +1,4 @@
+import { ProceduralAnimator } from '../src/animation';
 /**
  * Roar Rig demo: two characters rigged automatically by rig/roar_rig.py (one in a T-pose, one in an A-pose),
  * playing the Idle, Walk and Wave animations it made. Show bones draws their skeletons on top.
@@ -5,13 +6,23 @@
 import { AnimationController, CharacterRig, Game3D, Scene3D, type Actor3D } from 'roar-engine/3d';
 
 class RigShow extends Scene3D {
-  heroes: { actor: Actor3D; controller: AnimationController; rig: CharacterRig; marker: Actor3D }[] = [];
+  heroes: {
+    actor: Actor3D;
+    controller: AnimationController;
+    rig: CharacterRig;
+    marker: Actor3D;
+    motion: ProceduralAnimator;
+  }[] = [];
+  procedural = false;
+  pace = document.querySelector<HTMLInputElement>('#pace')!;
+  strength = document.querySelector<HTMLInputElement>('#strength')!;
   reaching = false;
   private steps = 0;
   private stateLabel = document.getElementById('active-state')!;
   scrubber = document.querySelector<HTMLInputElement>('#timeline')!;
 
   update() {
+    for (const { motion } of this.heroes) motion.restore();
     const controller = this.heroes[0]?.controller;
     if (controller?.state && this.stateLabel.textContent !== controller.state)
       this.stateLabel.textContent = controller.state;
@@ -20,7 +31,41 @@ class RigShow extends Scene3D {
 
   async create() {
     this.sky('#1a1d2b');
-    this.ground(30, { color: '#2a2e40' });
+    const floor = this.ground(30, { color: '#2a2e40' });
+    let building = true;
+    const hills = this.terrain(
+      14,
+      (x, z) => building || this.procedural ? 0.07 * Math.sin(2 * z) + 0.045 * Math.sin(3 * x) : 0,
+      { color: '#305653' },
+      96,
+    );
+    building = false;
+    hills.visible = false;
+    const toggle = document.querySelector<HTMLInputElement>('#procedural')!;
+    toggle.onchange = () => {
+      this.procedural = toggle.checked;
+      hills.visible = this.procedural;
+      floor.visible = !this.procedural;
+      document.getElementById('report')!.hidden = this.procedural;
+      document.getElementById('gait')!.hidden = !this.procedural;
+      for (const { motion, actor, controller, marker } of this.heroes) {
+        motion.restore();
+        const paused = controller.paused;
+        actor.moveTo(Math.sign(actor.x)*(this.procedural?0.8:1.2),0,0);
+        marker.visible = this.procedural || this.reaching;
+        controller.setParameter('speed', 0).play('Idle', true).seek(0);
+        if(paused)controller.pause();
+      }
+      document.querySelector<HTMLInputElement>('#speed')!.value = '0';
+      document.getElementById('mix')!.textContent = 'Idle';
+      document.querySelectorAll('#buttons [data-feature]').forEach((el) => {
+        const b = el as HTMLButtonElement;
+        if (!['Reach', 'Pause', 'Show bones'].includes(b.dataset.feature!)) b.disabled = this.procedural;
+        if (['Idle', 'Walk', 'Wave', 'Transfer wave', 'Stride'].includes(b.dataset.feature!))
+          b.classList.toggle('on', b.dataset.feature === 'Idle');
+      });
+      document.querySelector<HTMLInputElement>('#speed')!.disabled = this.procedural;
+    };
     this.skyLight('#cfe3ff', '#2a2e40', 0.7);
     this.sun(4, 8, 6, { strength: 2.2 });
     for (const [file, x] of [
@@ -103,7 +148,46 @@ class RigShow extends Scene3D {
       }
       const marker = this.sphere(0, 0, 0, 0.05, { color: '#ff8046', unlit: true, shadows: false });
       marker.visible = false;
-      h.onUpdate = () => {
+      const motion = new ProceduralAnimator(h, {
+        hips: 'mixamorig:Hips',
+        spine: 'mixamorig:Spine',
+        head: 'mixamorig:Head',
+        legs: [
+          ['mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:LeftFoot'],
+          ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot'],
+        ],
+        arms: [
+          ['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand'],
+          ['mixamorig:RightArm', 'mixamorig:RightForeArm', 'mixamorig:RightHand'],
+        ],
+        ankle: 0.1,
+        springs: [{ bone: 'mixamorig:RightHand', frequency: 3, amplitude: 15 }],
+        limits: { 'mixamorig:Head': { min: { x: -30, y: -50, z: -20 }, max: { x: 30, y: 50, z: 20 } } },
+      });
+      h.onUpdate = (dt) => {
+        if (this.procedural) {
+          const speed = this.pace.valueAsNumber;
+          const elapsed = controller.paused ? 0 : dt;
+          const ground = (x: number, z: number) => this.groundAt(x, z);
+          const travel = h.z + speed * elapsed > 1.6 ? -3 - h.z : speed * elapsed;
+          motion.move(0, travel, ground);
+          const p = rig.position('mixamorig:LeftArm');
+          const angle = (controller.time * 2 * Math.PI) / controller.duration;
+          marker.moveTo(p.x + 0.16 * Math.sin(angle), p.y + 0.12 * Math.cos(angle), p.z + 0.39);
+          const feet = motion.update(elapsed, {
+            speed,
+            ground,
+            weight: this.strength.valueAsNumber,
+            lookAt: marker,
+            hands: this.reaching ? [marker] : [],
+          });
+          h.data.contacts = feet;
+          if (!first)
+            document.getElementById('contact')!.textContent =
+              speed.toFixed(1) + ' m/s · ' + feet.filter(Boolean).length + ' feet planted';
+          return;
+        }
+
         if (!this.reaching) return;
         const p = rig.position('mixamorig:LeftArm');
         const angle = (controller.time * 2 * Math.PI) / controller.duration;
@@ -112,11 +196,12 @@ class RigShow extends Scene3D {
           pole: { x: p.x + 0.4, y: p.y - 1, z: p.z },
         });
       };
-      this.heroes.push({ actor: h, controller, rig, marker });
+      this.heroes.push({ actor: h, controller, rig, marker, motion });
     }
     this.camera.moveTo(0, 1.6, 5.2).lookAt(0, 0.95, 0);
     this.orbit({ x: 0, y: 0.95, z: 0 });
     this.ui();
+    toggle.disabled = false;
     const reports = await Promise.all(
       ['t-pose', 'a-pose'].map((f) => fetch(`./models/rig/${f}-hero-report.json`).then((r) => r.json())),
     );
@@ -215,7 +300,7 @@ class RigShow extends Scene3D {
       b.classList.toggle('on', this.reaching);
       b.setAttribute('aria-pressed', String(this.reaching));
       for (const { marker, rig, controller } of this.heroes) {
-        marker.visible = this.reaching;
+        marker.visible = this.reaching || this.procedural;
         if (!this.reaching) {
           rig.reset('mixamorig:LeftArm').reset('mixamorig:LeftForeArm');
           controller.seek(controller.time);

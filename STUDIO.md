@@ -544,3 +544,37 @@ Open **Animation graph**, choose a clip state and expand **Rig Studio**. The pan
 5. **Record pose** writes the current pose to the selected clip state's existing bone rotation and translation tracks at the playhead. It preserves existing cubic tangents and adds flat tangents for new keys. Remove active layers first. Use **Undo** for recorded edits and **Save JSON** for the animation project.
 6. Tick bones in the tree, choose a clip and weight then press **Apply mask**. The layer named Studio can include descendants. **Remove mask** removes that layer only. The project saves this layer with the graph.
 7. To transfer rotations, use **Source GLB**, choose a clip and enter a unique destination name. **Transfer clip** creates a state using matching bones on rigs with compatible local axes. Unmatched bones are skipped. Recreate the transfer with the same name before reopening the graph on a fresh model. The project references the transferred clip and does not embed either GLB.
+
+### Layer procedural motion over a character
+
+In the Rig demo enable **Procedural terrain walk**. Adjust **Pace** to move from standing to walking and running. Use **Pose blend** to mix the result with Idle. Choose **Reach** to move a hand towards the orange gaze target. The demo loops the characters back to the start of the terrain. Pause stops the clip and procedural clocks together.
+
+For a game, import `ProceduralAnimator` from `roar-engine/animation`. Construct one per actor after loading its skinned model. In this example `hero` is a ground-level character facing positive Z. The actor moves in metres and the scene already has a floor or terrain.
+
+```ts
+const motion = new ProceduralAnimator(hero, {
+  hips: 'mixamorig:Hips',
+  spine: 'mixamorig:Spine',
+  head: 'mixamorig:Head',
+  ankle: 0.1,
+  legs: [
+    ['mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:LeftFoot'],
+    ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot']
+  ],
+  arms: [['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand']]
+});
+const ground = (x: number, z: number) => this.groundAt(x, z);
+this.motionPose = motion;
+hero.onUpdate = dt => {
+  const moved = motion.move(0, dt, ground);
+  const target = { x: hero.x + 0.2, y: hero.y + 1.35, z: hero.z + 0.35 };
+  motion.update(dt, { ground, speed: moved ? 1 : 0, lookAt: target, hands: [target] });
+};
+```
+
+Declare `motionPose?: ProceduralAnimator` on the scene. Call `this.motionPose?.restore()` at the start of the scene's `update` before the clip player advances. The actor's `onUpdate` runs after clip playback. Include this work in any existing callback. Restore once when disabling the effect.
+
+- **Ground** returns world height or null for a gap. The mover checks the destination height against the current actor Y and rejects a step over 0.3 units by default. It assumes an upright actor under an identity parent. Use your physics controller for collisions, gravity or moving platforms.
+- **Placement** uses direct three-bone chains in order. Adjust ankle height for the model. The returned booleans indicate reachable stance targets before final blending and joint limits. The gait is tuned for human-sized characters and does not lock feet to moving surfaces.
+- **Tracking** assumes local positive Z faces forwards. Add an array of eye bone names to `eyes` when available. The bundled heroes have no eye joints. Hand targets are world positions in arm order. A null target allows arm swing.
+- **Motion** uses a weight from zero to one and a breathing rate in cycles per minute. Add `springs: [{ bone: 'mixamorig:RightHand', frequency: 3, amplitude: 15 }]` for damped local X rotation in degrees. Use `limits` keyed by joint name with local XYZ `min` and `max` angles in degrees. These settings are supplied by game code.

@@ -156,6 +156,28 @@ async function run(name, launcher, contextOpts, base) {
       check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ controller }) =>
         controller.blendWeights.Walk === 0.75)), 'both characters return to idle or walking after greeting');
 
+      await page.check('#procedural');
+      await page.click('[data-feature="Reach"]');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({ actor, marker, rig }) => {
+        const hand = rig.position('mixamorig:LeftHand');
+        return actor.z > 0.05 && actor.data.contacts.some(Boolean) &&
+          Math.abs(actor.y - window.roarGame.scene.groundAt(actor.x,actor.z)) < 0.0001 &&
+          Math.hypot(hand.x-marker.x,hand.y-marker.y,hand.z-marker.z) < 0.0001;
+      }));
+      await page.locator('#pace').fill('2.5');
+      await page.waitForFunction(() => document.querySelector('#contact').textContent.includes('2.5 m/s'));
+      await page.click('[data-feature="Pause"]');
+      const travel = () => page.evaluate(() => window.roarGame.scene.heroes.map(({ actor }) => actor.z));
+      const stopped = await travel();
+      await page.locator('#strength').fill('0');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({actor}) => !actor.data.contacts.some(Boolean)));
+      check((await travel()).every((z,i) => z === stopped[i]), 'procedural terrain walk, reach and blend respect pause');
+      await page.uncheck('#procedural');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({actor,controller}) =>
+        controller.paused && actor.z === 0 && actor.y === 0)), 'leaving terrain restores the flat stage without resuming');
+      await page.click('[data-feature="Reach"]');
+      await page.click('[data-feature="Pause"]');
+
       await page.click('a[href="./animator.html"]');
       const previewState = (id) => page.waitForFunction((s) => document.querySelector('#active')?.textContent === s, id);
       await previewState('Idle');

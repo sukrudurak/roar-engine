@@ -263,3 +263,5 @@ export async function prepareAnimationProject(
     },
   };
 }
+
+export { ProceduralAnimator, type ProceduralRig, type ProceduralFrame, type GroundProbe, type JointChain } from './world3d/procedural';

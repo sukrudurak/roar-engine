@@ -1225,3 +1225,103 @@ test('Curve projects preserve tangents and sample cubic values without normalisi
   for (const patch of [{ interpolation: 'BAD' }, { values: [0,0,0,1,1,1] }])
     assert.throws(() => readAnimationProject(JSON.stringify({ ...project, tracks: [{ ...first, ...patch }] })));
 });
+
+import { ProceduralAnimator } from '../src/animation';
+import { Euler, quat } from '../src/engine3d/math';
+
+test('Procedural tracking, blending, limits and spring motion are reversible', () => {
+  const { actor, upper, mid, hand } = limb();
+  const motion = new ProceduralAnimator(actor, {
+    head: 'upper', eyes: ['mid'], springs: [{bone:'hand',frequency:3,amplitude:10}],
+    limits: {upper:{min:{x:-10,y:-10,z:-10},max:{x:10,y:10,z:10}}},
+  });
+  const lookAt = {x:3,y:1,z:2};
+  motion.update(0.1,{lookAt,impulse:15});
+  const first = upper.currentQuat().slice();
+  assert.ok(Math.abs(quat.toEuler(first,new Euler()).y - Math.PI/18)<1e-6);
+  assert.ok(Math.abs(mid.currentQuat()[1])>0.001);
+  assert.ok(hand.currentQuat()[0]>0);
+  for(let i=0;i<60;i++)motion.update(1/60,{lookAt});
+  assert.deepEqual(upper.currentQuat(),first);
+  assert.ok(Math.abs(hand.currentQuat()[0])<1e-5);
+  motion.update(0,{lookAt,weight:0});
+  assert.equal(upper.useQuaternion,false);
+  const blend = new ProceduralAnimator(actor,{head:'upper'});
+  blend.update(0,{lookAt,weight:0.5});
+  const half = upper.currentQuat()[1];
+  blend.update(0,{lookAt});
+  assert.ok(upper.currentQuat()[1]>half && half>0);
+  blend.restore();
+  assert.throws(()=>blend.update(-1));
+  assert.throws(()=>blend.update(0,{weight:2}));
+  assert.throws(()=>new ProceduralAnimator(actor,{legs:[['upper','hand','mid']]}));
+  assert.throws(()=>new ProceduralAnimator(actor,{head:'absent'}));
+});
+
+test('Kinematic motion rejects gaps, excessive steps and invalid samples', () => {
+  const { actor, upper } = limb();
+  const motion = new ProceduralAnimator(actor,{legs:[['upper','mid','hand']]});
+  assert.equal(motion.move(1,0,()=>0.1),true);
+  assert.equal(motion.move(1,0,()=>null),false);
+  assert.equal(motion.move(1,0,()=>1),false);
+  assert.deepEqual([actor.x,actor.y],[1,0.1]);
+  assert.deepEqual(motion.update(0.1,{ground:()=>null}),[false]);
+  assert.throws(()=>motion.update(0.1,{ground:()=>NaN}));
+  assert.equal(upper.useQuaternion,false);
+  actor.gravity=true;
+  assert.throws(()=>motion.move(1,0,()=>0));
+});
+
+for(const pose of ['t-pose','a-pose']){
+  test(pose+' procedural feet, hands and breathing layer over animation',async()=>{
+    const bytes=readFileSync('demo/public/models/rig/'+pose+'-hero-rigged.glb');
+    const {scene,clips}=await parseGLTF(Uint8Array.from(bytes).buffer);
+    const actor=new Actor3D(scene,clips),rig=new CharacterRig(actor);
+    const motion=new ProceduralAnimator(actor,{
+      hips:'mixamorig:Hips',spine:'mixamorig:Spine',ankle:0.11,
+      legs:[['mixamorig:LeftUpLeg','mixamorig:LeftLeg','mixamorig:LeftFoot'],['mixamorig:RightUpLeg','mixamorig:RightLeg','mixamorig:RightFoot']],
+      arms:[['mixamorig:LeftArm','mixamorig:LeftForeArm','mixamorig:LeftHand']],
+    });
+    const ground=(x:number,z:number)=>0.03*x+0.02*z;
+    const foot='mixamorig:LeftFoot',hand='mixamorig:LeftHand';
+    actor.play('Idle');
+    let contacts=0,peak=0;
+    for(let i=0;i<120;i++){
+      motion.restore();
+      const speed=i<60?1:2.5;
+      assert.ok(motion.move(0,speed/60,ground));
+      actor.step(1/60,0,null);
+      const arm=rig.position('mixamorig:LeftArm');
+      const target=new Vec3(arm.x+0.17,arm.y,arm.z+0.29);
+      const before=rig.position(foot);
+      const planted=motion.update(1/60,{speed,ground,hands:[target]});
+      const p=rig.position(foot);
+      const clearance=p.y-ground(p.x,p.z)-0.11;
+      if(planted[0]){assert.ok(Math.abs(clearance)<1e-4);contacts++}
+      peak=Math.max(peak,clearance);
+      assert.ok(target.distanceTo(rig.position(hand))<1e-4);
+      motion.restore();
+      assert.ok(new Vec3().copy(before).distanceTo(rig.position(foot))<1e-5);
+    }
+    assert.ok(contacts>15 && peak>0.12);
+  });
+}
+
+test('Procedural feet preserve sole orientation and breathing does not accumulate', () => {
+  const {actor,upper,mid,hand,rig}=limb();
+  mid.position.set(0,-1,0);
+  hand.position.set(0,-1,0);
+  actor.y=2;
+  const feet=new ProceduralAnimator(actor,{legs:[['upper','mid','hand']],ankle:0.1});
+  assert.deepEqual(feet.update(0,{ground:()=>0.1}),[true]);
+  assert.ok(Math.abs(rig.position('hand').y-0.2)<1e-5);
+  assert.ok(new Vec3(0,0,1).applyMat4Dir(hand.worldMatrix).distanceTo(new Vec3(0,0,1))<1e-5);
+  feet.restore();
+  const torso=new ProceduralAnimator(actor,{spine:'upper'});
+  torso.update(0.25,{breaths:60});
+  assert.ok(upper.currentQuat()[0]>0.01);
+  torso.update(0.75,{breaths:60});
+  assert.ok(Math.abs(upper.currentQuat()[0])<1e-6);
+  torso.update(0.25,{breaths:0});
+  assert.ok(Math.abs(upper.currentQuat()[0])<1e-6);
+});

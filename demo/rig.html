@@ -7,12 +7,14 @@
   <link rel="icon" href="./favicon.png" />
   <style>
     html, body { margin: 0; height: 100%; background: #10121c; color: #e8e8f0; font: 14px system-ui, sans-serif; overflow: hidden; }
-    #panel { position: fixed; left: 12px; top: 12px; max-width: 360px; background: #14161fe6; border: 1px solid #2a2d3d; border-radius: 12px; padding: 10px 12px; z-index: 5; }
+    #panel { position: fixed; left: 12px; top: 12px; max-width: 360px; max-height: calc(100vh - 52px); overflow: auto; background: #14161fe6; border: 1px solid #2a2d3d; border-radius: 12px; padding: 10px 12px; z-index: 5; }
     #panel h1 { font-size: 15px; margin: 0 0 4px; }
     #panel p { margin: 4px 0; font-size: 12px; opacity: 0.85; }
     #panel button { font: 600 12px system-ui, sans-serif; margin: 3px 3px 0 0; padding: 6px 10px; border-radius: 999px; border: 1px solid #3a3e55; background: #1e2130; color: #e8e8f0; cursor: pointer; }
     #panel button.on { background: #3ee6b0; color: #0e0e18; border-color: #3ee6b0; }
     #panel label { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-top: 5px; }
+    #panel input[type=checkbox] { flex: none; }
+    #panel button:disabled { opacity: .5; }
     #panel input { flex: 1; accent-color: #3ee6b0; }
     #timeline { width: 100%; accent-color: #3ee6b0; margin: 8px 0; }
     @media (max-width: 600px), (max-height: 520px) {
@@ -34,6 +36,13 @@
     <input id="timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation progress" />
     <div>Active state · <strong id="active-state">Idle</strong></div>
     <div id="steps">Footsteps · 0</div>
+    <label><input type="checkbox" id="procedural" disabled/> Procedural terrain walk</label>
+    <div id="gait" hidden>
+      <label>Pace <input id="pace" type="range" min="0" max="3" step="0.1" value="1"/></label>
+      <label>Pose blend <input id="strength" type="range" min="0" max="1" step=".01" value="1"/></label>
+      <p id="contact"></p>
+      <p>Follow the orange target with the head. Choose Reach to guide the hand too.</p>
+    </div>
     <div id="report"></div>
     <a href="./animator.html">Animation graph</a><a href="./toolbox.html">3D Toolbox</a><a href="./index.html">Home</a>
   </div>
