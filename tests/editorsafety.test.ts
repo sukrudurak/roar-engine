@@ -51,6 +51,19 @@ test('autosave reports failure when IndexedDB is missing (some private modes)', 
   assert.equal(await settle(saveNow(project)), false);
 });
 
+test('ROAR-040: ids have 12 characters and every character is used about equally', () => {
+  const counts = new Map<string, number>();
+  for (let i = 0; i < 20_000; i++) {
+    const id = newId('obj').slice(4);
+    assert.equal(id.length, 12);
+    for (const c of id) counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+  // 240,000 characters over 36 symbols: about 6,667 each. The old way (byte % 36) gave 0-3 about 14% more.
+  const expected = 240_000 / 36;
+  for (const [c, n] of counts) assert.ok(Math.abs(n - expected) / expected < 0.06, `character ${c} appeared ${n} times`);
+  assert.equal(counts.size, 36);
+});
+
 test('ROAR-040: new ids keep the old shape (prefix-base36)', () => {
   for (let i = 0; i < 100; i++) assert.match(newId('obj'), /^obj-[0-9a-z]+$/);
   assert.match(newId('scene'), /^scene-[0-9a-z]+$/);
