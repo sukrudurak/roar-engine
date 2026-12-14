@@ -1,10 +1,10 @@
 # Roar Rig (Python, inside Blender's bpy module): rigs test characters and checks joints, weights, the saved file,
-# other body shapes, turned models and bad input. Runs whenever the rig or this workflow changes.
+# other body shapes, turned models and bad input. Runs on every main push and on pull requests that change the rig or workflow.
 name: Roar Rig tests
 
 on:
   push:
-    paths: ['rig/**', '.github/workflows/rig.yml']
+    branches: [main]
   pull_request:
     paths: ['rig/**', '.github/workflows/rig.yml']
   workflow_dispatch:

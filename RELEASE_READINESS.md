@@ -1,5 +1,7 @@
 # Roar Engine — Release Readiness
 
+> **14 December 2026** · The [0.4.0 recheck](docs/STABILISATION-RECHECK-040.md) identifies the five previously missing findings and the incomplete event validation item. It records current evidence and the remaining checks. The 0.3.2 record below is historical.
+
 Date: 12 December 2026. Candidate: version 0.3.2 plus the stabilisation programme (PR1–PR9, stacked drafts #11–#18 and the PR9 pull request). **Nothing is merged, published or released.**
 
 > **Update, 12 December 2026, 23:45 (London):** the owner approved the release. PRs #11–#19 were merged into `main` in order and 0.3.2 was released. This happened **before** an independent review and **without** branch protection. Both remain recommended follow-ups (see below). Findings therefore stay "Fixed but awaiting independent verification".

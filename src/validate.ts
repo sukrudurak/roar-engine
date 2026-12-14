@@ -329,7 +329,7 @@ export function validateProject(p: unknown): Issue[] {
   function part(where: string, x: any, table: Record<string, PartSpec>, what: string, ctx: { three: boolean; names: Set<string>; tags: Set<string>; sceneNames: Set<string>; sounds: Set<string>; varNames: Set<string> }): void {
     if (!isObj(x) || typeof x.type !== 'string') { err(where, `The ${what} has no type.`); return; }
     const spec = Object.prototype.hasOwnProperty.call(table, x.type) ? table[x.type] : undefined;
-    if (!spec) { err(where, `"${x.type.slice(0, 30)}" is not a ${what} Roar knows.`); return; }
+    if (!spec) { err(where, `"${x.type.slice(0, 30)}" is not ${what === 'action' ? 'an' : 'a'} ${what} Roar knows.`); return; }
     if (spec.modes && !spec.modes.includes(ctx.three ? '3d' : '2d')) warn(where, `"${x.type}" only works in ${spec.modes.join(' and ').toUpperCase()} games, so it does nothing here.`);
     for (const [key, fs] of Object.entries(spec.fields)) {
       const v = x[key];

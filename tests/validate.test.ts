@@ -87,6 +87,7 @@ test('lights, particles, cameras, sky and tile maps', () => {
 
 test('event sheets are checked against the shared schema', () => {
   const ev = (p: any) => p.scenes[0].events[0];
+  expectIssue((p) => { ev(p).actions[0] = { type: 'inventedAction' }; }, 'error', /"inventedAction" is not an action/);
   expectIssue((p) => { ev(p).conditions[0] = { type: 'teleport' }; }, 'error', /"teleport" is not a condition/);
   expectIssue((p) => { delete ev(p).conditions[0].other; }, 'error', /"overlaps" needs other/);
   expectIssue((p) => { ev(p).conditions[0] = { type: 'every', seconds: 0 }; }, 'error', /seconds must be between 0.01 and 3600/);

@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Required checks passed on this commit (Tests, CodeQL)
+      - name: Required checks passed on this commit (Tests, CodeQL and Roar Rig tests)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
