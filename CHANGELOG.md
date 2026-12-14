@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Pose skinned characters in Rig Studio, record poses as keys, edit a bone mask and transfer clips between compatible animated GLB models.
 - Shape animation curves, edit cubic tangents, snap and copy keys, adjust playback duration and preview local animated GLB files in the Rig editor.
 - Scrub clip states, edit animation keys and place event markers on the Rig animation timeline. See [STUDIO.md](STUDIO.md).
 - Edit animation graphs from the Rig demo. Drag states, set transition priorities and test inputs on a live character before saving JSON.

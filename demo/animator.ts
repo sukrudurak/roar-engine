@@ -1,3 +1,4 @@
+import { rigStudio } from './pose';
 import { curve, snap } from './curve';
 import { sample } from '../src/engine3d/animation';
 import {
@@ -71,6 +72,8 @@ function value(s: string) {
   if (!s.trim() || !Number.isFinite(Number(s))) throw Error('Enter a number, true or false.');
   return Number(s);
 }
+let studio: ReturnType<typeof rigStudio> | undefined;
+let previewScene: Scene3D;
 let busy = false;
 async function install(
   next: AnimationProject,
@@ -94,6 +97,15 @@ async function install(
       past.length = future.length = 0;
       previousState = '';
     }
+    if (!studio || replacement) {
+      studio?.dispose();
+      studio = rigStudio(
+        previewScene,
+        actor,
+        () => ({ id: selected, player, data, clip: () => clipFor(selected) }),
+        edit,
+      );
+    }
     actor.moveTo(0, 0, 0);
     player = ready.start();
     clipFor = ready.clipFor;
@@ -115,6 +127,8 @@ async function install(
     data = next;
     selected = names().includes(focus) ? focus : data.entry;
     render();
+    studio.refresh();
+    if (replacement) studio.toggle();
     main.inert = false;
     msg(
       mode === 'initial' && !replacement
@@ -270,6 +284,7 @@ function timeline(id: string) {
   }
   function seek(time: number) {
     player.play(id).pause().seek(Math.fround(time));
+    studio?.sync();
     el('pause').textContent = 'Resume';
     updateTimeline();
   }
@@ -572,7 +587,10 @@ el('parameter').onsubmit = (e) => {
 };
 el('pause').onclick = () => {
   if (player.paused) player.resume();
-  else player.pause();
+  else {
+    player.pause();
+    studio?.sync();
+  }
   el('pause').textContent = player.paused ? 'Resume' : 'Pause';
 };
 el('restart').onclick = () => install(data, 'restart');
@@ -600,6 +618,7 @@ field('file').onchange = async () => {
 };
 class Preview extends Scene3D {
   async create() {
+    previewScene = this;
     this.sky('#101725');
     this.ground(18, { color: '#26354a' });
     this.skyLight('#fffaff', '#839bb1', 0.9);

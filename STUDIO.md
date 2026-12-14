@@ -532,3 +532,15 @@ Track edits belong to the selected state. Other states and blends keep their ori
 6. Save the current JSON before choosing **Open GLB**. Confirm to switch to a local animated GLB with unique clip names. A successful switch starts a new graph and clears undo history. Open the matching JSON afterwards to restore earlier edits. Model bytes stay separate from the project.
 
 Version 3 tracks can set `interpolation` to `STEP`, `LINEAR` or `CUBICSPLINE`. Each cubic key stores an incoming tangent, the value and an outgoing tangent in that order. Tangents are rates per source second.
+
+### Pose a character in Rig Studio
+
+Open **Animation graph**, choose a clip state and expand **Rig Studio**. The panel pauses the selected clip and displays the bones of a skinned character. Use **Open GLB** for another animated model. Orbit, distance and height adjust the camera.
+
+1. Select a joint in the tree or click a dot in the preview. Enter local XYZ angles in degrees and a local position then choose **Apply bone**. The symmetric angle limit applies to manual edits on that bone during this session. It does not constrain playback or IK.
+2. To guide a hand or foot, select the end joint of a direct three-joint chain. Drag the gold ring in the camera plane or enter world coordinates. Choose **Reach target**. **Target at joint** moves the ring back to the current joint.
+3. **Rest pose** restores the initial joint rotations and positions. **Mirror pose** reflects local X and exchanges names containing Left and Right. This assumes compatible local axes on both sides.
+4. **Save pose** stores local positions and quaternions separately. **Open pose** requires the same named joints. Save or record before changing frames, resuming playback or editing the graph.
+5. **Record pose** writes the current pose to the selected clip state's existing bone rotation and translation tracks at the playhead. It preserves existing cubic tangents and adds flat tangents for new keys. Remove active layers first. Use **Undo** for recorded edits and **Save JSON** for the animation project.
+6. Tick bones in the tree, choose a clip and weight then press **Apply mask**. The layer named Studio can include descendants. **Remove mask** removes that layer only. The project saves this layer with the graph.
+7. To transfer rotations, use **Source GLB**, choose a clip and enter a unique destination name. **Transfer clip** creates a state using matching bones on rigs with compatible local axes. Unmatched bones are skipped. Recreate the transfer with the same name before reopening the graph on a fresh model. The project references the transferred clip and does not embed either GLB.
