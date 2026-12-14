@@ -81,12 +81,17 @@
           <option value="10">Rail and ledge</option>
           <option value="16">Ladder</option>
           <option value="22">Pool</option>
+          <option value="-10">Carry a parcel</option>
+          <option value="-15">Push and pull</option>
+          <option value="-20">Sit and stand</option>
+          <option value="-25">Hinged door</option>
         </select>
       </label>
       <p id="guide">Walk up the mint steps. Crouch under the orange beam. Ride the rotating blue platform beyond it.</p>
       <p>WASD or arrows · move<br />Shift · sprint &nbsp; Space · jump<br />C · crouch &nbsp; Q / E · turn</p>
       <p>F · climb or vault &nbsp; G · descend or dive<br />R · roll &nbsp; B · slide while moving</p>
       <p>Third person<br />V · switch shoulder &nbsp; Z / X · zoom<br />L · lock onto the blue platform</p>
+      <button id="interact" hidden></button>
       <div id="shot"></div>
       <output id="state">Loading character…</output>
       <label>Stamina<meter id="energy" max="3" value="3"></meter></label>

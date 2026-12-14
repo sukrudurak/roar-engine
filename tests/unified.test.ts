@@ -1496,3 +1496,97 @@ test('Traversal validates settings, supports partial weight and leans into turns
   assert.ok(point('Head').distanceTo(before)<1e-5);
   assert.equal(actor.ry,45);
 });
+
+import { CharacterInteractions } from '../src/animation';
+const propAt = (x: number, z: number, y = 0) => ({ x, y, z, ry: 0 });
+
+test('nearby interactions filter by facing, distance and height, then prefer the nearest', () => {
+  const hero = propAt(0, 0);
+  const seats = [propAt(0, -0.1), propAt(0, 0.2, 3), propAt(0, 1), propAt(0, 0.7)];
+  const actions = new CharacterInteractions(hero, seats.map(object => ({ kind: 'seat', object })));
+  assert.equal(actions.nearby?.object, seats[3]);
+  hero.ry = 180;
+  assert.equal(actions.nearby?.object, seats[0]);
+  hero.x = 10;
+  assert.equal(actions.use(), false);
+  assert.throws(() => actions.update(-1));
+  assert.throws(() => new CharacterInteractions(hero, [{ kind: 'seat', object: hero }]));
+  assert.throws(() => new CharacterInteractions(hero, [{ kind: 'door', object: seats[0], width: 0 }]));
+});
+
+test('carry follows turns, fades out on release and can target either hand', () => {
+  for (const hands of ['left', 'right', 'both'] as const) {
+    const hero = propAt(0, 0), box = propAt(0, 0.6, 0.2);
+    const actions = new CharacterInteractions(hero, [{ kind: 'carry', object: box, hands, width: 0.4 }]);
+    assert.ok(actions.use());
+    assert.equal(actions.update(0.12)?.weight, 0.5);
+    hero.ry = 90; hero.x = 2;
+    const pose = actions.update(0.12)!;
+    assert.equal(!!pose.left, hands !== 'right');
+    assert.equal(!!pose.right, hands !== 'left');
+    assert.ok(Math.abs(box.x - 2.42) < 1e-6);
+    actions.use();
+    assert.equal(box.y, 0.2);
+    assert.equal(actions.update(0.12)?.weight, 0.5);
+    assert.equal(actions.update(0.12), undefined);
+  }
+});
+
+test('push and pull use measured displacement and cancel restores the original position', () => {
+  const hero = propAt(0, 0), box = propAt(0, 0.8, 0.7);
+  const actions = new CharacterInteractions(hero, [{ kind: 'push', object: box, width: 1, depth: 0.6 }]);
+  actions.use();
+  hero.z = 1;
+  assert.equal(actions.update(0.3)?.left?.z, 1.5);
+  hero.z = -0.5;
+  actions.update(0.3);
+  assert.ok(Math.abs(box.z - 0.3) < 1e-6);
+  actions.reset();
+  assert.equal(box.z, 0.8);
+  assert.equal(actions.current, undefined);
+});
+
+test('doors preserve their hinge, ignore repeat use and close back to the initial transform', () => {
+  const door = propAt(0, 0.6, 1);
+  const actions = new CharacterInteractions(propAt(0, 0), [{ kind: 'door', object: door, width: 1, angle: -90 }]);
+  actions.use();
+  assert.equal(actions.use(), false);
+  actions.update(0.24);
+  assert.ok(Math.abs(door.x - 0.5 * Math.cos(door.ry * Math.PI / 180) + 0.5) < 1e-6);
+  actions.update(0.5);
+  assert.equal(actions.prompt, 'Close door');
+  actions.use();
+  actions.update(1);
+  assert.ok(Math.abs(door.x) < 1e-6 && Math.abs(door.z - 0.6) < 1e-6 && door.ry === 0);
+});
+
+test('seating lowers the pelvis and hand placement restores the underlying clip', async () => {
+  const { actor, poses, point } = await swimmer();
+  const idle = { state: 'idle', rollPhase: 0 } as const;
+  const hips = point('Hips'), hand = point('RightHand');
+  poses.update(0.3, idle, undefined, { kind: 'seat', weight: 1 });
+  assert.ok(hips.y - point('Hips').y > 0.4);
+  poses.restore();
+  assert.ok(hips.distanceTo(point('Hips')) < 1e-5);
+  const actions = new CharacterInteractions(actor, [{ kind: 'carry', object: propAt(0, 0.6), width: 0.4 }]);
+  assert.ok(actions.use());
+  const pose = actions.update(0.3)!;
+  poses.update(0.3, idle, undefined, pose);
+  assert.ok(point('RightHand').distanceTo(new Vec3().copy(pose.right!)) < 0.08);
+  poses.restore();
+  assert.ok(hand.distanceTo(point('RightHand')) < 1e-5);
+});
+
+test('standing or cancelling restores the approach position and facing', () => {
+  const hero = propAt(0, 1), seat = propAt(0, 0.4, 0.22);
+  hero.ry = 180;
+  const actions = new CharacterInteractions(hero, [{ kind: 'seat', object: seat }]);
+  for (const cancel of [false, true]) {
+    assert.ok(actions.use());
+    assert.equal(hero.z, 0.4);
+    assert.equal(hero.ry, 0);
+    if (cancel) actions.reset();
+    else actions.use();
+    assert.deepEqual(hero, { x: 0, y: 0, z: 1, ry: 180 });
+  }
+});
