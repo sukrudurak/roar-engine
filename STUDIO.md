@@ -832,3 +832,22 @@ For touch, call `controls.bind(container, stick)` with a stick element and a con
 buttons such as `<button data-key="Space">Jump</button>`. Set `touch-action: none` on the
 stick and buttons. The stick exposes CSS offsets `--stick-x` and `--stick-y` for its thumb.
 Call `controls.dispose()` when the scene closes.
+
+### Phase 3X — solid doors
+
+Use a kinematic panel for a door that follows its hinge and blocks the character.
+The posts are separate static bodies. The panel origin must be its centre.
+
+```ts
+await door.physics({ type: 'kinematic' });
+const actions = new CharacterInteractions(hero, [
+  { kind: 'door', object: door, width: 1.1, radius: 1.4, clearance: 0.34 },
+]);
+```
+
+For a 0.3 m character radius and a panel 0.08 m thick, allow 0.34 m of clearance.
+The controller checks the entire horizontal swing before moving in either direction.
+If the player is in the way, the prompt changes to **Step clear** and `use()` returns
+false. Keep the player stationary during the swing. This check covers the interacting
+character only. Leave clearance for other actors and surrounding walls when placing a door.
+Omitting `clearance` keeps the original scripted behaviour.

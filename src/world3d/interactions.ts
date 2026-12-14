@@ -11,7 +11,13 @@ export type InteractionTarget = Target &
     | (Hold & { kind: 'carry'; width: number; hands?: 'both' | 'left' | 'right' })
     | (Hold & { kind: 'push'; width: number; depth: number })
     | { kind: 'seat' }
-    | { kind: 'door'; width: number; angle?: number }
+    | {
+        kind: 'door';
+        width: number;
+        angle?: number;
+        /** Character radius plus half the door thickness in metres. Enables a swept clearance check. */
+        clearance?: number;
+      }
   );
 export interface InteractionPose {
   kind: InteractionTarget['kind'];
@@ -54,7 +60,8 @@ export class CharacterInteractions {
         (t.radius ?? 1.25) <= 0 ||
         ('width' in t && !(Number.isFinite(t.width) && t.width > 0)) ||
         (t.kind === 'push' && !(Number.isFinite(t.depth) && t.depth > 0)) ||
-        (t.kind === 'door' && !Number.isFinite(t.angle ?? 90))
+        (t.kind === 'door' &&
+          (!Number.isFinite(t.angle ?? 90) || !Number.isFinite(t.clearance ?? 0) || (t.clearance ?? 0) < 0))
       )
         throw RangeError('Invalid interaction target');
       seen.add(p);
@@ -87,10 +94,32 @@ export class CharacterInteractions {
     }
     return best;
   }
+  /** Test the whole sweep, including both ends and the arc traced by the outer edge. */
+  private obstructed(t: Extract<InteractionTarget, { kind: 'door' }>) {
+    if (!t.clearance) return false;
+    const yaw = t.object.ry * DEG;
+    const hinge = offset(t.object, yaw, -t.width / 2, 0, 0);
+    const x = this.actor.x - hinge.x, z = this.actor.z - hinge.z;
+    const angle = (this.open.has(t.object) ? -1 : 1) * (t.angle ?? 90) * DEG;
+    const full = Math.PI * 2;
+    const turn = (Math.atan2(-z, x) - yaw) * Math.sign(angle);
+    const inside = angle !== 0 && ((turn % full) + full) % full <= Math.abs(angle);
+    if (inside) return Math.hypot(x, z) < t.width + t.clearance;
+    const distance = (a: number) => {
+      const dx = Math.cos(a), dz = -Math.sin(a);
+      const along = Math.max(0, Math.min(t.width, x * dx + z * dz));
+      return Math.hypot(x - along * dx, z - along * dz);
+    };
+    return Math.min(distance(yaw), distance(yaw + angle)) < t.clearance;
+  }
   get prompt() {
     const t = this.active ?? this.nearby;
     if (!t) return '';
-    if (t.kind === 'door') return this.active ? '' : this.open.has(t.object) ? 'Close door' : 'Open door';
+    if (t.kind === 'door') {
+      if (this.active) return '';
+      if (this.obstructed(t)) return 'Step clear';
+      return this.open.has(t.object) ? 'Close door' : 'Open door';
+    }
     if (t.kind === 'seat') return this.active ? 'Stand up' : 'Sit down';
     if (t.kind === 'push') return this.active ? 'Let go' : 'Push or pull';
     return this.active ? 'Put down' : 'Pick up';
@@ -108,7 +137,7 @@ export class CharacterInteractions {
       return true;
     }
     const t = this.nearby;
-    if (!t) return false;
+    if (!t || (t.kind === 'door' && this.obstructed(t))) return false;
     if ('attach' in t && t.attach) {
       const hold = t.attach();
       if (!hold?.active) return false;

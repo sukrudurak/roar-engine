@@ -87,9 +87,9 @@ class Course extends Scene3D {
     await block(-15, 0.55, 1.3, 3.6, 1.1, 0.22, '#bb7252');
     const seat = this.box(-20, 0.23, 4.5, { x: 0.9, y: 0.46, z: 0.68 }, { color: '#5498ed' });
     this.box(-20, 0.76, 4.16, { x: 0.9, y: 0.76, z: 0.09 }, { color: '#4275bc' });
-    const door = this.box(-25, 1, 4.45, { x: 1.1, y: 2, z: 0.08 }, { color: '#ff985a' });
+    const door = await block(-25, 1, 4.45, 1.1, 2, 0.08, '#ff985a', true);
     for (const x of [-25.62, -24.38])
-      this.box(x, 1.04, 4.45, { x: 0.13, y: 2.08, z: 0.18 }, { color: '#87a9cd' });
+      await block(x, 1.04, 4.45, 0.13, 2.08, 0.18, '#87a9cd');
     const actions = (this.actions = new CharacterInteractions(hero, [
       { kind: 'carry', object: parcel, width: 0.42, attach: () => world.grab(hero, parcel) },
       {
@@ -100,9 +100,9 @@ class Course extends Scene3D {
         attach: () => world.grab(hero, cart, { mode: 'drag' }),
       },
       { kind: 'seat', object: seat },
-      { kind: 'door', object: door, width: 1.1, radius: 1.4 },
+      { kind: 'door', object: door, width: 1.1, radius: 1.4, clearance: 0.34 },
     ]));
-    const interact = el('interact');
+    const interact = el('interact') as HTMLButtonElement;
     const use = () => {
       if (actions.current || (motor.grounded && ['idle', 'walk', 'land'].includes(motor.state)))
         actions.use();
@@ -174,6 +174,7 @@ class Course extends Scene3D {
       this.poses.update(dt, motor, rungs, actions.update(dt));
       const prompt = actions.current || motor.grounded ? actions.prompt : '';
       interact.hidden = !prompt;
+      interact.disabled = prompt === 'Step clear';
       if (prompt && interact.textContent !== 'H · ' + prompt) interact.textContent = 'H · ' + prompt;
       if (this.first) {
         motor.view(this.camera, 'first', this.yaw);
@@ -216,7 +217,7 @@ class Course extends Scene3D {
       'Tap Pick up to lift the parcel. Walk and tap Put down to release it.',
       'Grip the crate and move forward or back. Tap Let go to release it.',
       'Tap Sit down at the bench. Tap again to stand.',
-      'Open the door and tap again to close it.',
+      'Open the door to walk through. Step clear of its swing before closing it.',
       'Tap Fall. Once settled, tap Stand and walk away.',
     ];
     const guides = [
@@ -227,7 +228,7 @@ class Course extends Scene3D {
       'Press H to lift the parcel. Walk with its weight, then press H again to drop it.',
       'Press H to grip the crate. Push with W up to the barrier. Pull with S and release with H.',
       'Press H to sit on the bench. Press H again to stand.',
-      'Press H to swing the door open. Press H again to close it.',
+      'Press H to open the door. Walk through or press H again to close it.',
       'Press K to fall. Once settled, press K again to stand and walk away.',
     ];
     const reset = () => {

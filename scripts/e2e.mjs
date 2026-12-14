@@ -499,6 +499,21 @@ async function run(name, launcher, contextOpts, base) {
       await page.click('#interact');
       await page.waitForFunction(() => window.roarGame.scene.actions.prompt === 'Open door');
       check(true, 'door swings open and closes again');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.motor.wall);
+      await page.keyboard.up('w');
+      check(await page.evaluate(() => window.roarGame.scene.hero.z > 4.7), 'closed panel blocks the character');
+      await page.click('#reset');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return s.hero.z > 4.95 && s.motor.grounded && s.motor.state === 'idle';
+      });
+      await page.click('#interact');
+      await page.waitForFunction(() => window.roarGame.scene.actions.prompt === 'Close door');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < 3.3);
+      await page.keyboard.up('w');
+      check(true, 'open doorway lets the character pass');
       await page.selectOption('#station', '-6.5');
       await page.waitForFunction(() => {
         const s = window.roarGame.scene;
