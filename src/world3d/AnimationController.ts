@@ -1,3 +1,4 @@
+import type { Clip } from '../engine3d/animation';
 import type { AnimationMachine, AnimationMachineOptions } from './animationMachine';
 import { AnimationMarkers, type AnimationMarker } from './animationMarkers';
 import { BlendTree, type BlendPoint } from './blendTree';
@@ -37,6 +38,7 @@ export class AnimationController {
     private readonly actor: Actor3D,
     states: Record<string, AnimationState>,
     motion?: RootMotionOptions,
+    private readonly edits?: ReadonlyMap<string, Clip>,
   ) {
     this.motionBone = motion?.bone;
     if (motion) this.motion = rootMotion(actor, motion);
@@ -165,7 +167,9 @@ export class AnimationController {
     this.acquire();
     this.markers.reset(true);
     this.mix = undefined;
-    this.actor.play(state.clip, state);
+    const clip = this.edits?.get(name);
+    if (clip) this.actor.player!.play(clip, state);
+    else this.actor.play(state.clip, state);
     this.active = name;
     this.bindPose();
     this.layers?.draw();

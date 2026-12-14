@@ -199,6 +199,36 @@ async function run(name, launcher, contextOpts, base) {
       check((await walk.textContent()).includes('ENTRY') && await page.locator('.node').count() === 3,
         'opening an incompatible animation preserves the reloaded graph');
 
+      await page.locator('.node').filter({ hasText: 'Idle' }).click();
+      await page.locator('#scrub').fill('0.5');
+      await page.locator('#components input').first().fill('0.123');
+      await page.click('#putKey');
+      await page.waitForSelector('#resetTrack:enabled');
+      await page.fill('#eventName', 'Heel');
+      await page.click('#putMarker');
+      await page.waitForSelector('#ticks .flag');
+      const exporting = page.waitForEvent('download');
+      await page.click('#save');
+      const timelineFile = await readFile(await (await exporting).path());
+      const timeline = JSON.parse(timelineFile);
+      check(timeline.version === 2 && timeline.tracks[0].times.includes(0.5) &&
+        timeline.tracks[0].values.includes(0.123) && timeline.markers[0].name === 'Heel',
+        'timeline saves a key and marker at the scrubbed pose');
+      await page.click('#dropKey');
+      await page.waitForSelector('#dropKey:disabled');
+      await page.selectOption('#markers', '0');
+      await page.click('#dropMarker');
+      await page.waitForSelector('#ticks .flag', { state: 'detached' });
+      await page.click('#resetTrack');
+      await page.waitForSelector('#resetTrack:disabled');
+      await openGraph(timelineFile);
+      await page.locator('.node').filter({ hasText: 'Idle' }).click();
+      await page.waitForSelector('#ticks .flag');
+      await page.selectOption('#markers', '0');
+      check(await page.locator('#pause').textContent() === 'Resume' &&
+        Math.abs(Number(await page.locator('#components input').first().inputValue()) - 0.123) < 0.00001,
+        'reopened marker seeks to the edited pose and pauses playback');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

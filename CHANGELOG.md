@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Scrub clip states, edit animation keys and place event markers on the Rig animation timeline. See [STUDIO.md](STUDIO.md).
 - Edit animation graphs from the Rig demo. Drag states, set transition priorities and test inputs on a live character before saving JSON.
 - Save and validate versioned animation project files with the optional roar-engine/animation entry point.
 - Drive animation states and movement blends with parameters, one-shot triggers and completion rules. Try Greet once in the Rig demo.

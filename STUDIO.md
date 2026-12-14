@@ -509,4 +509,15 @@ Run `npm run dev` and open `/animator.html` on the local demo server or choose *
 5. Use **Undo** and **Redo** for up to 60 edits. Edits restart the preview with the authored defaults. Test input values do not change those defaults.
 6. Choose **Save JSON** to download your work before leaving. **Open JSON** validates a project against the preview character. If the character lacks a referenced clip or bone, the current project stays open.
 
-The editor preserves imported blend trees, masks, layers, marker definitions and root motion settings. Author these through the project API. Use the same JSON in a game with a compatible actor and supply gameplay callbacks separately.
+The editor preserves imported blend trees, masks, layers and root motion settings. Author these through the project API. Use the same JSON in a game with a compatible actor and supply gameplay callbacks separately.
+
+### Edit keys and markers on the timeline
+
+Select a clip state in **Animation graph**. The timeline below the inspector shows the selected state in seconds. Drag the slider to pause on a pose or choose **Jump to key** for an exact time. Scrubbing does not fire markers.
+
+- Choose a node and track. Edit X, Y and Z for translation or scale. Rotation uses a four-component quaternion. Roar normalises rotations and rejects a zero quaternion.
+- Choose **Set key** to insert or replace a key at the playhead. **Delete key** removes the selected key while keeping at least one. **Reset track** restores the model's original keys. Linear and step tracks retain their interpolation. Cubic spline tracks can be previewed but remain read-only.
+- To mark a footstep, scrub to contact, enter a name and choose **Add marker**. Select a saved marker to jump to it. Scrub or rename it then choose **Update marker**. Choose **Resume** to test playback. The latest event appears below the controls.
+- **Save JSON** includes edited tracks in version 2. Marker-only changes to version 1 files keep version 1. The same runtime functions read both versions. Use a matching model with the same clip names, track order, node names and paths.
+
+Track edits belong to the selected state. Other states and blends keep their original clips. The timeline keeps the clip length fixed. Reset edited tracks before switching the state's source clip. Remove associated markers and track edits before deleting a state.

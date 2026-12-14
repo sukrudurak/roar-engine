@@ -1179,3 +1179,28 @@ test('Bad animation projects cannot replace an active controller', async () => {
   assert.equal(ready.start().state, 'idle');
   assert.equal(controller.state, null);
 });
+
+test('Timeline keys affect one state only and survive reopening without changing the source', async () => {
+  const { actor, arm } = layeredActor();
+  const edit = { state: 'custom', index: 1, node: 'Arm', path: 'translation' as const,
+    times: [0, 0.5, 1], values: [10,0,0, 22,0,0, 14,0,0] };
+  const project: AnimationProject = { version: 2, entry: 'custom',
+    states: { custom: { clip: 'Gesture' }, original: { clip: 'Gesture' } },
+    tracks: [edit, { state: 'custom', index: 2, node: 'Hand', path: 'rotation',
+      times: [0], values: [0,0,0,2] }] };
+  const ready = await prepareAnimationProject(actor, saveAnimationProject(project));
+  assert.equal(ready.clipFor('custom').tracks[2].values[3], 1);
+  const player = ready.start().pause().seek(0.5);
+  assert.equal(arm.position.x, 22);
+  player.seek(0.25);
+  assert.equal(arm.position.x, 16);
+  player.play('original').pause().seek(0.5);
+  assert.equal(arm.position.x, 12);
+  for (const patch of [{ times: [0,0,1] }, { times: [0,0.5,2] }, { node: 'Other' },
+    { index: 99 }, { values: [] }, { state: 'missing' }, { times: [0,0.5,0.500000001] }]) {
+    await assert.rejects(prepareAnimationProject(actor, { ...project, tracks: [{ ...edit, ...patch }] }));
+  }
+  await assert.rejects(prepareAnimationProject(actor, { ...project, tracks: [edit, edit] }));
+  assert.equal(player.state, 'original');
+  assert.equal(arm.position.x, 12);
+});

@@ -6,10 +6,11 @@ import type { AnimationMachineOptions } from './world3d/animationMachine';
 import type { AnimationMarker } from './world3d/animationMarkers';
 import type { BlendPoint } from './world3d/blendTree';
 import type { RootMotionOptions } from './world3d/rootMotion';
-import { uniqueClip } from './engine3d/animation';
+import { Clip, type TrackPath, uniqueClip } from './engine3d/animation';
 
 export interface AnimationProject {
-  version: 1;
+  version: 1 | 2;
+  tracks?: AnimationTrackEdit[];
   entry: string;
   states: Record<string, AnimationState>;
   trees?: Record<string, BlendPoint[]>;
@@ -32,9 +33,88 @@ function object(value: unknown): asserts value is Record<string, unknown> {
 function list(value: unknown): asserts value is unknown[] {
   check(Array.isArray(value) && value.length <= 4096, 'invalid list');
 }
+export interface AnimationTrackEdit {
+  state: string;
+  index: number;
+  node: string;
+  path: TrackPath;
+  times: number[];
+  values: number[];
+}
+
+function validateTracks(project: Record<string, unknown>) {
+  if (project.version === 1) return check(project.tracks === undefined, 'track edits require version 2');
+  check(project.version === 2, 'unsupported version');
+  list(project.tracks);
+  for (const t of project.tracks) {
+    object(t);
+    name(t.state);
+    check(
+      Number.isSafeInteger(t.index) && Number(t.index) >= 0 && typeof t.node === 'string',
+      'invalid track',
+    );
+    check(t.path === 'translation' || t.path === 'rotation' || t.path === 'scale', 'invalid path');
+    list(t.times);
+    const size = t.path === 'rotation' ? 4 : 3;
+    const values = t.values;
+    check(
+      t.times.length && Array.isArray(values) && values.length === size * t.times.length,
+      'invalid key count',
+    );
+    let previous = -1;
+    for (const time of t.times) {
+      check(
+        typeof time === 'number' &&
+          Number.isFinite(Math.fround(time)) &&
+          time >= 0 &&
+          Math.fround(time) > previous,
+        'invalid key time',
+      );
+      previous = Math.fround(time);
+    }
+    for (const v of values)
+      check(typeof v === 'number' && Number.isFinite(Math.fround(v)), 'invalid component');
+  }
+}
+
+function editedClips(actor: Actor3D, data: AnimationProject) {
+  const clips = new Map<string, Clip>();
+  const seen = new Set<string>();
+  for (const edit of data.tracks ?? []) {
+    const { state, index, path, node } = edit;
+    check(Object.prototype.hasOwnProperty.call(data.states, state), 'unknown track state');
+    const key = state + ':' + index;
+    check(!seen.has(key), 'duplicate track');
+    seen.add(key);
+    let clip = clips.get(state);
+    if (!clip) {
+      const source = uniqueClip(actor.clips, data.states[state].clip);
+      clip = new Clip(source.name, source.tracks.slice(), source.duration);
+      clips.set(state, clip);
+    }
+    const track = clip.tracks[index];
+    check(
+      track && track.path === path && track.node.name === node && track.interpolation !== 'CUBICSPLINE',
+      'incompatible track',
+    );
+    const times = new Float32Array(edit.times);
+    check(times[times.length - 1] <= clip.duration, 'key exceeds clip duration');
+    const values = new Float32Array(edit.values);
+    if (path === 'rotation') {
+      for (let i = 0; i < values.length; i += 4) {
+        const length = Math.hypot(...values.subarray(i, i + 4));
+        check(length > 0, 'zero rotation quaternion');
+        for (let j = i; j < i + 4; j++) values[j] /= length;
+      }
+    }
+    clip.tracks[index] = { ...track, times, values };
+  }
+  return clips;
+}
+
 function validate(value: unknown): asserts value is AnimationProject {
   object(value);
-  check(value.version === 1, 'unsupported version');
+  validateTracks(value);
   name(value.entry);
   object(value.states);
   for (const key of ['states', 'trees', 'layers', 'positions']) {
@@ -137,10 +217,12 @@ export async function prepareAnimationProject(
 ) {
   const data = readAnimationProject(typeof input === 'string' ? input : saveAnimationProject(input));
   for (const state of Object.values(data.states)) uniqueClip(actor.clips, state.clip);
+  const clips = editedClips(actor, data);
   const controller = new AnimationController(
     actor,
     data.states,
     data.motion && { ...data.motion, apply: handlers.motion },
+    clips,
   );
   for (const [id, points] of Object.entries(data.trees ?? {})) controller.defineBlend(id, points);
   if (data.machine) await controller.configureMachine(data.machine);
@@ -153,6 +235,11 @@ export async function prepareAnimationProject(
     controller.onMarker(state, name, phase, (event) => handlers.marker?.(event));
   return {
     controller,
+    /** Resolve a clip state including any authored keys. */
+    clipFor(state: string) {
+      check(Object.prototype.hasOwnProperty.call(data.states, state), 'unknown clip state');
+      return clips.get(state) ?? uniqueClip(actor.clips, data.states[state].clip);
+    },
     start() {
       actor.stop();
       controller.play(data.entry, true);

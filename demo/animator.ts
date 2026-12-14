@@ -1,3 +1,4 @@
+import { sample } from '../src/engine3d/animation';
 import {
   Game3D,
   Scene3D,
@@ -10,6 +11,7 @@ import {
   readAnimationProject,
   saveAnimationProject,
   type AnimationProject,
+  type AnimationTrackEdit,
 } from '../src/animation';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -73,14 +75,22 @@ async function install(
   next: AnimationProject,
   mode: 'edit' | 'undo' | 'redo' | 'initial' | 'restart' = 'edit',
   focus = selected,
+  seekTime?: number,
 ) {
   if (busy || !actor) return;
   busy = true;
   try {
-    const ready = await prepareAnimationProject(actor, next);
+    const ready = await prepareAnimationProject(actor, next, {
+      marker: (m) => {
+        el('lastEvent').textContent = m.state + ' · ' + m.name + ' at ' + m.time.toFixed(3) + 's';
+      },
+    });
     const previous = data;
     actor.moveTo(0, 0, 0);
     player = ready.start();
+    clipFor = ready.clipFor;
+    el('lastEvent').textContent = '';
+    if (seekTime !== undefined) player.play(focus).pause().seek(Math.fround(seekTime));
     if (mode === 'edit') {
       past.push(previous);
       future.length = 0;
@@ -109,11 +119,11 @@ async function install(
     busy = false;
   }
 }
-function edit(fn: (d: AnimationProject) => void, focus?: string) {
+function edit(fn: (d: AnimationProject) => void, focus?: string, seekTime?: number) {
   try {
     const d = structuredClone(data);
     fn(d);
-    void install(d, 'edit', focus);
+    void install(d, 'edit', focus, seekTime);
   } catch (e) {
     problem(e);
   }
@@ -168,6 +178,155 @@ function edges() {
   for (const r of rules(data)) for (const id of [r.from].flat()) link(id, r.to);
   for (const [id, state] of Object.entries(data.states)) if (state.next) link(id, state.next, true);
 }
+let clipFor: Awaited<ReturnType<typeof prepareAnimationProject>>['clipFor'];
+let updateTimeline = () => {};
+const scrub = field('scrub');
+const trackList = select('track');
+let previousState = '';
+function timeline(id: string) {
+  updateTimeline = () => {};
+  const clip = clipFor(id);
+  el('timeline').hidden = !clip.tracks.length || !clip.duration;
+  if (el('timeline').hidden) return;
+  el('target').textContent = id;
+  const index = previousState === id ? Math.max(0, trackList.selectedIndex) : 0;
+  previousState = id;
+  trackList.replaceChildren();
+  clip.tracks.forEach((t, i) =>
+    trackList.add(new Option((t.node.name || 'Node ' + i) + ' · ' + t.path, String(i))),
+  );
+  trackList.selectedIndex = Math.min(index, clip.tracks.length - 1);
+  trackList.onchange = () => timeline(id);
+  const i = trackList.selectedIndex,
+    t = clip.tracks[i];
+  const ticks = el('ticks'),
+    keys = select('keys'),
+    markers = select('markers');
+  ticks.replaceChildren();
+  function tick(phase: number, title: string, flag = false) {
+    const mark = document.createElement('i');
+    mark.style.left = phase * 100 + '%';
+    mark.title = title;
+    if (flag) mark.className = 'flag';
+    ticks.append(mark);
+  }
+  keys.replaceChildren(new Option('Jump to key', ''));
+  t.times.forEach((time, n) => {
+    const caption = '#' + (n + 1) + ' · ' + time.toFixed(4) + 's';
+    keys.add(new Option(caption, String(time)));
+    tick(time / clip.duration, caption);
+  });
+  const markerName = field('eventName');
+  markers.replaceChildren(new Option('New marker', ''));
+  data.markers?.forEach((m, n) => {
+    if (m.state !== id) return;
+    const caption = m.name + ' · ' + (m.phase * clip.duration).toFixed(3) + 's';
+    markers.add(new Option(caption, String(n)));
+    tick(m.phase, caption, true);
+  });
+  const size = t.path === 'rotation' ? 4 : 3;
+  const cubic = t.interpolation === 'CUBICSPLINE';
+  el('components').replaceChildren();
+  const inputs = Array.from('XYZW'.slice(0, size), (axis) => {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.step = 'any';
+    el('components').append(label(axis, input));
+    return input;
+  });
+  el('mode').textContent = cubic
+    ? 'Cubic spline · read only'
+    : t.interpolation + (size === 4 ? ' · Quaternion' : '');
+  scrub.max = String(clip.duration);
+  let cursor = -1;
+  const out = new Float32Array(size);
+  function draw(time: number) {
+    const paused = player.paused && player.state === id;
+    scrub.value = String(time);
+    cursor = t.times.indexOf(Math.fround(time));
+    keys.value = cursor < 0 ? '' : String(t.times[cursor]);
+    el('clock').textContent = time.toFixed(3) + ' / ' + clip.duration.toFixed(3) + ' s';
+    sample(t, time, out);
+    inputs.forEach((input, j) => {
+      input.disabled = cubic || !paused;
+      input.value = String(out[j]);
+    });
+    field('putKey').disabled = cubic || !paused;
+    field('dropKey').disabled = cubic || !paused || cursor < 0 || t.times.length === 1;
+    field('putMarker').disabled = !paused;
+  }
+  function seek(time: number) {
+    player.play(id).pause().seek(Math.fround(time));
+    el('pause').textContent = 'Resume';
+    updateTimeline();
+  }
+  scrub.oninput = () => seek(scrub.valueAsNumber);
+  keys.onchange = () => {
+    if (keys.value) seek(Number(keys.value));
+  };
+  markers.onchange = () => {
+    const marker = markers.value === '' ? undefined : data.markers?.[Number(markers.value)];
+    markerName.value = marker?.name ?? '';
+    field('dropMarker').disabled = !marker;
+    el('putMarker').textContent = marker ? 'Update marker' : 'Add marker';
+    if (marker) seek(marker.phase * clip.duration);
+  };
+  markers.onchange(new Event('change'));
+  const matches = (edit: AnimationTrackEdit) => edit.state === id && edit.index === i;
+  field('resetTrack').disabled = !data.tracks?.some(matches);
+  function modify(fn: (d: AnimationProject) => void) {
+    const time = player.state === id ? player.time : 0;
+    edit(fn, id, time);
+  }
+  function changeKey(action: 'set' | 'delete' | 'reset') {
+    modify((d) => {
+      const tracks = d.tracks?.filter((e) => !matches(e)) ?? [];
+      if (action !== 'reset') {
+        const times = Array.from(t.times),
+          values = Array.from(t.values);
+        const time = Math.fround(player.time);
+        const next = times.findIndex((v) => v >= time);
+        const at = next === -1 ? times.length : next;
+        const remove = cursor >= 0 ? 1 : 0;
+        times.splice(at, remove, ...(action === 'set' ? [time] : []));
+        values.splice(
+          at * size,
+          remove * size,
+          ...(action === 'set' ? inputs.map((input) => input.valueAsNumber) : []),
+        );
+        tracks.push({ state: id, index: i, node: t.node.name, path: t.path, times, values });
+      }
+      d.version = tracks.length ? 2 : 1;
+      d.tracks = tracks.length ? tracks : undefined;
+    });
+  }
+  el('putKey').onclick = () => changeKey('set');
+  el('dropKey').onclick = () => changeKey('delete');
+  el('resetTrack').onclick = () => changeKey('reset');
+  el('putMarker').onclick = () =>
+    modify((d) => {
+      const list = (d.markers ??= []);
+      list[markers.value === '' ? list.length : Number(markers.value)] = {
+        state: id,
+        name: markerName.value.trim(),
+        phase: player.time / clip.duration,
+      };
+    });
+  el('dropMarker').onclick = () => modify((d) => d.markers!.splice(Number(markers.value), 1));
+  let lastTime = -1,
+    wasPaused = false;
+  updateTimeline = () => {
+    const time = player.state === id ? player.time : 0;
+    const paused = player.paused && player.state === id;
+    if (time !== lastTime || paused !== wasPaused) {
+      draw(time);
+      lastTime = time;
+      wasPaused = paused;
+    }
+  };
+  updateTimeline();
+}
+
 function inspect() {
   const form = el('inspector');
   for (const [id, b] of nodes) b.classList.toggle('selected', id === selected);
@@ -175,9 +334,12 @@ function inspect() {
   form.replaceChildren();
   const id = selected;
   if (!Object.prototype.hasOwnProperty.call(data.states, id)) {
+    el('timeline').hidden = true;
+    updateTimeline = () => {};
     form.textContent = id + ' · Imported blend tree';
     return;
   }
+  timeline(id);
   const state = data.states[id];
   const clip = choices(document.createElement('select'), actor.animations, state.clip);
   const loop = document.createElement('input');
@@ -214,6 +376,8 @@ function inspect() {
   form.onsubmit = (e) => {
     e.preventDefault();
     edit((d) => {
+      if (clip.value !== state.clip && d.tracks?.some((e) => e.state === id))
+        throw Error('Reset edited tracks before changing clip.');
       d.states[id] = {
         ...state,
         clip: clip.value,
@@ -227,7 +391,7 @@ function inspect() {
 function render() {
   field('undo').disabled = !past.length;
   field('redo').disabled = !future.length;
-  el('pause').textContent = 'Pause';
+  el('pause').textContent = player.paused ? 'Resume' : 'Pause';
   const board = el('board');
   nodes.forEach((n) => n.remove());
   nodes.clear();
@@ -409,6 +573,7 @@ class Preview extends Scene3D {
     await install(initial, 'initial');
   }
   update() {
+    updateTimeline();
     const state = player?.state;
     if (!state || (el('active').textContent === state && nodes.get(state)?.classList.contains('live')))
       return;
