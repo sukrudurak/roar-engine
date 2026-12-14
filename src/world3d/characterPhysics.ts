@@ -1,3 +1,4 @@
+import { traversal, validateTraversal } from './characterTraversal';
 import { characterCamera } from './characterCamera';
 import R from '@dimforge/rapier3d-compat';
 import { DEG, Vec3, mat4 } from '../engine3d/math';
@@ -57,6 +58,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     sprintSpeed < speed
   )
     throw RangeError('Invalid capsule dimensions or movement settings');
+  if (options.traversal) validateTraversal(options.traversal);
   const body = world.createRigidBody(
     R.RigidBodyDesc.kinematicPositionBased().setTranslation(actor.x, actor.y, actor.z),
   );
@@ -66,6 +68,9 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
     body,
   );
+  const moves =
+    options.traversal &&
+    traversal(world, actor, collider, options.traversal, radius, height, stepHeight, slope, speed);
   const motor = world.createCharacterController(0.01);
   motor.setSlideEnabled(true);
   motor.setMaxSlopeClimbAngle(slope * DEG);
@@ -78,6 +83,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     crouched = false,
     wall = false,
     ceiling = false;
+  let groundNormal: R.Vector | undefined, wallNormal: R.Vector | undefined;
   let energy = stamina,
     exhausted = false,
     vy = 0,
@@ -92,8 +98,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
   let momentum = new Vec3();
   let animation: ((state: CharacterState) => void) | undefined;
   actor.physicsDriven = true;
-  function resize() {
-    const want = !!input.crouch;
+  function resize(want: boolean) {
     if (want === crouched) return;
     const h = want ? crouchHeight : height;
     const shape = new R.Capsule(h / 2 - radius, radius);
@@ -137,6 +142,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       if (dead) throw Error('Character removed');
       if (![next.x ?? 0, next.z ?? 0].every(Number.isFinite)) throw RangeError('Invalid movement direction');
       if (next.jump && !input.jump) pending = true;
+      moves?.press(next, input);
       input = { ...next };
     },
     animate(controller, states) {
@@ -172,19 +178,32 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     if (Math.hypot(pos.x - actor.x, pos.y - actor.y, pos.z - actor.z) > 0.0001) {
       body.setTranslation(actor.obj.position, true);
       world.propagateModifiedBodyPositionsToColliders();
-      grounded = started = false;
+      grounded = started = wall = false;
+      moves?.reset();
       support = undefined;
       vy = 0;
       grace = -1;
       momentum.set(0, 0, 0);
     }
-    resize();
     const gravity = Math.max(0, -world.gravity.y);
     if (!started) {
       const hit = atFeet();
       grounded = !!hit && hit.normal.y >= Math.cos(slope * DEG);
+      groundNormal = hit?.normal;
       started = true;
     }
+    const move = moves?.step(
+      dt,
+      input,
+      grounded,
+      crouched,
+      wall ? wallNormal : undefined,
+      vy,
+      gravity,
+      groundNormal,
+    );
+    const controlled = move?.y !== undefined;
+    resize(move ? move.state === 'slide' || move.state === 'roll' : !!input.crouch);
     const wasGrounded = grounded;
     const carry = new Vec3();
     if (support?.body.isValid() && grounded) {
@@ -198,6 +217,10 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       buffer = jumpBuffer;
       pending = false;
     } else buffer -= dt;
+    if (move) {
+      buffer = grace = -1;
+      momentum.set(0, 0, 0);
+    }
     const jump = buffer >= 0 && grace >= 0 && !crouched && gravity > 0 && jumpHeight > 0;
     if (jump) {
       vy = Math.sqrt(2 * gravity * jumpHeight) + momentum.y;
@@ -207,23 +230,34 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     const x = input.x ?? 0,
       z = input.z ?? 0,
       len = Math.hypot(x, z);
-    const sprint = !!input.sprint && len > 0 && !crouched && energy > 0 && !exhausted && grounded;
+    const sprint = !move && !!input.sprint && len > 0 && !crouched && energy > 0 && !exhausted && grounded;
     energy = sprint ? Math.max(0, energy - dt) : Math.min(stamina, energy + dt * 0.5);
     if (!energy) exhausted = true;
     else if (energy >= stamina * 0.3) exhausted = false;
     const rate = (crouched ? speed * 0.5 : sprint ? sprintSpeed : speed) / Math.max(1, len);
-    vy -= gravity * dt;
+    vy = move?.y ?? vy - gravity * dt;
     const desired = {
-      x: x * rate * dt + (grounded ? carry.x : momentum.x * dt),
-      y: vy * dt + (grounded ? carry.y : 0),
-      z: z * rate * dt + (grounded ? carry.z : momentum.z * dt),
+      x: (move?.x ?? x * rate) * dt + (grounded && !controlled ? carry.x : momentum.x * dt),
+      y: vy * dt + (grounded && !controlled ? carry.y : 0),
+      z: (move?.z ?? z * rate) * dt + (grounded && !controlled ? carry.z : momentum.z * dt),
     };
+    // Keep ground actions tangent to descending slopes instead of briefly falling each tick.
+    if (
+      snap &&
+      grounded &&
+      groundNormal &&
+      groundNormal.y >= Math.cos(slope * DEG) &&
+      (move?.state === 'slide' || move?.state === 'roll')
+    ) {
+      const drop = (desired.x * groundNormal.x + desired.z * groundNormal.z) / groundNormal.y;
+      desired.y -= Math.min(snap, Math.max(0, drop));
+    }
     if (snap) {
-      if (grounded && !jump) motor.enableSnapToGround(snap);
+      if (grounded && !jump && !controlled) motor.enableSnapToGround(snap);
       else motor.disableSnapToGround();
     }
     // The saved local anchor already includes platform motion. Avoid adding its friction twice.
-    const platformHandle = support?.body.isValid() ? support.body.handle : undefined;
+    const platformHandle = !controlled && support?.body.isValid() ? support.body.handle : undefined;
     motor.computeColliderMovement(
       collider,
       desired,
@@ -237,7 +271,10 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       const hit = motor.computedCollision(i);
       if (!hit) continue;
       if (hit.normal1.y < -0.5) ceiling = true;
-      else if (Math.abs(hit.normal1.y) < 0.5) wall = true;
+      else if (Math.abs(hit.normal1.y) < 0.5) {
+        wall = true;
+        wallNormal = hit.normal1;
+      }
     }
     if (ceiling && vy > 0) vy = 0;
     // Large ground slabs can produce an imprecise downward shape cast.
@@ -266,6 +303,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     world.propagateModifiedBodyPositionsToColliders();
     const hit = atFeet();
     grounded = vy <= 0 && (motor.computedGrounded() || (!!hit && hit.normal.y >= Math.cos(slope * DEG)));
+    groundNormal = hit?.normal;
     support = undefined;
     const platform = hit?.collider.parent();
     if (grounded && platform?.isKinematic()) {
@@ -275,23 +313,25 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
         support = { body: platform, point, local: point.clone().applyMat4(inverse) };
       }
     }
-    impact = grounded && !wasGrounded ? Math.max(0, -vy) : 0;
+    impact = grounded && !controlled && !wasGrounded ? Math.max(0, -vy) : 0;
     if (grounded) vy = 0;
     actor.onGround = grounded;
     landing = impact > 0 ? 0.12 : Math.max(0, landing - dt);
-    state = !grounded
-      ? vy > 0
-        ? 'jump'
-        : 'fall'
-      : crouched
-        ? 'crouch'
-        : landing
-          ? 'land'
-          : len > 0 && Math.hypot(delta.x - carry.x, delta.z - carry.z) > 0.0005
-            ? sprint
-              ? 'sprint'
-              : 'walk'
-            : 'idle';
+    state =
+      move?.state ??
+      (!grounded
+        ? vy > 0
+          ? 'jump'
+          : 'fall'
+        : crouched
+          ? 'crouch'
+          : landing
+            ? 'land'
+            : len > 0 && Math.hypot(delta.x - carry.x, delta.z - carry.z) > 0.0005
+              ? sprint
+                ? 'sprint'
+                : 'walk'
+              : 'idle');
     animation?.(state);
     if (impact) onLand?.(impact);
   }

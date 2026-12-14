@@ -56,6 +56,22 @@ class Course extends Scene3D {
     for (let i = 0; i < 13; i++)
       for (const side of [-1, 1])
         this.box(side * 3.4, 0.015, 5 - i, { x: 0.06, y: 0.03, z: 0.5 }, { color: '#a5c4db' });
+    const pool = { x: 22, z: 0, width: 5, depth: 6, bottom: 0, top: 2.3 };
+    const ladder = { x: 16, z: 0.25, width: 1.2, depth: 0.72, bottom: 0, top: 2.55 };
+    await block(10, 0.36, 2, 3, 0.72, 0.22, '#ff985a');
+    await block(10, 0.64, -2.5, 3, 1.28, 3, '#409e95');
+    await block(16, 1.25, -1.5, 3, 2.5, 3, '#409e95');
+    for (const side of [-1, 1])
+      this.box(16 + side * 0.55, 1.25, 0.06, { x: 0.08, y: 2.5, z: 0.08 }, { color: '#ff985a' });
+    for (let i = 0; i < 8; i++)
+      this.box(16, 0.2 + i * 0.3, 0.06, { x: 1.1, y: 0.07, z: 0.07 }, { color: '#ffe1ac' });
+    this.box(
+      pool.x,
+      pool.top / 2,
+      pool.z,
+      { x: pool.width, y: pool.top, z: pool.depth },
+      { color: '#42c3fb', opacity: 0.35 },
+    );
     const hero = (this.hero = await this.model('./models/rig/t-pose-hero-rigged.glb', 0, 0.02, 5));
     const rig = new CharacterRig(hero);
     const clips = new AnimationController(hero, {
@@ -65,6 +81,7 @@ class Course extends Scene3D {
     });
     clips.play('Idle');
     const motor = (this.motor = world.character(hero, {
+      traversal: { water: [pool], ladders: [ladder] },
       height: 1.72,
       crouchHeight: 1.17,
       onLand: (s) => {
@@ -82,9 +99,21 @@ class Course extends Scene3D {
       fall: 'Idle',
       land: 'Idle',
       crouch: 'Idle',
+      climb: 'Walk',
+      vault: 'Run',
+      ladder: 'Walk',
+      slide: 'Idle',
+      roll: 'Idle',
+      swim: 'Walk',
+      dive: 'Walk',
+      wallSlide: 'Idle',
     });
     const hips = hero.clips[0].tracks.find((t) => t.node.name === 'mixamorig:Hips')!.node;
+    let rollTime = 0;
     hero.onUpdate = (dt) => {
+      rollTime = motor.state === 'roll' ? rollTime + dt : 0;
+      if (motor.state === 'swim' || motor.state === 'dive')
+        rig.setRotation('mixamorig:Spine', motor.state === 'dive' ? 65 : 35, 0, 0);
       if (motor.crouched) {
         const feet = ['Left', 'Right'].map((side) => rig.position('mixamorig:' + side + 'Foot'));
         hips.position.y -= 0.42;
@@ -96,6 +125,7 @@ class Course extends Scene3D {
           });
         }
       }
+      if (rollTime) rig.setRotation('mixamorig:Hips', 360 * Math.min(1, rollTime / 0.42), 0, 0);
       if (this.first) {
         motor.view(this.camera, 'first', this.yaw);
         hero.visible = false;
@@ -122,7 +152,17 @@ class Course extends Scene3D {
       this.first = !this.first;
       el('view').textContent = this.first ? 'Third person' : 'First person';
     };
-    el('reset').onclick = () => {
+    const station = el('station') as HTMLSelectElement;
+    const guides = [
+      el('guide').textContent!,
+      'Walk forward holding F to vault the orange rail and climb the mint ledge.',
+      'Walk to the ladder. Hold F to rise or G to descend. Walk forward at the top to step off.',
+      'Walk into the blue pool. Hold G to dive. Release to float back up.',
+    ];
+    const reset = () => {
+      el('guide').textContent = guides[station.selectedIndex];
+      station.blur();
+      hero.ry = 180;
       this.yaw = 180;
       this.locked = false;
       this.shoulder = 0.48;
@@ -130,8 +170,10 @@ class Course extends Scene3D {
       this.chase.lock();
       this.frameShot();
       this.chase.cut();
-      hero.moveTo(0, 0.02, 5);
+      hero.moveTo(Number(station.value), 0.02, 5);
     };
+    station.onchange = reset;
+    el('reset').onclick = reset;
   }
   update(dt: number) {
     if (!this.motor) return;
@@ -165,6 +207,10 @@ class Course extends Scene3D {
       z: dz,
       jump: input.isDown('Space') || input.wasPressed('Space'),
       crouch: input.isDown('KeyC'),
+      climb: input.isDown('KeyF'),
+      descend: input.isDown('KeyG'),
+      roll: input.isDown('KeyR') || input.wasPressed('KeyR'),
+      slide: input.isDown('KeyB') || input.wasPressed('KeyB'),
       sprint: input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
     });
   }

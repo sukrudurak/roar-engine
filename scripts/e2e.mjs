@@ -417,6 +417,41 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForFunction(() => window.roarGame.scene.motor.grounded);
       check(await page.locator('#impact').textContent() !== 'Ready', 'camera switches, jump and landing work in the character course');
 
+      await page.selectOption('#station', '10');
+      await page.waitForFunction(() => window.roarGame.scene.hero.x > 9 && window.roarGame.scene.motor.grounded);
+      await page.keyboard.down('f');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'vault');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'climb');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 1.2 && window.roarGame.scene.motor.grounded);
+      await page.keyboard.up('w');
+      await page.keyboard.up('f');
+      check(await page.evaluate(() => window.roarGame.scene.hero.z < -1), 'vault clears the rail and climb reaches the ledge');
+
+      await page.selectOption('#station', '16');
+      await page.waitForFunction(() => window.roarGame.scene.hero.x > 15);
+      await page.keyboard.down('w');
+      await page.keyboard.down('f');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'ladder');
+      await page.keyboard.up('w');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 2.4);
+      await page.keyboard.down('g');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y < 1.5);
+      await page.keyboard.up('g');
+      await page.keyboard.up('f');
+      check(await page.evaluate(() => window.roarGame.scene.hero.x > 15), 'ladder supports ascent and descent');
+      await page.selectOption('#station', '22');
+      await page.waitForFunction(() => window.roarGame.scene.hero.x > 21);
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'swim');
+      await page.keyboard.up('w');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 0.9);
+      await page.keyboard.down('g');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y < 0.3 && window.roarGame.scene.motor.state === 'dive');
+      await page.keyboard.up('g');
+      await page.waitForFunction(() => window.roarGame.scene.hero.y > 0.9);
+      check(await page.evaluate(() => window.roarGame.scene.motor.state === 'swim'), 'character dives and resurfaces');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

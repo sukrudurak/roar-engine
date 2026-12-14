@@ -92,8 +92,8 @@ class World extends Scene3D {
       const data = readAnimationProject(saveAnimationProject({ version: 1, entry: "idle", states: { idle: { clip } } }));
       (await prepareAnimationProject(actor, data)).start();
       const movement = new AnimationController(actor, { walk: { clip } }).play('walk');
-      const motor: PhysicsCharacter = (await this.physics()).character(actor, { onLand: speed => console.log(speed.toFixed(2)) });
-      motor.animate(movement, { walk: 'walk' });
+      const motor: PhysicsCharacter = (await this.physics()).character(actor, { traversal: { maxClimb: 1.4 }, onLand: speed => console.log(speed.toFixed(2)) });
+      motor.animate(movement, { walk: 'walk', climb: 'walk', swim: 'walk' });
       motor.move({ x: 1, jump: true });
       motor.view(this.camera, 'third', 180);
       const chase: CharacterCamera = motor.camera(this.camera, { radius: 0.16 });

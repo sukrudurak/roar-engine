@@ -48,6 +48,7 @@
       output {
         color: #80ebcc;
       }
+      select,
       button {
         font: inherit;
         font-weight: 600;
@@ -74,8 +75,17 @@
   <body>
     <aside>
       <h1>Character course</h1>
-      <p>Walk up the mint steps. Crouch under the orange beam. Ride the rotating blue platform beyond it.</p>
+      <label>Station
+        <select id="station">
+          <option value="0">Main course</option>
+          <option value="10">Rail and ledge</option>
+          <option value="16">Ladder</option>
+          <option value="22">Pool</option>
+        </select>
+      </label>
+      <p id="guide">Walk up the mint steps. Crouch under the orange beam. Ride the rotating blue platform beyond it.</p>
       <p>WASD or arrows · move<br />Shift · sprint &nbsp; Space · jump<br />C · crouch &nbsp; Q / E · turn</p>
+      <p>F · climb or vault &nbsp; G · descend or dive<br />R · roll &nbsp; B · slide while moving</p>
       <p>Third person<br />V · switch shoulder &nbsp; Z / X · zoom<br />L · lock onto the blue platform</p>
       <div id="shot"></div>
       <output id="state">Loading character…</output>

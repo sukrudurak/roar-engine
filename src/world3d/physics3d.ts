@@ -20,7 +20,23 @@ export function initPhysics3D(): Promise<void> {
   return ready;
 }
 
-export type CharacterState = 'idle' | 'walk' | 'sprint' | 'crouch' | 'jump' | 'fall' | 'land';
+export type CharacterState = 'idle' | 'walk' | 'sprint' | 'crouch' | 'jump' | 'fall' | 'land'
+  | 'climb' | 'vault' | 'ladder' | 'swim' | 'dive' | 'slide' | 'roll' | 'wallSlide';
+/** World-space box centred at x,z. Vertical limits are absolute heights. */
+export interface TraversalZone {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  bottom: number;
+  top: number;
+}
+export interface CharacterTraversal {
+  water?: readonly TraversalZone[];
+  ladders?: readonly TraversalZone[];
+  /** Maximum climb in metres. Defaults to 1.5. */
+  maxClimb?: number;
+}
 export interface CharacterInput {
   /** World direction. Magnitudes above one are normalised. */
   x?: number;
@@ -28,8 +44,14 @@ export interface CharacterInput {
   jump?: boolean;
   crouch?: boolean;
   sprint?: boolean;
+  /** Hold to climb, vault, use a ladder or slow a wall descent. */
+  climb?: boolean;
+  descend?: boolean;
+  slide?: boolean;
+  roll?: boolean;
 }
 export interface CharacterOptions {
+  traversal?: CharacterTraversal;
   radius?: number;
   height?: number;
   crouchHeight?: number;

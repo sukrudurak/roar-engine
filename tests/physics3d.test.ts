@@ -284,3 +284,123 @@ test('Shot blending can be interrupted and cuts reset follow lag and shake', asy
   assert.throws(() => motor.camera(camera, { radius: 0 }));
   w.dispose();
 });
+
+test('Traversal climbs onto a ledge and vaults past a thin rail', async () => {
+  for (const vault of [false, true]) {
+    const { w, actor, box, step } = await course();
+    box(0, vault ? 0.36 : 0.62, vault ? 0.6 : 1.5, 3, vault ? 0.72 : 1.24, vault ? 0.2 : 2);
+    const c = w.character(actor, { traversal: {} });
+    step(4);
+    c.move({ z: 1, climb: true });
+    step();
+    assert.equal(c.state, vault ? 'vault' : 'climb');
+    c.move({});
+    step(75);
+    assert.ok(c.grounded && actor.z > (vault ? 1.4 : 0.8), JSON.stringify([actor.z,actor.y,c.state]));
+    assert.ok(Math.abs(actor.y - (vault ? 0 : 1.24)) < 0.05);
+    w.dispose();
+  }
+});
+
+test('A low ceiling, excessive climb or missing landing prevents traversal', async () => {
+  for (const mode of ['ceiling', 'limit', 'gap']) {
+    const { w, actor, box, step } = await course(mode !== 'gap');
+    if (mode === 'gap') box(0,-0.2,-1,3,0.4,2.8);
+    box(0, 0.35, 0.6, 3, 0.7, 0.2);
+    if (mode === 'ceiling') box(0, 2.1, 1, 4, 0.2, 4);
+    const c = w.character(actor, { traversal: { maxClimb: mode === 'limit' ? 0.5 : 1.5 } });
+    step(3);
+    c.move({ z: 1, climb: true });
+    step(45);
+    assert.ok(c.wall && actor.y < 0.05 && actor.z < 0.25, mode);
+    w.dispose();
+  }
+});
+
+const zone = { x: 0, z: 0, width: 2, depth: 2, bottom: 0, top: 3 };
+test('Swim to surface, dive, return and restore gravity outside the water', async () => {
+  const { w, actor, step } = await course();
+  const c = w.character(actor, { traversal: { water: [zone] } });
+  step(110);
+  assert.equal(c.state, 'swim');
+  assert.ok(actor.y > 1.65 && actor.y < 1.72);
+  c.move({ descend: true }); step(75);
+  assert.equal(c.state, 'dive');
+  assert.ok(actor.y < 0.1 && actor.y >= 0);
+  c.move({}); step(110);
+  c.move({ x: 1 }); step(42);
+  assert.equal(c.state, 'fall');
+  step(60);
+  assert.ok(c.grounded);
+  w.dispose();
+});
+
+test('Ladders stop at the top, descend and release', async () => {
+  const { w, actor, step } = await course();
+  const c = w.character(actor, { traversal: { ladders: [zone] } });
+  c.move({ climb: true }); step(105);
+  assert.ok(Math.abs(actor.y - 3) < 0.02);
+  assert.equal(c.state, 'ladder');
+  c.move({ descend: true }); step(30);
+  assert.ok(Math.abs(actor.y - 2) < 0.02);
+  c.move({}); step(50);
+  assert.ok(c.grounded);
+  w.dispose();
+});
+
+test('Slides and rolls are edge-triggered, respect walls and play mapped states', async () => {
+  for (const key of ['slide','roll'] as const) {
+    const { w, actor, step, box } = await course();
+    box(0,1,1.6,4,2,0.2);
+    const c = w.character(actor, { traversal: {} });
+    const clips: string[] = [];
+    c.animate({ play: (id:string) => clips.push(id) } as never, { [key]: 'Action', idle: 'Stop' });
+    step(4);
+    c.move({ z:1, [key]: true }); step(3);
+    assert.ok(c.crouched && c.state===key && clips.includes('Action'));
+    step(55);
+    assert.ok(!c.crouched && c.wall && actor.z < 1.22 && actor.z > 1);
+    w.dispose();
+  }
+});
+
+test('Wall slide limits descent while pushing against a tall wall', async () => {
+  const { w, actor, step, box } = await course();
+  actor.y=4;
+  box(0,3,0.5,4,6,0.2);
+  const c=w.character(actor,{traversal:{}});
+  c.move({z:1,climb:true});step(45);
+  assert.equal(c.state,'wallSlide');
+  assert.ok(actor.y>2.8);
+  c.move({});step(60);
+  assert.ok(c.grounded);
+  w.dispose();
+});
+
+test('Slides follow a heightfield and travel further downhill', async () => {
+  const distances: number[] = [];
+  for (const x of [-1, 1]) {
+    const w = await makePhysics3D(fakeScene());
+    const actor = ball(0.1,0,0.08,0);
+    const c = w.character(actor,{traversal:{}});
+    for(let i=0;i<20;i++) w.step(1/60);
+    c.move({x,slide:true});
+    for(let i=0;i<24;i++) w.step(1/60);
+    assert.equal(c.state,'slide');
+    assert.ok(Math.abs(actor.y-slope(actor.x,actor.z))<0.1);
+    distances.push(Math.abs(actor.x));
+    w.dispose();
+  }
+  assert.ok(distances[0] > distances[1]*1.1, JSON.stringify(distances));
+});
+
+test('Traversal is optional and invalid zones are rejected before claiming the actor', async () => {
+  const { w, actor, step } = await course();
+  assert.throws(() => w.character(actor,{traversal:{water:[{...zone,depth:0}]}}),RangeError);
+  const c = w.character(actor);
+  step(3);
+  c.move({x:1,roll:true,climb:true});
+  step(3);
+  assert.equal(c.state, 'walk');
+  w.dispose();
+});

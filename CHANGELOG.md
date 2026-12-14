@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Enable optional character traversal for vaulting, ledge climbing, ladders, swimming, diving, wall slides, rolls and slope-aware slides. Try the new stations in Character course.
 - Add a collision-aware third-person camera with shoulder switching, target locking, zoom, shake and smooth shot transitions using `motor.camera()`. Try it in Character course.
 - Use the optional 3D physics world to control a capsule character. Try the Character course for sliding, steps, moving platforms, crouching, sprinting and camera switching.
 - Save movement settings in Rig Studio and load them in the terrain demo. The locomotion controller supports foot locking, moving surfaces, turns, jumps and path warping.

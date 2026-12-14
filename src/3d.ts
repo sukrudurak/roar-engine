@@ -50,4 +50,4 @@ export type { ControlPoint, SplineAxis, Path3D } from './engine3d/curves';
 export type { Finish } from './engine3d/finish';
 export { CharacterRig, type ReachOptions, type RetargetOptions } from './world3d/CharacterRig';
 
-export type { CharacterCamera, CharacterCameraOptions, CharacterShot, PhysicsCharacter, CharacterInput, CharacterOptions, CharacterState } from './world3d/physics3d';
+export type { CharacterTraversal, TraversalZone, CharacterCamera, CharacterCameraOptions, CharacterShot, PhysicsCharacter, CharacterInput, CharacterOptions, CharacterState } from './world3d/physics3d';

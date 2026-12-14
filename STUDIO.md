@@ -660,3 +660,29 @@ hero.onUpdate = dt => chase.update(dt, 180);
 - `chase.shake(0.08, 0.22)` applies shake before checking for collisions. Use one camera driver at a time. Separate camera effects or orbit controls can move the camera after this check.
 - The camera sweeps a sphere from eye level to the requested position. Only solid physics colliders participate. Add static bodies to scenery that should block the camera. Adjust the radius for wide lenses. Read `chase.blocked` for contact and `chase.distance` for actual eye-to-camera distance. Hide the model when the camera gets too close.
 - Stop updating the camera when removing the character. There is no additional camera body to dispose of.
+
+### Add character traversal
+
+In **Character course**, select a station. At **Rail and ledge**, hold W and F to vault the rail and climb onto the ledge. At **Ladder**, approach the rungs and hold F to rise or G to descend. At **Pool**, walk into the water and hold G to dive. Release G to surface. Press B to slide or R to roll while moving on the ground.
+
+Pass `traversal: {}` to enable ground actions and wall slides. Add world-space boxes to define water and ladders. Each box is centred at x and z with absolute bottom and top heights in metres. Draw the pool or ladder separately. The zones do not add solid geometry.
+
+```ts
+const motor = world.character(hero, {
+  traversal: {
+    maxClimb: 1.5,
+    water: [{ x: 22, z: 0, width: 5, depth: 6, bottom: 0, top: 2.3 }],
+    ladders: [{ x: 16, z: 0.25, width: 1.2, depth: 0.72, bottom: 0, top: 2.55 }]
+  }
+});
+hero.onUpdate = () => motor.move({
+  x: this.input.axisX(), z: this.input.axisY(),
+  climb: this.input.isDown('KeyF'), descend: this.input.isDown('KeyG'),
+  slide: this.input.isDown('KeyB'), roll: this.input.isDown('KeyR')
+});
+```
+
+- Approach a fixed obstacle while grounded and hold climb. The controller checks height, slope, overhead clearance and landing space. It vaults low narrow obstacles up to 0.95 m high or climbs onto a walkable top. A moving platform cannot be a climb target. Hold climb while pushing into a wall during a fall to slow your descent.
+- Ladder input overrides swimming where zones overlap. Release both controls to let go. Water raises the character towards the surface and diving moves towards the bottom. Place solid ground under the water and leave a walkable way out.
+- Slides and rolls use the crouched capsule and start once per press. Slides travel further downhill. The controller waits for headroom before standing.
+- Map `climb`, `vault`, `ladder`, `swim`, `dive`, `wallSlide`, `slide` and `roll` through `motor.animate()`. Supply in-place clips for your rig. The course reuses the sample walk and idle clips with pose adjustments.
