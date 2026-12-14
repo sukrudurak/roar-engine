@@ -14,14 +14,14 @@ How a version reaches npm and the website, which checks it must pass on the way,
 | Release check: version, changelog, metadata, licences, notices, links between documents, repository hygiene, provenance settings, package contents | Tests → checks | the gate; re-run by publish with the release tag |
 | End-to-end tests (four browser setups), editor and real input, lifecycle stress, renderer pictures, every export (the desktop app run with Electron), clean-consumer install | Tests → browsers | the gate; the clean-consumer test is also re-run by publish |
 | CodeQL (JavaScript/TypeScript, workflows, Python) | CodeQL | the gate |
-| Roar Rig (Python, Blender) | Roar Rig tests, when `rig/` changes | the gate, whenever it ran for the commit |
+| Roar Rig (Python, Blender) | Every push to main and pull requests changing the rig or its workflow | the gate on main |
 | Phone and desktop app builds (Android `.apk`, iPhone simulator, Windows/macOS/Linux installers) | Phone app check, Desktop app check, on `main` when their files change | not gated (they are slow and need macOS runners): check that the latest runs are green before a release |
 
 **The gate** is `scripts/require-checks.mjs`. It runs first in:
 - `publish-npm.yml` (staging on npm);
 - `pages.yml` (the website, which now deploys only after the Tests workflow has finished successfully on `main`).
 
-It fails unless **Tests** and **CodeQL** (and **Roar Rig tests** when it ran) have passed **on that exact commit**. So a release or deploy cannot skip them, for example because a quick smoke test passed.
+It fails unless **Tests**, **CodeQL** and **Roar Rig tests** have passed **on that exact commit**. Only push runs on main count. A missing run keeps the gate waiting for up to 45 minutes. A failed, cancelled or skipped result stops it.
 
 ## Steps for a release
 
@@ -29,7 +29,7 @@ It fails unless **Tests** and **CodeQL** (and **Roar Rig tests** when it ran) ha
 2. Bump `version` in `package.json` and `VERSION` in `src/version.ts`.
 3. Rename `## Next` in `CHANGELOG.md` to `## <version> — <date>`, write `docs/RELEASE-<version>.md`, then run `npm run sbom`.
 4. Run `node scripts/release-check.mjs` locally. It must say "Ready to release".
-5. Push, and wait for Tests and CodeQL to pass on that commit.
+5. Push to main and wait for Tests, CodeQL and Roar Rig tests to pass on that commit.
 6. Create the GitHub release `v<version>`. The publish workflow:
    - waits for the gate;
    - re-runs the key checks;

@@ -33,6 +33,8 @@ jobs:
         run: npm run check --workspace scripts/compiler
       - name: Unit tests with coverage
         run: npm run coverage
+      - name: Verify the release and deployment rules
+        run: node --test tests/release-status.test.mjs
       - name: Coverage must not go down (coverage-thresholds.json)
         run: npm run coverage:check
       - name: Build the package
