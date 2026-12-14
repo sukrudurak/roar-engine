@@ -640,3 +640,23 @@ class WalkScene extends Scene3D {
 - Give lifts and turntables kinematic bodies. The controller tracks the supporting body's local contact position and carries that movement into take-off. The actor stays upright. Platform rotation moves its position without forcing a new facing.
 - Read `grounded`, `wall`, `ceiling`, `crouched`, `stamina` and `state`. Use `onLand` to capture downward impact speed even when several physics steps run in one frame. Use `player.animate(controller, { idle: 'Idle', walk: 'Walk', sprint: 'Run' })` to map movement states to existing animation states.
 - Call `view(camera, 'first', yaw)` for eye level or `view(camera, 'third', yaw, distance)` for a trailing camera. Hide the model yourself in first person if needed. The camera uses a fixed offset and does not avoid scenery. Call `remove()` to detach the controller.
+
+### Follow a physics character with a camera
+
+In **Character course**, press V to swap shoulders, Z to move closer or X to pull back. Press L to lock onto the blue platform. Sprinting widens the shot and a hard landing adds a short shake. Walk beside a wall and turn with Q or E to see the camera pull in. These controls apply to third person.
+
+Create the camera once after creating the character. Replace the fixed third-person view call in the previous example with the following code. If an actor already has an update handler, add the update call inside it.
+
+```ts
+const chase = this.player.camera(this.camera, {
+  distance: 4, lift: 1.4, shoulder: 0.48, radius: 0.16, response: 12
+});
+hero.onUpdate = dt => chase.update(dt, 180);
+```
+
+- The second update argument is the desired yaw in degrees. Use `chase.yaw` for camera-relative movement. Higher response values follow more quickly.
+- `chase.transition({ shoulder: -0.48, distance: 3 }, 0.4)` blends to a new shot over 0.4 seconds. Positive shoulder offsets move right. Distances are in metres. Call `chase.cut()` after teleporting to clear lag and shake and finish the blend.
+- `chase.lock(actor, 1.2)` tracks a point 1.2 metres above the actor. Use `chase.lock()` to release. The camera still retracts towards the player if obstructed. Locking does not guarantee a clear view of a distant target.
+- `chase.shake(0.08, 0.22)` applies shake before checking for collisions. Use one camera driver at a time. Separate camera effects or orbit controls can move the camera after this check.
+- The camera sweeps a sphere from eye level to the requested position. Only solid physics colliders participate. Add static bodies to scenery that should block the camera. Adjust the radius for wide lenses. Read `chase.blocked` for contact and `chase.distance` for actual eye-to-camera distance. Hide the model when the camera gets too close.
+- Stop updating the camera when removing the character. There is no additional camera body to dispose of.

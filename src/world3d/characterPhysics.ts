@@ -1,3 +1,4 @@
+import { characterCamera } from './characterCamera';
 import R from '@dimforge/rapier3d-compat';
 import { DEG, Vec3, mat4 } from '../engine3d/math';
 import type { Actor3D } from './Actor3D';
@@ -143,6 +144,12 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
         const id = states[key];
         if (id && controller.state !== id) controller.play(id);
       };
+    },
+    camera(camera, options) {
+      return characterCamera(world, collider, actor, camera, options, () => {
+        if (dead) throw Error('Character removed');
+        return this.height;
+      });
     },
     view(camera, mode, yaw, distance = 4) {
       if (!Number.isFinite(yaw) || !Number.isFinite(distance) || distance < 0)

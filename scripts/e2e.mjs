@@ -380,6 +380,15 @@ async function run(name, launcher, contextOpts, base) {
 
       await page.goto(base + '/character.html');
       await page.waitForFunction(() => window.roarGame?.scene?.motor?.grounded);
+      await page.keyboard.press('v');
+      await page.waitForFunction(() => window.roarGame.scene.shoulder < 0);
+      await page.keyboard.press('z');
+      await page.waitForFunction(() => window.roarGame.scene.chase.distance < 3.4);
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => window.roarGame.scene.locked);
+      check(await page.locator('#shot').innerText().then(s => s.includes('Platform lock') && s.includes('left')),
+        'character camera changes shoulder, zooms and locks onto the platform');
+      await page.click('#reset');
       await page.keyboard.down('Shift');
       await page.keyboard.down('w');
       await page.waitForFunction(() => window.roarGame.scene.motor.state === 'sprint');
@@ -390,14 +399,19 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForFunction(() => window.roarGame.scene.hero.z < -2.92);
       await page.keyboard.up('w');
       await page.keyboard.up('c');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return s.chase.blocked && s.chase.distance < 0.55 && !s.hero.visible;
+      });
+      check(await page.evaluate(() => !window.roarGame.scene.first), 'the beam retracts the camera and hides the model at close range');
       await page.click('#view');
-      await page.waitForFunction(() => !window.roarGame.scene.hero.visible);
+      await page.waitForFunction(() => window.roarGame.scene.first && !window.roarGame.scene.hero.visible);
       check(await page.evaluate(() => window.roarGame.scene.motor.crouched), 'character sprints up steps and stays crouched under the beam');
       await page.keyboard.down('w');
-      await page.waitForFunction(() => window.roarGame.scene.hero.z < -4 && !window.roarGame.scene.motor.crouched);
+      await page.waitForFunction(() => window.roarGame.scene.hero.z < -4.85 && !window.roarGame.scene.motor.crouched);
       await page.keyboard.up('w');
       await page.click('#view');
-      await page.waitForFunction(() => window.roarGame.scene.hero.visible);
+      await page.waitForFunction(() => window.roarGame.scene.hero.visible && window.roarGame.scene.motor.grounded);
       await page.keyboard.press('Space');
       await page.waitForFunction(() => window.roarGame.scene.motor.state === 'jump');
       await page.waitForFunction(() => window.roarGame.scene.motor.grounded);

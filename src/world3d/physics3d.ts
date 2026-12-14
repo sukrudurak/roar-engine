@@ -45,6 +45,30 @@ export interface CharacterOptions {
   stamina?: number;
   onLand?: (impactSpeed: number) => void;
 }
+/** Camera offsets in metres relative to the character's eyes. */
+export interface CharacterShot {
+  distance?: number;
+  lift?: number;
+  shoulder?: number;
+}
+export interface CharacterCameraOptions extends CharacterShot {
+  /** Radius of the camera collision probe in metres. */
+  radius?: number;
+  /** Tracking response per second. Higher values follow faster. */
+  response?: number;
+}
+export interface CharacterCamera {
+  readonly blocked: boolean;
+  readonly distance: number;
+  readonly yaw: number;
+  /** Update after character movement. Yaw is in degrees. */
+  update(dt: number, yaw: number): void;
+  /** Snap to the next pose after teleporting. */
+  cut(): void;
+  transition(shot: CharacterShot, seconds?: number): void;
+  lock(target?: Vec3Like, height?: number): void;
+  shake(power?: number, seconds?: number): void;
+}
 export interface PhysicsCharacter {
   readonly state: CharacterState;
   readonly grounded: boolean;
@@ -57,6 +81,7 @@ export interface PhysicsCharacter {
   /** Hold until the next input. Jump is edge-triggered. */
   move(input: CharacterInput): void;
   animate(controller: AnimationController, states: Partial<Record<CharacterState, string>>): void;
+  camera(camera: Camera3D, options?: CharacterCameraOptions): CharacterCamera;
   /** Position a camera along a yaw in degrees, with zero looking towards positive Z. */
   view(camera: Camera3D, mode: 'first' | 'third', yaw: number, distance?: number): void;
   remove(): void;

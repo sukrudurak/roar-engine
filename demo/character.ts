@@ -5,13 +5,23 @@ import {
   Scene3D,
   type Actor3D,
   type PhysicsCharacter,
+  type CharacterCamera,
 } from 'roar-engine/3d';
 const el = (id: string) => document.getElementById(id)!;
 class Course extends Scene3D {
   hero!: Actor3D;
   motor!: PhysicsCharacter;
   turntable!: Actor3D;
+  chase!: CharacterCamera;
   first = false;
+  locked = false;
+  shoulder = 0.48;
+  zoom = 4;
+  private sprinting = false;
+  private frameShot() {
+    const distance = this.zoom + (this.sprinting ? 1 : 0);
+    this.chase.transition({ distance, shoulder: this.shoulder, lift: distance * 0.35 });
+  }
   yaw = 180;
   async create() {
     this.sky('#24354a');
@@ -57,8 +67,13 @@ class Course extends Scene3D {
     const motor = (this.motor = world.character(hero, {
       height: 1.72,
       crouchHeight: 1.17,
-      onLand: (s) => (el('impact').textContent = 'Landing speed ' + s.toFixed(1) + ' m/s'),
+      onLand: (s) => {
+        el('impact').textContent = 'Landing speed ' + s.toFixed(1) + ' m/s';
+        if (s > 3) this.chase.shake(Math.min(0.1, s * 0.01));
+      },
     }));
+    this.chase = motor.camera(this.camera, { distance: 6, lift: 3 });
+    this.chase.transition({ distance: 4, lift: 1.4, shoulder: this.shoulder }, 1.2);
     motor.animate(clips, {
       idle: 'Idle',
       walk: 'Walk',
@@ -69,7 +84,7 @@ class Course extends Scene3D {
       crouch: 'Idle',
     });
     const hips = hero.clips[0].tracks.find((t) => t.node.name === 'mixamorig:Hips')!.node;
-    hero.onUpdate = () => {
+    hero.onUpdate = (dt) => {
       if (motor.crouched) {
         const feet = ['Left', 'Right'].map((side) => rig.position('mixamorig:' + side + 'Foot'));
         hips.position.y -= 0.42;
@@ -81,18 +96,40 @@ class Course extends Scene3D {
           });
         }
       }
-      hero.visible = !this.first;
-      motor.view(this.camera, this.first ? 'first' : 'third', this.yaw);
+      if (this.first) {
+        motor.view(this.camera, 'first', this.yaw);
+        hero.visible = false;
+      } else {
+        this.chase.update(dt, this.yaw);
+        hero.visible = this.chase.distance > 0.55;
+      }
+      el('shot').textContent = this.first
+        ? 'First person'
+        : [
+            this.locked ? 'Platform lock' : 'Free',
+            this.shoulder > 0 ? 'right' : 'left',
+            this.chase.blocked ? 'obstructed' : this.zoom + ' m',
+          ].join(' · ');
       el('state').textContent =
         motor.state + (motor.wall ? ' · wall' : '') + (motor.ceiling ? ' · ceiling' : '');
       (el('energy') as HTMLMeterElement).value = motor.stamina;
     };
     el('view').onclick = () => {
+      if (this.locked) this.yaw = this.chase.yaw;
+      this.locked = false;
+      this.chase.lock();
+      this.chase.cut();
       this.first = !this.first;
       el('view').textContent = this.first ? 'Third person' : 'First person';
     };
     el('reset').onclick = () => {
       this.yaw = 180;
+      this.locked = false;
+      this.shoulder = 0.48;
+      this.zoom = 4;
+      this.chase.lock();
+      this.frameShot();
+      this.chase.cut();
       hero.moveTo(0, 0.02, 5);
     };
   }
@@ -100,8 +137,24 @@ class Course extends Scene3D {
     if (!this.motor) return;
     const input = this.input;
     this.turntable.ry += 25 * dt;
-    this.yaw += (Number(input.isDown('KeyQ')) - Number(input.isDown('KeyE'))) * dt * 105;
-    const a = (this.yaw * Math.PI) / 180,
+    if (!this.first) {
+      if (input.wasPressed('KeyL')) {
+        this.locked = !this.locked;
+        this.chase.lock(this.locked ? this.turntable : undefined, 0.25);
+        this.yaw = this.chase.yaw;
+      }
+      const sprint = this.motor.state === 'sprint';
+      const zoom = Number(input.wasPressed('KeyX')) - Number(input.wasPressed('KeyZ'));
+      const swap = input.wasPressed('KeyV');
+      if (swap || zoom || sprint !== this.sprinting) {
+        if (swap) this.shoulder *= -1;
+        this.zoom = Math.max(2, Math.min(7, this.zoom + zoom));
+        this.sprinting = sprint;
+        this.frameShot();
+      }
+    }
+    if (!this.locked) this.yaw += (Number(input.isDown('KeyQ')) - Number(input.isDown('KeyE'))) * dt * 105;
+    const a = ((this.first ? this.yaw : this.chase.yaw) * Math.PI) / 180,
       x = input.axisX(),
       z = input.axisY();
     const dx = -x * Math.cos(a) - z * Math.sin(a),

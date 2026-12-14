@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makePhysics3D } from '../src/world3d/physics3d';
 import { Actor3D } from '../src/world3d/Actor3D';
+import { Camera3D } from '../src/world3d/Camera3D';
 import { Mesh, Scene, StandardMaterial, shapes } from '../src/engine3d/scene';
 
 const slope = (x: number, z: number) => x * 0.2 + Math.sin(z * 0.3);
@@ -201,4 +202,85 @@ test('Character remains still at rest, ignores sensors and releases its body wit
   w.dispose();
   assert.equal(actor.physicsDriven,false);
   assert.throws(()=>c.move({}));
+});
+
+test('Camera probe catches an off-axis edge, ignores sensors and eases back', async () => {
+  const { w, actor, box, step } = await course();
+  const motor = w.character(actor);
+  const camera = new Camera3D(1);
+  const rig = motor.camera(camera, { lift: 0 });
+  w.add(ball(0.4, 0, 1.5, 0.8), { type: 'static', sensor: true });
+  const wall = box(0.18, 1.5, 2, 0.16, 3, 0.1);
+  step(5);
+  rig.update(0, 180);
+  assert.ok(rig.blocked && camera.z > 1.6 && camera.z < 1.95, String(camera.z));
+  const z = camera.z;
+  w.remove(wall);
+  step();
+  rig.update(1 / 60, 180);
+  assert.ok(!rig.blocked && camera.z > z && camera.z < 3);
+  rig.update(2, 180);
+  assert.ok(Math.abs(camera.z - 4) < 1e-5);
+  w.dispose();
+  assert.throws(() => rig.update(0, 0), /removed/);
+});
+
+test('Camera casting includes shake and shoulder offset even after a cut', async () => {
+  const { w, actor, box, step } = await course();
+  const motor = w.character(actor);
+  const camera = new Camera3D(1);
+  const rig = motor.camera(camera, { lift: 0, shoulder: 2 });
+  box(1, 2, 0, 0.1, 5, 20);
+  step(3);
+  rig.cut();
+  rig.shake(0.5, 1);
+  for (let i = 0; i < 70; i++) {
+    rig.update(1 / 60, 180);
+    assert.ok(rig.blocked && camera.x > 0.6 && camera.x < 0.8);
+  }
+  w.dispose();
+});
+
+test('Camera follows moving targets, takes the short turn and releases lost targets', async () => {
+  const { w, actor, step } = await course();
+  const motor = w.character(actor);
+  const rig = motor.camera(new Camera3D(1));
+  step(2);
+  rig.update(0, 179);
+  rig.update(0.06, -179);
+  assert.ok(rig.yaw > 179 && rig.yaw < 181);
+  const marker = ball(0.1, 3, 1, 0);
+  rig.lock(marker, 0.5);
+  rig.update(2, 0);
+  assert.ok(Math.abs(rig.yaw - 90) < 0.001);
+  marker.moveTo(0, 1, 3);
+  rig.update(2, 180);
+  assert.ok(Math.abs(rig.yaw) < 0.001);
+  marker.alive = false;
+  rig.update(2, -90);
+  assert.ok(Math.abs(rig.yaw + 90) < 0.001);
+  w.dispose();
+});
+
+test('Shot blending can be interrupted and cuts reset follow lag and shake', async () => {
+  const { w, actor, step } = await course();
+  const motor = w.character(actor);
+  const camera = new Camera3D(1);
+  const rig = motor.camera(camera, { lift: 0 });
+  step(2);
+  rig.transition({ distance: 2, shoulder: 1 }, 1);
+  rig.update(0.5, 180);
+  assert.ok(Math.abs(camera.x - 0.5) < 1e-5 && Math.abs(camera.z - 3) < 1e-5);
+  rig.transition({ shoulder: -1 }, 1);
+  rig.update(0, 180);
+  assert.ok(Math.abs(camera.x - 0.5) < 1e-5);
+  actor.x = 10;
+  rig.shake();
+  rig.cut();
+  rig.update(0, 180);
+  assert.ok(Math.abs(camera.x - 9) < 1e-5 && Math.abs(camera.z - 2) < 1e-5);
+  assert.throws(() => rig.transition({ distance: -1 }));
+  assert.throws(() => rig.update(NaN, 180));
+  assert.throws(() => motor.camera(camera, { radius: 0 }));
+  w.dispose();
 });
