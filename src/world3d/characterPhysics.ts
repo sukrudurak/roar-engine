@@ -114,6 +114,12 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     return world.castRayAndGetNormal(ray, radius + 0.04, true, noSensors, undefined, collider);
   }
   const handle: PhysicsCharacter = {
+    get grip() {
+      return moves?.grip;
+    },
+    get rollPhase() {
+      return moves?.rollPhase ?? 0;
+    },
     get state() {
       return state;
     },

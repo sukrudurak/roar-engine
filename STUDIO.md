@@ -685,4 +685,39 @@ hero.onUpdate = () => motor.move({
 - Approach a fixed obstacle while grounded and hold climb. The controller checks height, slope, overhead clearance and landing space. It vaults low narrow obstacles up to 0.95 m high or climbs onto a walkable top. A moving platform cannot be a climb target. Hold climb while pushing into a wall during a fall to slow your descent.
 - Ladder input overrides swimming where zones overlap. Release both controls to let go. Water raises the character towards the surface and diving moves towards the bottom. Place solid ground under the water and leave a walkable way out.
 - Slides and rolls use the crouched capsule and start once per press. Slides travel further downhill. The controller waits for headroom before standing.
-- Map `climb`, `vault`, `ladder`, `swim`, `dive`, `wallSlide`, `slide` and `roll` through `motor.animate()`. Supply in-place clips for your rig. The course reuses the sample walk and idle clips with pose adjustments.
+- Map `climb`, `vault`, `ladder`, `swim`, `dive`, `wallSlide`, `slide` and `roll` through `motor.animate()`. Supply in-place clips for your rig. The course layers procedural movement over the sample clips.
+
+### Animate traversal on a humanoid
+
+Open **Character course** and switch between the rail, ladder and pool stations. The controller moves the capsule. `TraversalAnimator` changes the skeleton after the base clip has been sampled. Use the following setup with the sample hero, an upright character facing local positive Z. The actor origin must be at its feet.
+
+```ts
+import { TraversalAnimator } from 'roar-engine/animation';
+
+const poses = new TraversalAnimator(hero, {
+  hips: 'mixamorig:Hips',
+  spine: 'mixamorig:Spine',
+  arms: [
+    ['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand'],
+    ['mixamorig:RightArm', 'mixamorig:RightForeArm', 'mixamorig:RightHand']
+  ],
+  legs: [
+    ['mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:LeftFoot'],
+    ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot']
+  ],
+  height: 1.72, blend: 0.14, strokeRate: 0.95, weight: 1
+});
+const motor = world.character(hero, {
+  height: 1.72, traversal: { water: [pool], ladders: [ladder] },
+  onLand: speed => poses.land(speed)
+});
+const rungs = { first: { x: 16, y: 0.2, z: 0.06 }, spacing: 0.3, count: 8 };
+hero.onUpdate = dt => poses.update(dt, motor, rungs);
+```
+
+Call `poses.restore()` at the start of each scene update before Roar samples the next clip. Keep the existing movement and camera calls. Call `poses.reset()` on teleport or before detaching the layer.
+
+- Map direct joint chains in left then right order. Match the model's standing height in metres. Set the transition time in seconds, swimming cycles per second and a layer weight between 0 and 1.
+- The controller provides the world-space ledge contact through `motor.grip` and roll timing through `motor.rollPhase`. Hand targets beyond the arm's reach are limited by the skeleton.
+- For a vertical ladder, face the character towards the rungs and supply the lowest rung centre, spacing in metres and rung count. Pass the current ladder's data when switching ladders. Omit the third argument if there is no ladder.
+- The sample assumes Y is up and forward bending uses local X. Different joint axes may need rig adjustments. The layer does not change the collision shape or simulate water forces.

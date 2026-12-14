@@ -75,7 +75,7 @@ check(v.out.trim() === 'same', `VERSION matches the package version (${v.out.tri
 
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
-import { readAnimationProject, saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
+import { TraversalAnimator, type TraversalRig, readAnimationProject, saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
 import { AnimationController, type AnimationMarker, type PhysicsCharacter, type CharacterCamera, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
 class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } update(dt: number) { this.input.axisX() * dt; } }
 class World extends Scene3D {
@@ -94,6 +94,8 @@ class World extends Scene3D {
       const movement = new AnimationController(actor, { walk: { clip } }).play('walk');
       const motor: PhysicsCharacter = (await this.physics()).character(actor, { traversal: { maxClimb: 1.4 }, onLand: speed => console.log(speed.toFixed(2)) });
       motor.animate(movement, { walk: 'walk', climb: 'walk', swim: 'walk' });
+      const poseFor = (bones: TraversalRig) => new TraversalAnimator(actor, bones).update(1 / 60, motor);
+      void poseFor;
       motor.move({ x: 1, jump: true });
       motor.view(this.camera, 'third', 180);
       const chase: CharacterCamera = motor.camera(this.camera, { radius: 0.16 });

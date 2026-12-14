@@ -294,8 +294,11 @@ test('Traversal climbs onto a ledge and vaults past a thin rail', async () => {
     c.move({ z: 1, climb: true });
     step();
     assert.equal(c.state, vault ? 'vault' : 'climb');
+    assert.ok(c.grip && Math.abs(c.grip.y - (vault ? 0.72 : 1.24)) < 0.001);
+    assert.ok(Math.abs(c.grip.z - 0.56) < 0.001);
     c.move({});
     step(75);
+    assert.equal(c.grip,undefined);
     assert.ok(c.grounded && actor.z > (vault ? 1.4 : 0.8), JSON.stringify([actor.z,actor.y,c.state]));
     assert.ok(Math.abs(actor.y - (vault ? 0 : 1.24)) < 0.05);
     w.dispose();
@@ -358,7 +361,9 @@ test('Slides and rolls are edge-triggered, respect walls and play mapped states'
     step(4);
     c.move({ z:1, [key]: true }); step(3);
     assert.ok(c.crouched && c.state===key && clips.includes('Action'));
+    if (key==='roll') assert.ok(c.rollPhase>0 && c.rollPhase<0.2);
     step(55);
+    assert.equal(c.rollPhase,0);
     assert.ok(!c.crouched && c.wall && actor.z < 1.22 && actor.z > 1);
     w.dispose();
   }

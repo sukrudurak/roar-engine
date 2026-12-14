@@ -450,7 +450,14 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForFunction(() => window.roarGame.scene.hero.y < 0.3 && window.roarGame.scene.motor.state === 'dive');
       await page.keyboard.up('g');
       await page.waitForFunction(() => window.roarGame.scene.hero.y > 0.9);
-      check(await page.evaluate(() => window.roarGame.scene.motor.state === 'swim'), 'character dives and resurfaces');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return s.motor.state === 'swim' && s.poses.rig.position('mixamorig:Head').y > 2.3;
+      });
+      check(await page.evaluate(() => {
+        const s = window.roarGame.scene;
+        return s.poses.rig.position('mixamorig:LeftFoot').y < 2.3;
+      }), 'character dives and resurfaces with head above water and feet below');
 
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
