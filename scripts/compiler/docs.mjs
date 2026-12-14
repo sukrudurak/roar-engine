@@ -1,7 +1,7 @@
 // TypeDoc 0.28's glob walker calls matchOne, removed in minimatch 11.
 // Roar has a fixed list of entry files, so use the converter directly.
 import { Application, TSConfigReader, TypeDocReader } from 'typedoc'
-import ts from 'typescript'
+import ts from './typescript.mjs'
 import { basename, extname } from 'node:path'
 
 const app = await Application.bootstrapWithPlugins({}, [new TypeDocReader(), new TSConfigReader()])

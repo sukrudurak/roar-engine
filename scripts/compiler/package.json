@@ -1,8 +1,14 @@
 {
-  "name": "roar-compiler-check",
+  "name": "roar-build-tools",
   "private": true,
-  "scripts": {
-    "check": "tsc --noEmit -p ../../tsconfig.json && tsc --noEmit -p ../../editor/tsconfig.json"
+  "type": "module",
+  "devDependencies": {
+    "tsup": "^9.0.0",
+    "typedoc": "^0.28.20",
+    "typescript": "5.9.3"
   },
-  "devDependencies": { "typescript": "7.0.2" }
+  "scripts": {
+    "bundle": "cd ../.. && tsup",
+    "check": "tsc --noEmit -p ../../tsconfig.json && tsc --noEmit -p ../../editor/tsconfig.json"
+  }
 }

@@ -100,10 +100,10 @@
     "./graphics/addons/**"
   ],
   "scripts": {
-    "build": "tsup && node scripts/trim-maps.mjs",
+    "build": "npm run bundle --workspace scripts/compiler && node scripts/trim-maps.mjs",
     "dev": "vite demo",
     "demo:build": "vite build demo && node editor/build-player.mjs && vite build editor && npm run docs:api",
-    "docs:api": "node scripts/docs.mjs",
+    "docs:api": "node scripts/compiler/docs.mjs",
     "smoke": "node scripts/e2e.mjs --quick",
     "e2e": "node scripts/e2e.mjs",
     "size": "node scripts/size-budget.mjs",
@@ -149,9 +149,7 @@
     "playwright": "^1.66.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tsup": "^9.0.0",
-    "typedoc": "^0.28.20",
-    "typescript": "^5.9.0",
+    "typescript": "7.0.2",
     "vite": "^8.4.2"
   },
   "typesVersions": {
@@ -172,6 +170,12 @@
     },
     "typedoc": {
       "minimatch": "11.0.13"
+    },
+    "tsup": {
+      "typescript": "5.9.3"
     }
-  }
+  },
+  "workspaces": [
+    "scripts/compiler"
+  ]
 }

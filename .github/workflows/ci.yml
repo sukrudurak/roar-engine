@@ -29,10 +29,8 @@ jobs:
       - run: npm ci
       - name: Type check (engine and editor)
         run: npm run check
-      - name: Check the engine and editor with TypeScript 7 alongside the TypeDoc compiler
-        run: |
-          npm ci --prefix scripts/compiler --ignore-scripts
-          npm run check --prefix scripts/compiler
+      - name: Check compatibility with the compiler used to generate declarations
+        run: npm run check --workspace scripts/compiler
       - name: Unit tests with coverage
         run: npm run coverage
       - name: Coverage must not go down (coverage-thresholds.json)

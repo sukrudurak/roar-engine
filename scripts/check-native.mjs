@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import ts from 'typescript';
+import ts from './compiler/typescript.mjs';
 import { parse } from 'acorn';
 const pkg=JSON.parse(readFileSync('package.json','utf8'));
 const packed=JSON.parse(execFileSync('npm',['pack','--dry-run','--json'],{encoding:'utf8'}))[0];

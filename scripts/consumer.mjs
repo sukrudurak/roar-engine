@@ -150,8 +150,14 @@ for (const [label, opts, file] of [
   ['node16, ES module', ['--module', 'node16', '--moduleResolution', 'node16'], 'game.ts'],
   ['node16, CommonJS', ['--module', 'node16', '--moduleResolution', 'node16'], 'game.cts'],
 ]) {
-  const t = tryRun('npx', ['tsc', '--noEmit', '--strict', '--skipLibCheck', 'false', '--target', 'es2020', '--lib', 'es2020,dom', ...opts, file], app);
-  check(t.ok, `types work with ${label}${t.ok ? '' : `: ${t.out.split('\n').filter(Boolean).slice(0, 2).join(' / ').slice(0, 200)}`}`);
+  const flags = ['--noEmit', '--strict', '--skipLibCheck', 'false', '--target', 'es2020', '--lib', 'es2020,dom', ...opts, file];
+  for (const [version, compiler] of [
+    ['7', join(app, 'node_modules/typescript/bin/tsc')],
+    ['5.9', join(root, 'scripts/compiler/node_modules/typescript/bin/tsc')],
+  ]) {
+    const t = tryRun(process.execPath, [compiler, ...flags], app);
+    check(t.ok, `TypeScript ${version} works with ${label}${t.ok ? '' : `: ${t.out.split('\n').filter(Boolean).slice(0, 2).join(' / ').slice(0, 200)}`}`);
+  }
 }
 
 console.log('Building and playing a game with Vite');

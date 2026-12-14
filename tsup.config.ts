@@ -1,7 +1,6 @@
-import { defineConfig } from 'tsup';
 import { wasmBytesEsbuild } from './scripts/wasm-bytes.mjs';
 
-export default defineConfig({
+export default {
   entry: ['src/index.ts', 'src/3d.ts', 'src/motion.ts', 'src/kinetic.ts', 'src/animation.ts'],
   format: ['esm', 'cjs'],
   dts: { compilerOptions: { stripInternal: true } },
@@ -16,4 +15,4 @@ export default defineConfig({
   external: ['node:fs'],
   splitting: true,
   minify: true,
-});
+};

@@ -8,10 +8,15 @@ to use, light to load and clear to read**.
 ```sh
 git clone https://github.com/sukrudurak/roar-engine
 cd roar-engine
-npm install
+npm ci
 npm run dev            # the demo, using the engine's source code
 npm run editor         # the editor (if you change it)
 ```
+
+The root project uses TypeScript 7. The private workspace in `scripts/compiler` keeps TypeScript 5.9 for
+TypeDoc, tsup and the checks that read declaration files. A single `npm ci` installs both versions.
+Neither compiler is a runtime dependency of a game. Use `npm run check --workspace scripts/compiler`
+to check compatibility with the older compiler as well.
 
 Before you send a change:
 
