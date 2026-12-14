@@ -734,3 +734,33 @@ Call `poses.restore()` at the start of each scene update before Roar samples the
 - The controller provides the world-space ledge contact through `motor.grip` and roll timing through `motor.rollPhase`. Hand targets beyond the arm's reach are limited by the skeleton.
 - For a vertical ladder, face the character towards the rungs and supply the lowest rung centre, spacing in metres and rung count. Pass the current ladder's data when switching ladders. Omit the third argument if there is no ladder.
 - The sample assumes Y is up and forward bending uses local X. Different joint axes may need rig adjustments. The layer does not change the collision shape or simulate water forces.
+
+### Phase 3T — character interactions
+
+Open [Character course](https://sukrudurak.github.io/roar-engine/character.html) and select **Carry a parcel**, **Push and pull**, **Sit and stand** or **Hinged door**. Face the prop and press **H** or select the action button. Press H again to put the parcel down, let go, stand up or close the door. Hold W or S to push or pull the crate.
+
+Use the existing hero, traversal layer and physics controller from the previous example. Register each prop once. Use world coordinates in metres and yaw in degrees.
+
+```ts
+import { CharacterInteractions } from 'roar-engine/animation';
+
+const actions = new CharacterInteractions(hero, [
+  { kind: 'carry', object: parcel, width: 0.42, hands: 'both' },
+  { kind: 'push', object: crate, width: 0.96, depth: 0.7 },
+  { kind: 'seat', object: bench },
+  { kind: 'door', object: panel, width: 1.1, angle: 90, radius: 1.4 },
+]);
+
+// In the scene update, before applying movement
+poses.restore();
+if (this.input.wasPressed('KeyH') && motor.grounded) actions.use();
+
+// After the base clip and movement have been applied
+hero.onUpdate = dt => poses.update(dt, motor, rungs, actions.update(dt));
+```
+
+- Display `actions.prompt` for the nearest target within a 120° forward cone. The default horizontal radius is 1.25 m. The vertical limit is 1.8 m. Detection does not test walls.
+- Call `use()` once per press. While seated or operating a door, stop movement input. When pushing, keep the character facing the crate and limit input to forward and backward. The crate follows the character's actual displacement. See [the course code](demo/character.ts) for input handling.
+- Carrying supports `left`, `right` or `both` hands. The hand layer blends over 0.24 seconds by default. Pass a different duration as the third constructor argument. The example uses a level floor and returns the parcel to its original height on release.
+- A seat marks the seated character's X, Z and yaw. Standing restores the approach position. A door swings around the negative local X edge of its panel. The panel origin is its centre.
+- These are scripted props. Supply top-level actors without dynamic rigid bodies. The host game handles obstacles, terrain height and collision checks. Call `actions.reset()` before teleporting to cancel an unfinished action. Completed door swings keep their state.

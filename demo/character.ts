@@ -1,4 +1,4 @@
-import { TraversalAnimator } from '../src/animation';
+import { CharacterInteractions, TraversalAnimator } from '../src/animation';
 import {
   AnimationController,
   Game3D,
@@ -10,6 +10,7 @@ import {
 const el = (id: string) => document.getElementById(id)!;
 class Course extends Scene3D {
   hero!: Actor3D;
+  actions!: CharacterInteractions;
   poses!: TraversalAnimator;
   motor!: PhysicsCharacter;
   turntable!: Actor3D;
@@ -74,6 +75,26 @@ class Course extends Scene3D {
       { color: '#42c3fb', opacity: 0.35 },
     );
     const hero = (this.hero = await this.model('./models/rig/t-pose-hero-rigged.glb', 0, 0.02, 5));
+    const parcel = this.box(-10, 0.19, 4.4, { x: 0.42, y: 0.38, z: 0.32 }, { color: '#ffac59' });
+    const cart = this.box(-15, 0.69, 4.2, { x: 0.96, y: 1.38, z: 0.7 }, { color: '#48b7ab' });
+    const seat = this.box(-20, 0.23, 4.5, { x: 0.9, y: 0.46, z: 0.68 }, { color: '#5498ed' });
+    this.box(-20, 0.76, 4.16, { x: 0.9, y: 0.76, z: 0.09 }, { color: '#4275bc' });
+    const door = this.box(-25, 1, 4.45, { x: 1.1, y: 2, z: 0.08 }, { color: '#ff985a' });
+    for (const x of [-25.62, -24.38])
+      this.box(x, 1.04, 4.45, { x: 0.13, y: 2.08, z: 0.18 }, { color: '#87a9cd' });
+    const actions = (this.actions = new CharacterInteractions(hero, [
+      { kind: 'carry', object: parcel, width: 0.42 },
+      { kind: 'push', object: cart, width: 0.96, depth: 0.7 },
+      { kind: 'seat', object: seat },
+      { kind: 'door', object: door, width: 1.1, radius: 1.4 },
+    ]));
+    const interact = el('interact');
+    const use = () => {
+      if (actions.current || (motor.grounded && ['idle', 'walk', 'land'].includes(motor.state)))
+        actions.use();
+      interact.blur();
+    };
+    interact.onclick = use;
     this.poses = new TraversalAnimator(hero, {
       hips: 'mixamorig:Hips',
       spine: 'mixamorig:Spine',
@@ -123,7 +144,10 @@ class Course extends Scene3D {
     });
     const rungs = { first: { x: 16, y: 0.2, z: 0.06 }, spacing: 0.3, count: 8 };
     hero.onUpdate = (dt) => {
-      this.poses.update(dt, motor, rungs);
+      this.poses.update(dt, motor, rungs, actions.update(dt));
+      const prompt = actions.current || motor.grounded ? actions.prompt : '';
+      interact.hidden = !prompt;
+      if (prompt && interact.textContent !== 'H · ' + prompt) interact.textContent = 'H · ' + prompt;
       if (this.first) {
         motor.view(this.camera, 'first', this.yaw);
         hero.visible = false;
@@ -156,10 +180,17 @@ class Course extends Scene3D {
       'Walk forward holding F to vault the orange rail and climb the mint ledge.',
       'Walk to the ladder. Hold F to rise or G to descend. Walk forward at the top to step off.',
       'Walk into the blue pool. Hold G to dive. Release to float back up.',
+      'Press H to lift the orange parcel. Walk and turn, then press H again to put it down.',
+      'Press H to grip the crate. Use W to push or S to pull. Press H to release.',
+      'Press H to sit on the bench. Press H again to stand.',
+      'Press H to swing the door open. Press H again to close it.',
     ];
     const reset = () => {
       el('guide').textContent = guides[station.selectedIndex];
       station.blur();
+      actions.reset();
+      parcel.moveTo(-10, 0.19, 4.4).ry = 0;
+      cart.moveTo(-15, 0.69, 4.2);
       this.poses.reset();
       hero.ry = 180;
       this.yaw = 180;
@@ -178,6 +209,7 @@ class Course extends Scene3D {
     if (!this.motor) return;
     this.poses.restore();
     const input = this.input;
+    if (input.wasPressed('KeyH')) el('interact').click();
     this.turntable.ry += 25 * dt;
     if (!this.first) {
       if (input.wasPressed('KeyL')) {
@@ -201,7 +233,18 @@ class Course extends Scene3D {
       z = input.axisY();
     const dx = -x * Math.cos(a) - z * Math.sin(a),
       dz = x * Math.sin(a) - z * Math.cos(a);
+    const action = this.actions.current?.kind;
+    if (action === 'seat' || action === 'door' || action === 'push') {
+      const speed = action === 'push' ? -z * 0.5 : 0;
+      const heading = (this.hero.ry * Math.PI) / 180;
+      this.motor.move({ x: Math.sin(heading) * speed, z: Math.cos(heading) * speed });
+      return;
+    }
     if (dx || dz) this.hero.ry = (Math.atan2(dx, dz) * 180) / Math.PI;
+    if (action === 'carry') {
+      this.motor.move({ x: dx, z: dz });
+      return;
+    }
     this.motor.move({
       x: dx,
       z: dz,

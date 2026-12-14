@@ -458,6 +458,42 @@ async function run(name, launcher, contextOpts, base) {
         const s = window.roarGame.scene;
         return s.poses.rig.position('mixamorig:LeftFoot').y < 2.3;
       }), 'character dives and resurfaces with head above water and feet below');
+      const visitProp = async (station, prompt) => {
+        await page.selectOption('#station', station);
+        await page.waitForFunction(text => {
+          const s = window.roarGame.scene;
+          return s.motor.grounded && s.motor.state === 'idle' && s.actions.prompt === text;
+        }, prompt);
+      };
+      await visitProp('-10', 'Pick up');
+      await page.keyboard.press('h');
+      await page.waitForFunction(() => window.roarGame.scene.actions.current?.object.y > 1);
+      await page.click('#interact');
+      await page.waitForFunction(() => !window.roarGame.scene.actions.current);
+      check(await page.evaluate(() => window.roarGame.scene.actions.nearby?.object.y < 0.2), 'parcel lifts and returns to ground');
+      await visitProp('-15', 'Push or pull');
+      await page.click('#interact');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.actions.current?.object.z < 3.95);
+      await page.keyboard.up('w');
+      await page.keyboard.down('s');
+      await page.waitForFunction(() => window.roarGame.scene.actions.current?.object.z > 4.15);
+      await page.keyboard.up('s');
+      await page.click('#interact');
+      check(await page.evaluate(() => !window.roarGame.scene.actions.current), 'crate moves both ways and releases');
+      await visitProp('-20', 'Sit down');
+      const hipY = await page.evaluate(() => window.roarGame.scene.poses.rig.position('mixamorig:Hips').y);
+      await page.click('#interact');
+      await page.waitForFunction(y => window.roarGame.scene.poses.rig.position('mixamorig:Hips').y < y - 0.35, hipY);
+      await page.click('#interact');
+      await page.waitForFunction(y => window.roarGame.scene.poses.rig.position('mixamorig:Hips').y > y - 0.08, hipY);
+      check(await page.evaluate(() => window.roarGame.scene.hero.z > 4.9), 'character sits down and stands clear of the bench');
+      await visitProp('-25', 'Open door');
+      await page.click('#interact');
+      await page.waitForFunction(() => window.roarGame.scene.actions.prompt === 'Close door');
+      await page.click('#interact');
+      await page.waitForFunction(() => window.roarGame.scene.actions.prompt === 'Open door');
+      check(true, 'door swings open and closes again');
 
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');

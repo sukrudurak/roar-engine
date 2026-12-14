@@ -1,3 +1,4 @@
+import type { InteractionPose } from './interactions';
 import { uniqueJoint, checkWeight } from '../engine3d/animation';
 import { DEG, Vec3, quat, type Quat } from '../engine3d/math';
 import type { Node3D } from '../engine3d/scene';
@@ -117,10 +118,11 @@ export class TraversalAnimator {
     }
   }
   /** Apply after clip sampling. Rung positions are optional for characters away from ladders. */
-  update(dt: number, motion: Motion, ladder?: LadderRungs) {
+  update(dt: number, motion: Motion, ladder?: LadderRungs, interaction?: InteractionPose) {
     const { state, grip, rollPhase } = motion;
     if (!Number.isFinite(dt) || dt < 0 || dt > 1) throw RangeError('Invalid pose time');
     checkWeight(rollPhase);
+    if (interaction) checkWeight(interaction.weight);
     if (
       ladder &&
       (!Number.isInteger(ladder.count) ||
@@ -129,7 +131,7 @@ export class TraversalAnimator {
         ladder.spacing <= 0)
     )
       throw RangeError('Invalid ladder spacing or count');
-    for (const p of [grip, ladder?.first])
+    for (const p of [grip, ladder?.first, interaction?.left, interaction?.right])
       if (p && ![p.x, p.y, p.z].every(Number.isFinite)) throw RangeError('Invalid contact');
     this.restore();
     const { height: h, blend, strokeRate, weight, hips, spine, arms, legs } = this.config;
@@ -252,6 +254,22 @@ export class TraversalAnimator {
           reach(leg, point(side * 0.08, 0.07, i ? 0.14 : 0.39), knee);
         } else if (low || this.compression > 0.001) {
           reach(leg, feet[i], knee);
+        }
+      }
+      if (interaction && !wet && !ledge && !low && state !== 'ladder') {
+        const w = interaction.weight;
+        if (interaction.kind === 'seat') {
+          body.position.y -= (0.265 * h * w) / unit;
+          rotate(this.node(spine), 0.12 * w, 0, 0);
+          for (const i of [0, 1] as const) {
+            const side = i === 0 ? 1 : -1;
+            reach(legs[i], point(side * 0.085, 0.055, 0.24), point(side * 0.1, 0.32, 0.55), w);
+            reach(arms[i], point(side * 0.1, 0.35, 0.18), point(side * 0.35, 0.36, -0.12), w);
+          }
+        } else {
+          if (interaction.kind === 'push') rotate(this.node(spine), 0.15 * w, 0, 0);
+          if (interaction.left) reach(arms[0], interaction.left, point(0.36, 0.5, -0.15), w);
+          if (interaction.right) reach(arms[1], interaction.right, point(-0.36, 0.5, -0.15), w);
         }
       }
       this.blendFrom(this.start, blend ? smooth(clamp(this.elapsed / blend)) : 1);
