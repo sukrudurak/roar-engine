@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Add jointed character falls, headroom checks and a smooth return to walking. Try K in the Character course.
 - Add dynamic carrying, gravity-driven drops, mass-sensitive movement, dragging and stumble recovery to the Character course.
 - Add native character interactions for carrying, pushing, pulling, seating and hinged doors. Try the four new stations in Character course.
 - Layer procedural strokes, rung and ledge contacts, rolls, turning lean and landing compression over character clips with TraversalAnimator in roar-engine/animation.

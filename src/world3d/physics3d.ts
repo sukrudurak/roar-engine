@@ -4,6 +4,8 @@
  * @internal
  */
 import { makeGrip } from './physicalGrip';
+import { makeRagdoll, type Ragdoll, type RagdollSkeleton } from './ragdoll';
+export type { Ragdoll, RagdollPose, RagdollSkeleton } from './ragdoll';
 import { makeCharacter } from './characterPhysics';
 import type { Camera3D } from './Camera3D';
 import type { AnimationController } from './AnimationController';
@@ -125,6 +127,7 @@ export interface PhysicsCharacter {
   readonly ceiling: boolean;
   readonly stamina: number;
   readonly impact: number;
+  readonly ragdoll?: Ragdoll;
   /** Remaining footing, from zero (off balance) to one (steady). */
   readonly balance: number;
   /** Apply a horizontal change in speed in metres per second. */
@@ -184,6 +187,8 @@ export interface Body3D {
 
 /** The physics world of a scene. */
 export interface PhysicsWorld3D {
+  /** Replace the standing capsule with a jointed skeleton until recovery. */
+  knockDown(actor: Actor3D, skeleton: RagdollSkeleton, velocity: Vec3Like): Ragdoll;
   /** Begin a physical hold. Returns undefined when too heavy, already held or out of reach. */
   grab(actor: Actor3D, object: Actor3D, options?: GripOptions): PhysicalGrip | undefined;
   /** Attach an upright capsule to a feet-origin actor. */
@@ -228,13 +233,29 @@ export class World3D implements PhysicsWorld3D {
     return entry.handle;
   }
 
+  private falls = new Map<Actor3D, ReturnType<typeof makeRagdoll>>();
+
+  knockDown(actor: Actor3D, skeleton: RagdollSkeleton, velocity: Vec3Like) {
+    const character = this.characters.get(actor);
+    if (!actor.alive || !character || character.handle.crouched || this.falls.has(actor))
+      throw Error('Expected a live, upright character');
+    const fall = makeRagdoll(this.world, actor, character.collider, character.handle.height, skeleton, velocity, () => {
+      this.falls.delete(actor);
+      character.setFall(undefined);
+    });
+    this.grips.get(actor)?.handle.release();
+    this.falls.set(actor, fall);
+    character.setFall(fall.handle);
+    return fall.handle;
+  }
+
   private grips = new Map<Actor3D, NonNullable<ReturnType<typeof makeGrip>>>();
 
   grab(actor: Actor3D, object: Actor3D, options: GripOptions = {}) {
     const character = this.characters.get(actor), target = this.entries.get(object);
     if (!character || !actor.alive || !object.alive || target?.type !== 'dynamic' || target.collider.isSensor())
       throw Error('A grip needs a live character and a dynamic solid in the same world');
-    if (this.grips.has(actor) || this.grips.has(object)) return;
+    if (this.falls.has(actor) || this.grips.has(actor) || this.grips.has(object)) return;
     const hold = makeGrip(actor, object, target.body, options, () => {
       this.grips.delete(actor);
       this.grips.delete(object);
@@ -430,6 +451,7 @@ export class World3D implements PhysicsWorld3D {
   }
 
   remove(actor: Actor3D): void {
+    this.falls.get(actor)?.handle.cancel();
     this.grips.get(actor)?.handle.release();
     const character = this.characters.get(actor);
     if (character) {
@@ -477,7 +499,11 @@ export class World3D implements PhysicsWorld3D {
       this.world.step(this.events);
       for (const [actor, character] of this.characters) {
         if (!actor.alive) this.remove(actor);
-        else character.tick(STEP);
+        else {
+          const fall = this.falls.get(actor);
+          if (fall) fall.tick(STEP);
+          else character.tick(STEP);
+        }
       }
       this.acc -= STEP;
       this.events.drainCollisionEvents((h1, h2, started) => {

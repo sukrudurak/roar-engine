@@ -3,7 +3,13 @@ import { characterCamera } from './characterCamera';
 import R from '@dimforge/rapier3d-compat';
 import { DEG, Vec3, mat4 } from '../engine3d/math';
 import type { Actor3D } from './Actor3D';
-import type { CharacterInput, CharacterOptions, CharacterState, PhysicsCharacter } from './physics3d';
+import type {
+  Ragdoll,
+  CharacterInput,
+  CharacterOptions,
+  CharacterState,
+  PhysicsCharacter,
+} from './physics3d';
 
 const identity = { x: 0, y: 0, z: 0, w: 1 };
 const noSensors = R.QueryFilterFlags.EXCLUDE_SENSORS;
@@ -71,6 +77,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
   const moves =
     options.traversal &&
     traversal(world, actor, collider, options.traversal, radius, height, stepHeight, slope, speed);
+  let ragdoll: Ragdoll | undefined;
   let speedScale = 1;
   const recoil = new Vec3();
   let balance = 1;
@@ -117,6 +124,9 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     return world.castRayAndGetNormal(ray, radius + 0.04, true, noSensors, undefined, collider);
   }
   const handle: PhysicsCharacter = {
+    get ragdoll() {
+      return ragdoll;
+    },
     get grip() {
       return moves?.grip;
     },
@@ -375,6 +385,22 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
   }
   return {
     handle,
+    setFall(fall: Ragdoll | undefined) {
+      ragdoll = fall;
+      collider.setEnabled(!fall);
+      body.setTranslation(actor.obj.position, true);
+      world.propagateModifiedBodyPositionsToColliders();
+      actor.onGround = grounded = ceiling = wall = started = pending = false;
+      state = 'fall';
+      impact = landing = vy = 0;
+      balance = fall ? 0 : 1;
+      support = undefined;
+      momentum.set(0, 0, 0);
+      recoil.set(0, 0, 0);
+      input = {};
+      buffer = grace = -1;
+      moves?.reset();
+    },
     set load(value: number) {
       speedScale = value;
     },

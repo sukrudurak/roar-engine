@@ -784,3 +784,24 @@ A physical grip uses a spring and a force limit at the world's fixed timestep. T
 - `world.grab` returns a handle with `mass`, `speedScale`, `active` and `release()`. It returns undefined when out of range, obstructed, already held or over capacity. Supply a live character and a dynamic solid in the same world.
 - Default capacity is 20 kg for carrying and 80 kg for dragging. Default force limits are 450 N and 650 N respectively. Adjust `height`, `distance`, `side` and `reach` in metres. Releasing, removing either actor or exceeding reach ends the hold. Use fixed rotation for parcels that must stay upright.
 - Press **J** in the course to stumble. `motor.stagger(x, z)` takes a horizontal change of speed in m/s. The character controller resolves collisions and restores `motor.balance` on the ground. Passing the motor to TraversalAnimator also applies the recovery pose.
+
+### Character falls and recovery
+
+In Character course choose **Fall and recover**. Use K or the Fall button on clear ground.
+After the character lands, press K again to stand. Reset returns to the selected station.
+
+With a standing physics character and a TraversalAnimator, sample the visible pose before
+restoring the animation for the next frame.
+
+```ts
+const fall = world.knockDown(hero, poses.snapshot(), { x: 0, y: 0.45, z: -2.5 });
+// Later, when the player requests a return to standing
+if (!fall.recover(0.65)) console.log('Wait for clear ground and headroom');
+```
+
+Continue calling `poses.update(dt, motor)` after sampling the animation. The motor releases
+physical grips and pauses walking while `motor.ragdoll` is active. The physics world uses
+a torso with a head collider and eight limb segments joined by ball joints. The joints
+have no anatomical limits and ragdolls ignore one another. Recovery checks the surface
+below the hips and space for the standing capsule before blending back to animation.
+Use `fall.cancel()` before teleporting to a safe spawn point.

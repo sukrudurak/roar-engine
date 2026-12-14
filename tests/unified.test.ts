@@ -1590,3 +1590,27 @@ test('standing or cancelling restores the approach position and facing', () => {
     assert.deepEqual(hero, { x: 0, y: 0, z: 1, ry: 180 });
   }
 });
+
+for (const pose of ['a-pose', 't-pose']) {
+  test(pose + ' ragdoll follows world-space hips and restores the clip', async () => {
+    const { actor, poses, point } = await swimmer(pose);
+    actor.moveTo(-3, 0.2, 5);
+    actor.ry = 145;
+    const before = point('Head');
+    const skeleton = poses.snapshot();
+    const hips = new Vec3().copy(skeleton.hips).add(new Vec3(0.4, -0.45, 0.2));
+    assert.equal(skeleton.limbs.length, 4);
+    const rotation = new Float32Array([Math.sin(0.6), 0, 0, Math.cos(0.6)]);
+    poses.update(0.1, {
+      state: 'fall', rollPhase: 0,
+      ragdoll: {
+        state: 'fallen', pose: { ...skeleton, hips, rotation, weight: 1 },
+        recover: () => false, cancel() {},
+      },
+    });
+    assert.ok(point('Hips').distanceTo(hips) < 1e-4);
+    assert.ok(point('Head').y < before.y - 0.5);
+    poses.restore();
+    assert.ok(point('Head').distanceTo(before) < 1e-4);
+  });
+}
