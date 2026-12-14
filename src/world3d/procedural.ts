@@ -23,6 +23,12 @@ export interface ProceduralRig {
 export interface ProceduralFrame {
   /** Forward speed in world units per second. */
   speed?: number;
+  travelDirection?: { x: number; z: number };
+  footLock?: boolean;
+  platformDelta?: Vec3Like;
+  strideScale?: number;
+  airborne?: boolean;
+  landing?: number;
   weight?: number;
   ground?: GroundProbe;
   lookAt?: Vec3Like;
@@ -64,6 +70,11 @@ export class ProceduralAnimator {
   private readonly nodes = new Map<string, Node3D>();
   private readonly base = new Map<Node3D, { q: Quat; use: boolean; position: Vec3 }>();
   private phase = 0;
+  private locks = new Map<number, Vec3>();
+  /** Forget planted feet after teleporting or switching platforms. */
+  releaseFeet() {
+    this.locks.clear();
+  }
   private breath = 0;
   private readonly springs: {
     bone: string;
@@ -156,7 +167,15 @@ export class ProceduralAnimator {
     hands.forEach((t) => {
       if (t) point(t);
     });
+    const { platformDelta, travelDirection, strideScale = 1, landing = 0 } = frame;
+    if (platformDelta) point(platformDelta);
+    if (travelDirection) finite(travelDirection.x, travelDirection.z);
+    finite(strideScale, landing);
+    if (strideScale < 0.25 || strideScale > 3 || landing < 0 || landing > 1)
+      throw RangeError('Invalid stride or landing');
     this.restore();
+    const locks = new Map<number, Vec3>();
+    if (!frame.footLock || frame.airborne || !weight) this.releaseFeet();
     const { hips, spine, head, eyes = [], legs = [], arms = [], ankle = 0, limits = {} } = this.config;
     if (!weight) return legs.map(() => false);
     for (const n of this.nodes.values())
@@ -166,7 +185,7 @@ export class ProceduralAnimator {
     try {
       const pace = Math.min(1, Math.abs(speed) / 0.8),
         run = clamp((Math.abs(speed) - 1.3) / 1.5, 0, 1);
-      const cadence = 1.15 + 0.95 * run;
+      const cadence = (1.15 + 0.95 * run) / strideScale;
       this.phase = (this.phase + dt * cadence * pace) % 1;
       this.breath = (this.breath + (dt * breaths) / 60) % 1;
       const cycle = this.phase * 2 * Math.PI;
@@ -175,8 +194,12 @@ export class ProceduralAnimator {
       const forward = new Vec3(0, 0, 1).applyMat4Dir(this.actor.obj.worldMatrix);
       forward.y = 0;
       forward.normalize();
+      const travel = travelDirection
+        ? new Vec3(travelDirection.x, 0, travelDirection.z).normalize()
+        : forward;
       if (hips && legs.length)
-        this.node(hips).position.y -= pace * (0.06 + 0.04 * run + 0.025 * Math.cos(2 * cycle));
+        this.node(hips).position.y -=
+          landing * 0.09 + pace * (0.06 + 0.04 * run + 0.025 * Math.cos(2 * cycle));
       if (spine)
         rotate(
           this.node(spine),
@@ -185,15 +208,30 @@ export class ProceduralAnimator {
           0.035 * pace * Math.sin(cycle),
         );
       const contacts = legs.map(([a, b, c], i) => {
+        if (frame.airborne) {
+          rotate(this.node(a), i % 2 ? 0.18 : -0.25, 0, 0);
+          rotate(this.node(b), -0.45, 0, 0);
+          return false;
+        }
         const root = point(this.rig.position(a)),
           foot = point(this.rig.position(c));
         const phase = (this.phase + i * 0.5) % 1;
         const stance = 0.5 - 0.15 * run;
         const swing = clamp((phase - stance) / (1 - stance), 0, 1);
-        const stride = clamp((speed * stance) / cadence, -0.5, 0.5);
+        const stride = clamp((speed * stance) / (cadence * Math.max(0.35, pace)), -0.5, 0.5);
         const along = phase < stance ? 0.5 - phase / stance : -0.5 + swing * swing * (3 - 2 * swing);
         const target = foot.clone().lerp(root, pace);
-        target.add(forward.clone().scale(stride * along));
+        target.add(travel.clone().scale(stride * along));
+        const planting = frame.footLock && (pace === 0 || phase < stance);
+        const previous = this.locks.get(i);
+        if (planting && previous) {
+          const anchor = previous.clone();
+          if (platformDelta) anchor.add(point(platformDelta));
+          if (Math.hypot(anchor.x - target.x, anchor.z - target.z) < 0.35) {
+            target.x = anchor.x;
+            target.z = anchor.z;
+          }
+        }
         const groundY = ground ? heightAt(ground, target.x, target.z) : this.actor.y;
         if (groundY === null) return false;
         target.y = groundY + ankle + pace * (0.11 + 0.12 * run) * Math.sin(Math.PI * swing);
@@ -208,6 +246,12 @@ export class ProceduralAnimator {
           mat4.multiply(before, inverse, before);
           mat4.decompose(before, new Vec3(), ankleNode.quaternion, new Vec3());
           ankleNode.useQuaternion = true;
+        }
+        if (planting && reached) locks.set(i, target.clone());
+        if (ground && frame.travelDirection) {
+          const ahead = heightAt(ground, target.x + 0.08 * forward.x, target.z + 0.08 * forward.z);
+          if (ahead !== null && Math.abs(ahead - groundY) < 0.08)
+            rotate(ankleNode, -Math.atan2(ahead - groundY, 0.08), 0, 0);
         }
         return reached && (pace === 0 || swing === 0);
       });
@@ -256,6 +300,7 @@ export class ProceduralAnimator {
           n.useQuaternion = true;
         }
       }
+      this.locks = locks;
       return contacts;
     } catch (e) {
       this.restore();

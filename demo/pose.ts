@@ -1,3 +1,4 @@
+import { movementSettings, movementDefaults } from '../src/animation';
 import { CharacterRig, type Actor3D, type Scene3D, type AnimationController } from 'roar-engine/3d';
 import { Euler, DEG, Vec3, mat4, quat } from '../src/engine3d/math';
 import type { Node3D } from '../src/engine3d/scene';
@@ -421,7 +422,56 @@ export function rigStudio(scene: Scene3D, actor: Actor3D, context: () => Context
       h = field('height').valueAsNumber;
     scene.camera.moveTo(d * Math.sin(angle), h + 0.42, d * Math.cos(angle)).lookAt(0, h, 0);
   };
+  const movement = field('movementFields');
+  movement.replaceChildren();
+  const labels: Record<keyof typeof movementDefaults, string> = {
+    acceleration: 'Acceleration',
+    braking: 'Braking',
+    turnRate: 'Turn °/s',
+    stepHeight: 'Step m',
+    slope: 'Slope °',
+    jumpHeight: 'Jump m',
+    strideScale: 'Stride scale',
+    footLock: 'Lock feet',
+    weight: 'Pose blend',
+    breaths: 'Breaths/min',
+  };
+  const controls = Object.entries(labels).map(([key, label]) => {
+    const wrap = document.createElement('label'),
+      input = document.createElement('input');
+    input.id = 'move-' + key;
+    input.type = key === 'footLock' ? 'checkbox' : 'number';
+    if (input.type === 'number') input.step = 'any';
+    wrap.append(label, input);
+    movement.append(wrap);
+    return { key: key as keyof typeof movementDefaults, input };
+  });
+  action('applyMovement', () => {
+    const settings = movementSettings(
+      Object.fromEntries(
+        controls.map(({ key, input }) => [
+          key,
+          input.type === 'checkbox' ? input.checked : input.valueAsNumber,
+        ]),
+      ),
+    );
+    edit((d) => {
+      d.locomotion = settings;
+    });
+    note('Movement settings applied. Save JSON to test them in Roar Rig.');
+  });
+  action('defaultMovement', () =>
+    edit((d) => {
+      d.locomotion = movementSettings();
+    }),
+  );
   function refresh() {
+    const settings = movementSettings(context().data.locomotion);
+    for (const { key, input } of controls) {
+      const value = settings[key];
+      if (typeof value === 'boolean') input.checked = value;
+      else input.valueAsNumber = value;
+    }
     const { data } = context(),
       layer = data.layers?.Studio;
     list('maskClip').replaceChildren(...actor.animations.map((n) => new Option(n, n)));

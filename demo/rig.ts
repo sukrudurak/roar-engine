@@ -1,4 +1,9 @@
-import { ProceduralAnimator } from '../src/animation';
+import {
+  ProceduralAnimator,
+  CharacterLocomotion,
+  readAnimationProject,
+  movementSettings,
+} from '../src/animation';
 /**
  * Roar Rig demo: two characters rigged automatically by rig/roar_rig.py (one in a T-pose, one in an A-pose),
  * playing the Idle, Walk and Wave animations it made. Show bones draws their skeletons on top.
@@ -12,10 +17,13 @@ class RigShow extends Scene3D {
     rig: CharacterRig;
     marker: Actor3D;
     motion: ProceduralAnimator;
+    mover: CharacterLocomotion;
+    home: number;
   }[] = [];
   procedural = false;
   pace = document.querySelector<HTMLInputElement>('#pace')!;
   strength = document.querySelector<HTMLInputElement>('#strength')!;
+  direction = document.querySelector<HTMLInputElement>('#direction')!;
   reaching = false;
   private steps = 0;
   private stateLabel = document.getElementById('active-state')!;
@@ -35,7 +43,7 @@ class RigShow extends Scene3D {
     let building = true;
     const hills = this.terrain(
       14,
-      (x, z) => building || this.procedural ? 0.07 * Math.sin(2 * z) + 0.045 * Math.sin(3 * x) : 0,
+      (x, z) => (building || this.procedural ? 0.07 * Math.sin(2 * z) + 0.045 * Math.sin(3 * x) : 0),
       { color: '#305653' },
       96,
     );
@@ -48,13 +56,18 @@ class RigShow extends Scene3D {
       floor.visible = !this.procedural;
       document.getElementById('report')!.hidden = this.procedural;
       document.getElementById('gait')!.hidden = !this.procedural;
-      for (const { motion, actor, controller, marker } of this.heroes) {
+      for (const { motion, actor, controller, marker, mover, home } of this.heroes) {
         motion.restore();
+        motion.releaseFeet();
+        mover.reset();
+        actor.ry = 0;
+        actor.data.jump = false;
         const paused = controller.paused;
-        actor.moveTo(Math.sign(actor.x)*(this.procedural?0.8:1.2),0,0);
+        actor.moveTo(home * (this.procedural ? 0.8 : 1.2), 0, 0);
+        if (this.procedural) actor.y = this.groundAt(actor.x, actor.z) ?? 0;
         marker.visible = this.procedural || this.reaching;
         controller.setParameter('speed', 0).play('Idle', true).seek(0);
-        if(paused)controller.pause();
+        if (paused) controller.pause();
       }
       document.querySelector<HTMLInputElement>('#speed')!.value = '0';
       document.getElementById('mix')!.textContent = 'Idle';
@@ -164,19 +177,42 @@ class RigShow extends Scene3D {
         springs: [{ bone: 'mixamorig:RightHand', frequency: 3, amplitude: 15 }],
         limits: { 'mixamorig:Head': { min: { x: -30, y: -50, z: -20 }, max: { x: 30, y: 50, z: 20 } } },
       });
+      const hero = {
+        actor: h,
+        controller,
+        rig,
+        marker,
+        motion,
+        mover: new CharacterLocomotion(h),
+        home: Math.sign(x),
+      };
       h.onUpdate = (dt) => {
         if (this.procedural) {
           const speed = this.pace.valueAsNumber;
           const elapsed = controller.paused ? 0 : dt;
           const ground = (x: number, z: number) => this.groundAt(x, z);
-          const travel = h.z + speed * elapsed > 1.6 ? -3 - h.z : speed * elapsed;
-          motion.move(0, travel, ground);
+          const heading = this.direction.valueAsNumber;
+          const radians = (heading * Math.PI) / 180;
+          if (elapsed && (h.z > 1.6 || h.z < -3.1 || Math.abs(h.x) > 2.5)) {
+            const z = Math.cos(radians) > 0 ? -2.9 : 1.4;
+            h.moveTo(hero.home * 0.8, ground(hero.home * 0.8, z) ?? 0, z);
+            hero.mover.reset();
+            motion.releaseFeet();
+          }
+          const frame = hero.mover.advance(elapsed, {
+            ground,
+            x: Math.sin(radians) * speed,
+            z: Math.cos(radians) * speed,
+            facing: heading,
+            jump: !!h.data.jump,
+          });
+          if (elapsed) h.data.jump = false;
+          h.data.gait = frame.state;
           const p = rig.position('mixamorig:LeftArm');
           const angle = (controller.time * 2 * Math.PI) / controller.duration;
           marker.moveTo(p.x + 0.16 * Math.sin(angle), p.y + 0.12 * Math.cos(angle), p.z + 0.39);
           const feet = motion.update(elapsed, {
-            speed,
-            ground,
+            ...frame,
             weight: this.strength.valueAsNumber,
             lookAt: marker,
             hands: this.reaching ? [marker] : [],
@@ -184,7 +220,12 @@ class RigShow extends Scene3D {
           h.data.contacts = feet;
           if (!first)
             document.getElementById('contact')!.textContent =
-              speed.toFixed(1) + ' m/s · ' + feet.filter(Boolean).length + ' feet planted';
+              speed.toFixed(1) +
+              ' m/s · ' +
+              frame.state +
+              ' · ' +
+              feet.filter(Boolean).length +
+              ' feet planted';
           return;
         }
 
@@ -196,10 +237,35 @@ class RigShow extends Scene3D {
           pole: { x: p.x + 0.4, y: p.y - 1, z: p.z },
         });
       };
-      this.heroes.push({ actor: h, controller, rig, marker, motion });
+      this.heroes.push(hero);
     }
     this.camera.moveTo(0, 1.6, 5.2).lookAt(0, 0.95, 0);
     this.orbit({ x: 0, y: 0.95, z: 0 });
+    document.getElementById('jump')!.onclick = () => {
+      for (const { actor } of this.heroes) actor.data.jump = true;
+    };
+    const file = document.querySelector<HTMLInputElement>('#movementFile')!;
+    file.onchange = async () => {
+      const f = file.files?.[0];
+      file.value = '';
+      if (!f) return;
+      const status = document.getElementById('preset')!;
+      try {
+        if (f.size > 4194304) throw Error('Project too large.');
+        const project = readAnimationProject(await f.text());
+        if (!project.locomotion) throw Error('Save movement settings in Rig Studio first.');
+        const settings = movementSettings(project.locomotion);
+        for (const hero of this.heroes) {
+          hero.motion.releaseFeet();
+          hero.mover = new CharacterLocomotion(hero.actor, settings);
+          hero.actor.y = this.groundAt(hero.actor.x, hero.actor.z) ?? 0;
+        }
+        this.strength.valueAsNumber = settings.weight;
+        status.textContent = 'Loaded ' + f.name;
+      } catch (e) {
+        status.textContent = String(e);
+      }
+    };
     this.ui();
     toggle.disabled = false;
     const reports = await Promise.all(

@@ -574,7 +574,30 @@ hero.onUpdate = dt => {
 
 Declare `motionPose?: ProceduralAnimator` on the scene. Call `this.motionPose?.restore()` at the start of the scene's `update` before the clip player advances. The actor's `onUpdate` runs after clip playback. Include this work in any existing callback. Restore once when disabling the effect.
 
-- **Ground** returns world height or null for a gap. The mover checks the destination height against the current actor Y and rejects a step over 0.3 units by default. It assumes an upright actor under an identity parent. Use your physics controller for collisions, gravity or moving platforms.
-- **Placement** uses direct three-bone chains in order. Adjust ankle height for the model. The returned booleans indicate reachable stance targets before final blending and joint limits. The gait is tuned for human-sized characters and does not lock feet to moving surfaces.
+- **Ground** returns world height or null for a gap. The mover checks the destination height against the current actor Y and rejects a step over 0.3 units by default. It assumes an upright actor under an identity parent. Use your physics controller for collisions or gravity.
+- **Placement** uses direct three-bone chains in order. Adjust ankle height for the model. The returned booleans indicate reachable stance targets before final blending and joint limits. The gait is tuned for human-sized characters. Use CharacterLocomotion below for foot locking and moving surfaces.
 - **Tracking** assumes local positive Z faces forwards. Add an array of eye bone names to `eyes` when available. The bundled heroes have no eye joints. Hand targets are world positions in arm order. A null target allows arm swing.
 - **Motion** uses a weight from zero to one and a breathing rate in cycles per minute. Add `springs: [{ bone: 'mixamorig:RightHand', frequency: 3, amplitude: 15 }]` for damped local X rotation in degrees. Use `limits` keyed by joint name with local XYZ `min` and `max` angles in degrees. These settings are supplied by game code.
+
+### Control movement and save a preset
+
+In **Animation graph → Rig Studio → Procedural movement**, set acceleration, braking, turn rate, maximum step height, slope limit, jump height, stride scale, foot locking, breathing and pose blend. Choose **Apply movement** then **Save JSON**. Open the Rig demo, enable **Procedural terrain walk** and choose the project under **Movement JSON**. This loads movement settings only. Try changing the direction at zero pace to pivot then increase pace and choose **Jump**.
+
+For games, import `CharacterLocomotion` from `roar-engine/animation`. Use the validated settings from `prepareAnimationProject` or pass an options object. Replace the earlier `motion.move` call with this controller. Keep the same `motion.restore()` call in the scene update.
+
+```ts
+const mover = new CharacterLocomotion(hero, ready.locomotion);
+hero.onUpdate = dt => {
+  const frame = mover.advance(dt, {
+    x: 0, z: 1.2, ground,
+    jump: this.input.isDown('Space')
+  });
+  motion.update(dt, frame);
+};
+```
+
+- X and Z are desired world velocities in metres per second. Optional `facing` sets yaw in degrees independently of travel. Pass elapsed seconds between 0 and 1. The returned state is idle, pivot, walk, run, jump, fall or land. Use it to drive clip transitions in your game.
+- For a translating platform supply its world displacement since the previous frame as `platformDelta`. Return the updated surface height from `ground`. Planted feet stay anchored during stance within reach. Call `motion.releaseFeet()` and `mover.reset()` after a teleport. Rotating platforms need additional game logic.
+- The controller samples a height field at intervals of up to 5 cm. It distinguishes isolated steps from sustained slopes. A gap or excessive rise blocks grounded travel. Use a physics controller for walls, ceilings or other collision geometry.
+- Call `mover.warpTo(x, z, seconds)` for a straight approach. Pass a fourth argument such as `t => ({ x: 0.1 * Math.sin(Math.PI * t), z: t * t })` to rotate and scale a curved root path onto the destination. The callback samples cumulative horizontal displacement at a phase from 0 to 1. The path needs non-zero net travel. An obstruction cancels the warp. Avoid applying the original clip's root movement twice.
+- The project stores settings only. Game code supplies the bone mapping, ground sampler, movement input and any warp path. Existing projects without settings use the defaults.

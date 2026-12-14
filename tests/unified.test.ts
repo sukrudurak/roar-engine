@@ -1325,3 +1325,89 @@ test('Procedural feet preserve sole orientation and breathing does not accumulat
   torso.update(0.25,{breaths:0});
   assert.ok(Math.abs(upper.currentQuat()[0])<1e-6);
 });
+
+import { CharacterLocomotion, movementSettings } from '../src/animation';
+
+test('Locomotion accelerates and brakes, pivots by the shortest arc and stops at warp destinations', () => {
+  const {actor}=limb();
+  const mover=new CharacterLocomotion(actor,{acceleration:2, braking:4, turnRate:90});
+  const idle={x:0,z:0,ground:()=>0};
+  actor.ry=175;
+  assert.equal(mover.advance(0.1,{...idle,facing:-175}).state,'pivot');
+  assert.ok(Math.abs(actor.ry-184)<1e-6);
+  assert.equal(mover.advance(0.5,{...idle,x:3}).speed,1);
+  assert.equal(mover.advance(0.1,idle).speed,0.6);
+  mover.warpTo(1,2,0.5);
+  for(let i=0;i<6;i++)mover.advance(0.1,idle);
+  assert.ok(Math.abs(actor.x-1)<1e-6&&Math.abs(actor.z-2)<1e-6);
+  mover.warpTo(2,2,0.5);
+  assert.equal(mover.advance(0.5,{...idle,ground:x=>x>1.4?null:0}).blocked,true);
+  assert.ok(actor.x<=1.4);
+  assert.throws(()=>mover.advance(0.1,{...idle,x:NaN}));
+});
+
+test('Stairs, steep slopes and jump transitions use sampled ground',()=>{
+  const {actor}=limb();
+  const mover=new CharacterLocomotion(actor,{stepHeight:0.18,slope:30});
+  const walk={x:0,z:1,ground:(_x:number,z:number)=>Math.floor(z/0.25)*0.15};
+  assert.equal(mover.advance(0.6,walk).blocked,false);
+  assert.ok(Math.abs(actor.y-0.3)<1e-6);
+  assert.equal(mover.advance(0.1,{...walk,ground:()=>0.6}).blocked,true);
+  actor.moveTo(0,0,0);
+  assert.equal(mover.advance(0.3,{...walk,ground:(_x,z)=>z}).blocked,true);
+  assert.equal(mover.advance(0.3,{...walk,ground:(_x,z)=>z*0.25}).blocked,false);
+  const states=new Set<string>();
+  for(let i=0;i<120;i++){
+    states.add(mover.advance(1/60,{x:0,z:0,jump:true,ground:()=>0}).state);
+  }
+  assert.deepEqual([...states],['jump','fall','land','idle']);
+  assert.equal(actor.y,0);
+});
+
+test('Planted feet hold their world position, follow platform translation and release in air',()=>{
+  const {actor,upper,mid,hand,rig}=limb();
+  mid.position.set(0,-1,0);hand.position.set(0,-1,0);upper.position.y=1.75;
+  const motion=new ProceduralAnimator(actor,{legs:[['upper','mid','hand']],ankle:0.05});
+  const mover=new CharacterLocomotion(actor,{acceleration:60});
+  const input={x:0,z:1,ground:()=>0};
+  assert.equal(motion.update(1/60,mover.advance(1/60,input))[0],true);
+  const initial=new Vec3().copy(rig.position('hand'));
+  for(let i=0;i<8;i++){
+    motion.restore();
+    motion.update(1/60,mover.advance(1/60,input));
+    assert.ok(initial.distanceTo(rig.position('hand'))<1e-5);
+  }
+  const delta=new Vec3(0.1,0.2,0.05);
+  motion.restore();
+  motion.update(1/60,mover.advance(1/60,{...input,platformDelta:delta,ground:()=>0.2}));
+  assert.ok(initial.add(delta).distanceTo(rig.position('hand'))<1e-5);
+  motion.restore();
+  assert.deepEqual(motion.update(1/60,mover.advance(1/60,{...input,ground:()=>0.2,jump:true})),[false]);
+  const x=actor.x;
+  mover.advance(1/60,{...input,platformDelta:delta,ground:()=>0.2});
+  assert.equal(actor.x,x);
+});
+
+test('Movement settings round trip and reject malformed projects before starting',async()=>{
+  const {actor}=layeredActor();
+  const data:AnimationProject={version:1,entry:'idle',states:{idle:{clip:'Idle'}},locomotion:{strideScale:1.2,footLock:false}};
+  const ready=await prepareAnimationProject(actor,saveAnimationProject(data));
+  assert.deepEqual(ready.locomotion,movementSettings(data.locomotion));
+  for(const locomotion of [{slope:90},{footLock:1},{braking:0},{stepHeight:-1},{strideScale:0},{other:true}])
+    assert.throws(()=>readAnimationProject(JSON.stringify({...data,locomotion})));
+});
+
+test('Motion warping preserves a curved clip path and its non-linear timing',()=>{
+  const {actor}=limb();
+  const motion=new CharacterLocomotion(actor);
+  const input={x:0,z:0,ground:()=>0};
+  motion.warpTo(2,0,1,t=>({x:0.2*Math.sin(Math.PI*t),z:t*t}));
+  motion.advance(0.5,input);
+  assert.ok(Math.abs(actor.x-0.5)<1e-6);
+  assert.ok(Math.abs(actor.z+0.4)<1e-6);
+  motion.advance(0,input);
+  assert.ok(Math.abs(actor.x-0.5)<1e-6);
+  motion.advance(0.5,input);
+  assert.ok(Math.abs(actor.x-2)<1e-6 && Math.abs(actor.z)<1e-6);
+  assert.throws(()=>motion.warpTo(0,1,1,()=>({x:0,z:0})));
+});

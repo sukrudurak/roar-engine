@@ -1,3 +1,12 @@
+import { movementSettings, type LocomotionSettings } from './world3d/locomotion';
+export {
+  CharacterLocomotion,
+  movementDefaults,
+  movementSettings,
+  type LocomotionSettings,
+  type MoveInput,
+  type WarpPath,
+} from './world3d/locomotion';
 /** Portable character animation projects. @module roar-engine/animation */
 import { AnimationController, type AnimationState } from './world3d/AnimationController';
 import type { Actor3D } from './world3d/Actor3D';
@@ -10,6 +19,7 @@ import { Clip, type TrackPath, uniqueClip } from './engine3d/animation';
 
 export interface AnimationProject {
   version: 1 | 2 | 3;
+  locomotion?: LocomotionSettings;
   tracks?: AnimationTrackEdit[];
   entry: string;
   states: Record<string, AnimationState>;
@@ -130,6 +140,7 @@ function editedClips(actor: Actor3D, data: AnimationProject) {
 function validate(value: unknown): asserts value is AnimationProject {
   object(value);
   validateTracks(value);
+  if (value.locomotion !== undefined) movementSettings(value.locomotion as LocomotionSettings);
   name(value.entry);
   object(value.states);
   for (const key of ['states', 'trees', 'layers', 'positions']) {
@@ -250,6 +261,7 @@ export async function prepareAnimationProject(
     controller.onMarker(state, name, phase, (event) => handlers.marker?.(event));
   return {
     controller,
+    locomotion: movementSettings(data.locomotion),
     /** Resolve a clip state including any authored keys. */
     clipFor(state: string) {
       check(Object.prototype.hasOwnProperty.call(data.states, state), 'unknown clip state');
@@ -264,4 +276,10 @@ export async function prepareAnimationProject(
   };
 }
 
-export { ProceduralAnimator, type ProceduralRig, type ProceduralFrame, type GroundProbe, type JointChain } from './world3d/procedural';
+export {
+  ProceduralAnimator,
+  type ProceduralRig,
+  type ProceduralFrame,
+  type GroundProbe,
+  type JointChain,
+} from './world3d/procedural';

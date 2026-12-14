@@ -355,6 +355,29 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForFunction(() => document.querySelector('#active').textContent === 'Studio Wave');
       check(await page.locator('#board .node').filter({hasText:'Studio Wave'}).count() === 1, 'retargeted clip plays on the other rig');
 
+      await page.fill('#move-strideScale', '1.25');
+      await page.fill('#move-weight', '0.75');
+      await page.click('#applyMovement');
+      await page.waitForFunction(() => document.querySelector('#pause').textContent === 'Pause');
+      const exportingMovement = page.waitForEvent('download');
+      await page.click('#save');
+      const presetFile = await readFile(await (await exportingMovement).path());
+      check(JSON.parse(presetFile).locomotion.strideScale === 1.25, 'Rig Studio exports movement settings');
+      await page.goto(base + '/rig.html?renderer=webgl');
+      await page.check('#procedural');
+      await page.locator('#pace').fill('0');
+      await page.setInputFiles('#movementFile', {name:'settings.json',mimeType:'application/json',buffer:presetFile});
+      await page.waitForFunction(() => document.querySelector('#preset').textContent.includes('Loaded'));
+      check(await page.locator('#strength').inputValue() === '0.75', 'terrain walk loads the saved pose weight');
+      await page.locator('#direction').fill('90');
+      await page.waitForFunction(() => window.roarGame.scene.heroes.every(({actor})=>Math.abs(actor.ry-90)<0.01));
+      await page.click('#jump');
+      const gaitState = state => page.waitForFunction(expected => window.roarGame.scene.heroes.every(({actor})=>actor.data.gait===expected),state);
+      await gaitState('jump');
+      await gaitState('idle');
+      check(await page.evaluate(() => window.roarGame.scene.heroes.every(({actor})=>
+        Math.abs(actor.y-window.roarGame.scene.groundAt(actor.x,actor.z))<0.0001)), 'both characters pivot, jump and return to terrain');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');
