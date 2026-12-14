@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en-GB">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Animation graph · Roar Engine</title>
+  <link rel="icon" href="./favicon.png" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #0c111b;
+      color: #ecf1fa;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      --mint: #74e6c2;
+      --line: #313b50;
+      --panel: #151e2c;
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 16px 3vw;
+      border-bottom: 1px solid var(--line);
+      justify-content: space-between;
+    }
+    a {
+      color: var(--mint);
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 20px;
+    }
+    h2 {
+      font-size: 15px;
+    }
+    small,
+    p,
+    label {
+      color: #b3bfd2;
+      font-size: 13px;
+    }
+    button,
+    input,
+    select {
+      color: inherit;
+      font: inherit;
+      max-width: 100%;
+      border: 1px solid #40506a;
+      border-radius: 7px;
+      background: #202c40;
+      padding: 7px 10px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover,
+    button:focus-visible {
+      border-color: var(--mint);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .primary {
+      background: var(--mint);
+      color: #102e2a;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(310px, 29%);
+      gap: 16px;
+      margin: 0 3vw 24px;
+    }
+    section,
+    aside {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .pad,
+    form,
+    article {
+      padding: 15px;
+    }
+    .row {
+      justify-content: space-between;
+    }
+    .pad + article,
+    article + article,
+    form {
+      border-top: 1px solid var(--line);
+    }
+    #status {
+      display: block;
+      margin: 12px 3vw;
+      color: var(--mint);
+    }
+    #status.error {
+      color: #ffad95;
+    }
+    #scroll {
+      overflow: auto;
+      height: 380px;
+      background:
+        radial-gradient(#33405a 1px, transparent 1px) 0 0/18px 18px,
+        #0f1623;
+    }
+    #board {
+      position: relative;
+      min-width: 670px;
+      min-height: 375px;
+      height: 100%;
+    }
+    svg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .node {
+      position: absolute;
+      width: 148px;
+      height: 74px;
+      display: grid;
+      text-align: left;
+      touch-action: none;
+      cursor: grab;
+      box-shadow: 0 5px 10px #0004;
+      border-radius: 11px;
+    }
+    .node > * {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    .node.selected {
+      outline: 2px solid #b9afff;
+      outline-offset: 3px;
+    }
+    .node.live {
+      background: #183e3c;
+      border-color: var(--mint);
+      color: var(--mint);
+    }
+    #preview {
+      height: 290px;
+      background: #101725;
+    }
+    #active {
+      color: var(--mint);
+    }
+    #controls {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    form {
+      display: flex;
+      align-items: end;
+      flex-wrap: wrap;
+      gap: 9px;
+    }
+    form label {
+      display: grid;
+      gap: 3px;
+      max-width: 100%;
+    }
+    input:not([type='checkbox']) {
+      width: 125px;
+    }
+    select {
+      max-width: 160px;
+    }
+    article h2 {
+      margin-bottom: 9px;
+    }
+    #rules .row {
+      border-top: 1px solid var(--line);
+      padding: 8px 0;
+      overflow-wrap: anywhere;
+    }
+    #rules button {
+      padding: 4px 8px;
+    }
+    #rules .summary {
+      flex: 1;
+      min-width: 160px;
+    }
+    #rules small {
+      display: block;
+    }
+    #inspector {
+      background: #1b2536;
+    }
+    #controls label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    @media (max-width: 820px) {
+      main {
+        display: flex;
+        flex-direction: column;
+      }
+      aside {
+        order: -1;
+      }
+      #preview {
+        height: 200px;
+      }
+      #scroll {
+        height: 340px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <a href="./rig.html">← Roar Rig</a>
+      <h1>Animation graph</h1>
+    </div>
+    <nav>
+      <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button>
+      <button id="open">Open JSON</button><input type="file" id="file" accept=".json" hidden />
+      <button class="primary" id="save">Save JSON</button>
+    </nav>
+  </header>
+  <output id="status" role="status">Loading preview…</output>
+  <main inert>
+    <section>
+      <div class="pad row">
+        <div>
+          <h2>State graph</h2>
+          <p>Drag to arrange. Select a state to edit it. Green shows playback.</p>
+        </div>
+        <button id="new">+ State</button>
+      </div>
+      <div id="scroll">
+        <div id="board">
+          <svg width="100%" height="100%">
+            <defs>
+              <marker id="arrow" orient="auto" markerWidth="7" markerHeight="7" refX="6" refY="3">
+                <path d="M0 0L6 3L0 6Z" fill="#b6a8fa" />
+              </marker>
+            </defs>
+            <g id="links"></g>
+          </svg>
+        </div>
+      </div>
+      <form id="inspector"></form>
+      <article>
+        <h2>Transitions</h2>
+        <p>The first matching rule wins. Use the arrows to change priority.</p>
+        <div id="rules"></div>
+      </article>
+      <form id="rule">
+        <label>From<select id="from"></select></label><label>To<select id="to"></select></label>
+        <label>Condition<select id="condition"></select></label>
+        <label
+          >Operator<select id="op">
+            <option>&gt;</option>
+            <option>&lt;</option>
+            <option>==</option>
+            <option>!=</option>
+            <option>&gt;=</option>
+            <option>&lt;=</option>
+          </select></label
+        >
+        <label>Value<input id="value" value="0" /></label>
+        <label>Trigger<input id="signal" placeholder="Optional" /></label>
+        <label
+          ><span><input type="checkbox" id="finished" /> On finish</span></label
+        >
+        <button class="primary">Add transition</button>
+      </form>
+    </section>
+    <aside>
+      <div class="pad row">
+        <h2>Live preview</h2>
+        <strong id="active"></strong>
+      </div>
+      <div id="preview"></div>
+      <div class="pad row">
+        <button id="pause">Pause</button><button id="restart">Restart</button><small>T-pose hero</small>
+      </div>
+      <article>
+        <h2>Test inputs</h2>
+        <p>Change a value or fire a trigger. Test values reset after editing.</p>
+        <div id="controls"></div>
+      </article>
+      <form id="parameter">
+        <label>New parameter<input id="key" required maxlength="60" placeholder="grounded" /></label>
+        <label>Default<input id="initial" value="0" required placeholder="0 or true" /></label
+        ><button>Add parameter</button>
+      </form>
+      <article>
+        <h2>Project</h2>
+        <p>
+          Edits restart the graph. Save JSON to keep your changes. Open files that use this model’s clips and
+          skeleton.
+        </p>
+      </article>
+    </aside>
+  </main>
+  <script type="module" src="./animator.ts"></script>
+</html>

@@ -156,6 +156,49 @@ async function run(name, launcher, contextOpts, base) {
       check(await page.evaluate(() => window.roarGame.scene.heroes.every(({ controller }) =>
         controller.blendWeights.Walk === 0.75)), 'both characters return to idle or walking after greeting');
 
+      await page.click('a[href="./animator.html"]');
+      const previewState = (id) => page.waitForFunction((s) => document.querySelector('#active')?.textContent === s, id);
+      await previewState('Idle');
+      await page.locator('#controls input').fill('1');
+      await previewState('Walk');
+      await page.getByRole('button', { name: 'Fire Greet' }).click();
+      await previewState('Wave');
+      await previewState('Walk');
+      check(await page.locator('#board .live strong').textContent() === 'Walk', 'graph follows the preview after a one-shot trigger');
+
+      const walk = page.locator('#board .node').filter({ hasText: 'Walk' });
+      const box = await walk.boundingBox();
+      await page.mouse.move(box.x + 30, box.y + 30);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 60, box.y + 50, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForSelector('#undo:enabled');
+      await walk.click();
+      await page.getByRole('button', { name: 'Set entry' }).click();
+      const entry = (id) => page.waitForFunction((s) => [...document.querySelectorAll('.node')].some((n) =>
+        n.querySelector('strong').textContent === s && n.querySelector('small').textContent.startsWith('ENTRY')), id);
+      await entry('Walk');
+      await page.click('#undo');
+      await entry('Idle');
+      await page.click('#redo');
+      await entry('Walk');
+      const downloading = page.waitForEvent('download');
+      await page.click('#save');
+      const savedGraph = await readFile(await (await downloading).path());
+      const graph = JSON.parse(savedGraph);
+      check(graph.positions.Walk.x === 475 && graph.positions.Walk.y === 76 && graph.entry === 'Walk',
+        'graph export keeps dragged positions and redone entry changes');
+      await page.click('#undo');
+      await entry('Idle');
+      const openGraph = (buffer) => page.setInputFiles('#file', { name: 'graph.json', mimeType: 'application/json', buffer });
+      await openGraph(savedGraph);
+      await entry('Walk');
+      graph.states.Walk.clip = 'unknown-clip';
+      await openGraph(Buffer.from(JSON.stringify(graph)));
+      await page.waitForSelector('#status.error');
+      check((await walk.textContent()).includes('ENTRY') && await page.locator('.node').count() === 3,
+        'opening an incompatible animation preserves the reloaded graph');
+
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');
       await page.click('#edit');

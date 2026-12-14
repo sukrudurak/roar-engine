@@ -497,3 +497,16 @@ movement.trigger('hello');
 ```
 
 Save the returned text as UTF-8 JSON. Use `readAnimationProject(text)` for basic format checks before editing. Preparation validates against the actor and rejects broken references before switching playback. Load the model and any transferred clips first. Only call `start()` after preparation succeeds. The entry must be a clip state. Supply marker and physics handlers in game code. Files contain no executable callbacks, model bytes, live playback clocks or pending trigger requests. Unknown versions are rejected.
+
+### Edit an animation graph
+
+Run `npm run dev` and open `/animator.html` on the local demo server or choose **Animation graph** from the Rig demo. The preview uses the bundled T-pose hero and WebGL. The green state follows playback. Selecting another state shows its settings without changing playback.
+
+1. Set **speed** to 1 and choose **Fire Greet**. The hero walks, waves once and returns to walking. Set speed to 0 to return to Idle.
+2. Choose **+ State** and name it Rest. Choose a clip and rate then press **Apply**. Drag the state to arrange the graph.
+3. Add a parameter called resting with a default of false. Add a transition from Idle to Rest with the condition `resting == true`. Add the reverse transition with `resting == false`. Tick and untick resting to test both directions.
+4. Use the arrows to prioritise rules. The first matching rule wins. A dashed line shows a clip's fallback. Remove references before deleting a state. Choose a different entry first if needed.
+5. Use **Undo** and **Redo** for up to 60 edits. Edits restart the preview with the authored defaults. Test input values do not change those defaults.
+6. Choose **Save JSON** to download your work before leaving. **Open JSON** validates a project against the preview character. If the character lacks a referenced clip or bone, the current project stays open.
+
+The editor preserves imported blend trees, masks, layers, marker definitions and root motion settings. Author these through the project API. Use the same JSON in a game with a compatible actor and supply gameplay callbacks separately.

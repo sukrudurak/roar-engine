@@ -48,6 +48,7 @@ export default defineConfig({
         cinematic: fileURLToPath(new URL('./cinematic.html', import.meta.url)),
         physics3d: fileURLToPath(new URL('./physics3d.html', import.meta.url)),
         rig: fileURLToPath(new URL('./rig.html', import.meta.url)),
+        animator: fileURLToPath(new URL("./animator.html", import.meta.url)),
         create: fileURLToPath(new URL('./create.html', import.meta.url)),
         privacy: fileURLToPath(new URL('./privacy.html', import.meta.url)),
         check: fileURLToPath(new URL('./check.html', import.meta.url)),
