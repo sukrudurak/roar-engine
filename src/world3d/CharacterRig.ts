@@ -199,6 +199,24 @@ export class CharacterRig {
     return node.worldPosition();
   }
 
+  /** Apply a world rotation delta about a moving joint, even under a scaled model root. */
+  placeJoint(name: string, point: Vec3Like, delta: Quat) {
+    const node = this.joint(name);
+    if (delta.length !== 4 || !delta.every(Number.isFinite) || Math.abs(Math.hypot(...delta) - 1) > 0.001)
+      throw RangeError('Expected a unit rotation');
+    const inv = mat4.create(), parent = quat.create();
+    if (node.parent) {
+      refresh(node.parent);
+      if (!mat4.invert(inv, node.parent.worldMatrix)) throw RangeError('Singular rig transform');
+      mat4.decompose(node.parent.worldMatrix, new Vec3(), parent, new Vec3());
+    }
+    const inverse = new Float32Array([-parent[0], -parent[1], -parent[2], parent[3]]);
+    const localDelta = product(inverse, product(delta, parent));
+    node.position.copy(vector(point).applyMat4(inv));
+    quat.normalize(node.quaternion, product(localDelta, node.currentQuat()));
+    node.useQuaternion = true;
+  }
+
   /** Set an absolute local rotation in XYZ degrees. */
   setRotation(name: string, x: number, y: number, z: number): this {
     const node = this.joint(name);

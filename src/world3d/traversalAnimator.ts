@@ -4,7 +4,7 @@ import { DEG, Vec3, quat, type Quat } from '../engine3d/math';
 import type { Node3D } from '../engine3d/scene';
 import type { Actor3D, Vec3Like } from './Actor3D';
 import { CharacterRig } from './CharacterRig';
-import type { CharacterState, PhysicsCharacter } from './physics3d';
+import type { CharacterState, PhysicsCharacter, RagdollSkeleton, Ragdoll } from './physics3d';
 import { rotate, type JointChain } from './procedural';
 
 export interface TraversalRig {
@@ -30,7 +30,10 @@ export interface LadderRungs {
 type Pose = Map<Node3D, { q: Quat; use: boolean; p: Vec3 }>;
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const smooth = (v: number) => v * v * (3 - 2 * v);
-type Motion = Pick<PhysicsCharacter, 'state' | 'grip' | 'rollPhase'> & { balance?: number };
+type Motion = Pick<PhysicsCharacter, 'state' | 'grip' | 'rollPhase'> & {
+  balance?: number;
+  ragdoll?: Ragdoll;
+};
 
 /** Layer traversal over sampled animation without moving the actor or capsule. */
 export class TraversalAnimator {
@@ -72,6 +75,14 @@ export class TraversalAnimator {
       )
         throw RangeError('Expected a direct bone chain');
     }
+  }
+  /** World-space joint positions for world.knockDown(). Sample while the pose is visible. */
+  snapshot(): RagdollSkeleton {
+    const { hips, arms, legs } = this.config;
+    return {
+      hips: this.rig.position(hips),
+      limbs: [...arms, ...legs].map((chain) => chain.map((name) => this.rig.position(name))),
+    };
   }
   private node(name: string) {
     return this.bones.get(name)!;
@@ -139,6 +150,24 @@ export class TraversalAnimator {
     if (!weight) return;
     this.capture(this.base);
     this.applied = true;
+    if (motion.ragdoll) {
+      try {
+        const pose = motion.ragdoll.pose;
+        this.rig.placeJoint(hips, pose.hips, pose.rotation);
+        for (const [i, chain] of [...arms, ...legs].entries()) {
+          const [, middle, tip] = pose.limbs[i];
+          this.rig.reach(...chain, tip, { pole: middle });
+        }
+        this.blendFrom(this.base, pose.weight * weight);
+        this.previous.clear();
+        this.start.clear();
+        this.state = undefined;
+        return;
+      } catch (error) {
+        this.reset();
+        throw error;
+      }
+    }
     if (state !== this.state) {
       [this.start, this.previous] = [this.previous, this.start];
       this.elapsed = 0;

@@ -499,6 +499,39 @@ async function run(name, launcher, contextOpts, base) {
       await page.click('#interact');
       await page.waitForFunction(() => window.roarGame.scene.actions.prompt === 'Open door');
       check(true, 'door swings open and closes again');
+      await page.selectOption('#station', '-6.5');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return s.hero.x === -6.5 && s.motor.grounded && s.motor.state === 'idle';
+      });
+      await page.keyboard.press('k');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return s.motor.ragdoll?.pose.hips.y < 0.45 && s.poses.rig.position('mixamorig:Head').y < 0.8;
+      });
+      // Wait for the first bounce to finish even on a slow software renderer.
+      await page.evaluate(async () => {
+        const motor = window.roarGame.scene.motor;
+        let last = motor.ragdoll.pose;
+        for (let stable = 0, frames = 0; stable < 5; frames++) {
+          if (frames > 480) throw Error('Ragdoll did not settle');
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const next = motor.ragdoll.pose;
+          if (last === next) continue;
+          stable = Math.abs(last.hips.y - next.hips.y) < 0.005 ? stable + 1 : 0;
+          last = next;
+        }
+      });
+      await page.click('#fall');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return !s.motor.ragdoll && s.motor.grounded && s.poses.rig.position('mixamorig:Head').y > 1.1;
+      });
+      const startZ = await page.evaluate(() => window.roarGame.scene.hero.z);
+      await page.keyboard.down('w');
+      await page.waitForFunction(z => window.roarGame.scene.hero.z < z - 0.4, startZ);
+      await page.keyboard.up('w');
+      check(true, 'ragdoll stands and resumes walking');
 
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');

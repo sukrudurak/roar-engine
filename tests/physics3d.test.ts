@@ -490,3 +490,77 @@ test('physical grips cannot pick up a solid through a wall', async () => {
   assert.equal(w.bodyOf(p)?.isCcdEnabled(), false);
   w.dispose();
 });
+
+function standingPose() {
+  const pair = (x: number, y: number, length: number) =>
+    [-1, 1].map(sign => [0, 1, 2].map(i => ({ x: x * sign, y: y - i * length, z: 0 })));
+  return { hips: { x: 0, y: 0.92, z: 0 }, limbs: [...pair(0.22, 1.42, 0.31), ...pair(0.12, 0.9, 0.41)] };
+}
+
+test('ragdoll falls against the floor, blends to standing and returns control', async () => {
+  const { w, actor, step } = await course();
+  const c = w.character(actor);
+  step(5);
+  const initial = w.world.bodies.len();
+  const down = w.knockDown(actor, standingPose(), { x: 1, y: 0, z: 2.4 });
+  assert.equal(c.ragdoll, down);
+  assert.equal(w.world.bodies.len(), initial + 9);
+  assert.throws(() => w.knockDown(actor, standingPose(), {x:0,y:0,z:0}));
+  c.move({x:-1});
+  step(150);
+  assert.ok(actor.x > 0 && actor.z > 0.1);
+  assert.ok(down.pose.hips.y > 0 && down.pose.hips.y < 0.5, String(down.pose.hips.y));
+  for (const chain of down.pose.limbs) for (const p of chain) assert.ok(p.y > -0.12 && Number.isFinite(p.x+p.y+p.z));
+  assert.ok(down.recover(0.6));
+  assert.equal(down.recover(), false);
+  step(18);
+  assert.ok(Math.abs(down.pose.weight - 0.5) < 0.01);
+  step(30);
+  assert.equal(w.world.bodies.len(), initial);
+  assert.equal(c.ragdoll, undefined);
+  assert.ok(c.grounded);
+  const z = actor.z;
+  c.move({z:1});
+  step(30);
+  assert.ok(actor.z > z + 1);
+  w.dispose();
+});
+
+test('ragdoll rejects a blocked recovery and frees all joints when removed', async () => {
+  const {w,actor,box,step}=await course();
+  const c=w.character(actor);
+  step(5);
+  const down=w.knockDown(actor,standingPose(),{x:1,y:0,z:3});
+  step(150);
+  const p=down.pose.hips;
+  box(p.x,1.25,p.z,3,0.12,3);
+  step(3);
+  assert.equal(down.recover(),false);
+  assert.equal(down.state,'fallen');
+  c.remove();
+  assert.equal(down.state,'finished');
+  assert.equal(w.world.impulseJoints.len(),0);
+  assert.equal(w.world.bodies.len(),2);
+  down.cancel();
+  w.dispose();
+});
+
+test('invalid ragdoll input leaves capsule, grip and body count untouched',async()=>{
+  const {w,actor,step}=await course();
+  const c=w.character(actor);
+  const parcel=ball(0.15,0,0.17,0.7);
+  w.add(parcel,{});
+  step(5);
+  const grip=w.grab(actor,parcel)!;
+  const count=w.world.bodies.len();
+  const pose=standingPose();
+  pose.limbs[0][1].y=Infinity;
+  assert.throws(()=>w.knockDown(actor,pose,{x:0,y:0,z:0}));
+  assert.ok(grip.active && c.grounded);
+  assert.equal(w.world.bodies.len(),count);
+  const down=w.knockDown(actor,standingPose(),{x:0,y:0,z:0});
+  assert.equal(grip.active,false);
+  assert.equal(w.grab(actor,parcel),undefined);
+  w.dispose();
+  assert.equal(down.state,'finished');
+});

@@ -151,6 +151,19 @@ class Course extends Scene3D {
       dive: 'Idle',
       wallSlide: 'Idle',
     });
+    const fall = el('fall');
+    fall.onclick = () => {
+      fall.blur();
+      if (motor.ragdoll) {
+        if (motor.ragdoll.state === 'fallen' && !motor.ragdoll.recover())
+          el('impact').textContent = 'Wait for clear ground and headroom or reset.';
+      } else if (!actions.current && motor.grounded && !motor.crouched && ['idle', 'walk', 'sprint'].includes(motor.state)) {
+        if (this.first) el('view').click();
+        const heading = hero.ry * Math.PI / 180;
+        world.knockDown(hero, this.poses.snapshot(), { x: Math.sin(heading) * 2.5, y: 0.45, z: Math.cos(heading) * 2.5 });
+        el('impact').textContent = 'Press K to stand once settled.';
+      }
+    };
     const rungs = { first: { x: 16, y: 0.2, z: 0.06 }, spacing: 0.3, count: 8 };
     hero.onUpdate = (dt) => {
       this.poses.update(dt, motor, rungs, actions.update(dt));
@@ -171,8 +184,10 @@ class Course extends Scene3D {
             this.shoulder > 0 ? 'right' : 'left',
             this.chase.blocked ? 'obstructed' : this.zoom + ' m',
           ].join(' · ');
+      const label = motor.ragdoll ? 'K · Stand' : 'K · Fall';
+      if (fall.textContent !== label) fall.textContent = label;
       el('state').textContent =
-        motor.state +
+        (motor.ragdoll?.state ?? motor.state) +
         (motor.balance < 0.85 ? ' · stumbling' : '') +
         (motor.wall ? ' · wall' : '') +
         (motor.ceiling ? ' · ceiling' : '');
@@ -196,10 +211,12 @@ class Course extends Scene3D {
       'Press H to grip the crate. Push with W up to the barrier. Pull with S and release with H.',
       'Press H to sit on the bench. Press H again to stand.',
       'Press H to swing the door open. Press H again to close it.',
+      'Press K to fall. Once settled, press K again to stand and walk away.',
     ];
     const reset = () => {
       el('guide').textContent = guides[station.selectedIndex];
       station.blur();
+      motor.ragdoll?.cancel();
       actions.reset();
       parcel.moveTo(-10, 0.19, 4.4).ry = 0;
       cart.moveTo(-15, 0.69, 4.2);
@@ -221,8 +238,10 @@ class Course extends Scene3D {
   }
   update(dt: number) {
     if (!this.motor) return;
-    this.poses.restore();
     const input = this.input;
+    if (input.wasPressed('KeyK')) el('fall').click();
+    this.poses.restore();
+    if (this.motor.ragdoll) return;
     if (input.wasPressed('KeyJ') && this.motor.grounded && !this.actions.current) {
       this.motor.stagger(
         -Math.sin((this.hero.ry * Math.PI) / 180) * 4,
