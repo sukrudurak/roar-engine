@@ -14,7 +14,7 @@ How a version reaches npm and the website, which checks it must pass on the way,
 | Release check: version, changelog, metadata, licences, notices, links between documents, repository hygiene, provenance settings, package contents | Tests → checks | the gate; re-run by publish with the release tag |
 | End-to-end tests (four browser setups), editor and real input, lifecycle stress, renderer pictures, every export (the desktop app run with Electron), clean-consumer install | Tests → browsers | the gate; the clean-consumer test is also re-run by publish |
 | CodeQL (JavaScript/TypeScript, workflows, Python) | CodeQL | the gate |
-| Roar Rig (Python, Blender) | Every push to main and pull requests changing the rig or its workflow | the gate on main |
+| Roar Rig (Python, Blender) | Every push to main and every pull request | the gate on main, and the "Protect main" ruleset (check `rig`) before merging |
 | Phone and desktop app builds (Android `.apk`, iPhone simulator, Windows/macOS/Linux installers) | Phone app check, Desktop app check, on `main` when their files change | not gated (they are slow and need macOS runners): check that the latest runs are green before a release |
 
 **The gate** is `scripts/require-checks.mjs`. It runs first in:
@@ -52,6 +52,7 @@ To make the checks above required for every merge, the owner should go to **Sett
 4. **Require status checks to pass** (choose "Require branches to be up to date before merging"), then add:
    - `checks` and `browsers` (from the Tests workflow);
    - `analyse (javascript-typescript)`, `analyse (actions)` and `analyse (python)` (CodeQL).
+   - `rig` (from the Roar Rig tests workflow).
 5. **Require code scanning results:** CodeQL, alerts "High or higher".
 6. Save. Then open a test pull request and confirm that merging is blocked until the checks pass.
 
