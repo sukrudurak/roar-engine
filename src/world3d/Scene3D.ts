@@ -1433,6 +1433,7 @@ export class Scene3D {
       anamorphic: opts.anamorphic,
       preset: opts.preset,
     });
+    if ('prepareEffects' in r && typeof r.prepareEffects === 'function') await r.prepareEffects();
     if (!r.postChain) {
       postModule ??= import('../engine3d/post');
       const { PostChain } = await postModule;

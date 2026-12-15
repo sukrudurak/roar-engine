@@ -92,7 +92,14 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
       };
       if (v.ior !== 1.5) put('ior', { ior: v.ior });
       if (v.transmission) put('transmission', { transmissionFactor: v.transmission });
-      if (v.transmission && v.thickness) put('volume', { thicknessFactor: v.thickness, attenuationColor: m.attenuationColor, attenuationDistance: Number.isFinite(m.attenuationDistance) ? m.attenuationDistance : undefined });
+      if (v.transmission && v.thickness) {
+        const index = m.thicknessMap && await addTexture(m.thicknessMap);
+        put('volume', {
+          thicknessFactor: v.thickness, attenuationColor: m.attenuationColor,
+          attenuationDistance: Number.isFinite(m.attenuationDistance) ? m.attenuationDistance : undefined,
+          thicknessTexture: index == null ? undefined : { index },
+        });
+      }
       if (v.clearcoat) put('clearcoat', { clearcoatFactor: v.clearcoat, clearcoatRoughnessFactor: v.coatRoughness });
       if (v.iridescence) put('iridescence', { iridescenceFactor: v.iridescence, iridescenceThicknessMinimum: v.filmThickness, iridescenceThicknessMaximum: v.filmThickness });
       if (v.anisotropy) put('anisotropy', { anisotropyStrength: v.anisotropy, anisotropyRotation: v.anisotropyRotation });
@@ -115,7 +122,7 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
     if (g.normal) attributes.NORMAL = addAccessor(g.normal, 'VEC3');
     if (g.uv) {
       // Roar's pictures start at the bottom-left; glTF pictures start at the top-left.
-      const flip = m.material.map?.flipY ?? m.material.normalMap?.flipY ?? true;
+      const flip = m.material.map?.flipY ?? m.material.thicknessMap?.flipY ?? m.material.normalMap?.flipY ?? true;
       const uv = flip ? g.uv.map((v, i) => (i % 2 ? 1 - v : v)) : g.uv;
       attributes.TEXCOORD_0 = addAccessor(uv, 'VEC2');
     }

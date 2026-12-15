@@ -149,6 +149,11 @@ export async function stage(owner: Scene3D, x: number, y: number, z: number, opt
         }
         if (disposed) throw Error('The stage has ended');
         const request = ++effectRequest;
+        if (!(renderer instanceof Renderer) && next.size) {
+          await renderer.prepareEffects();
+          if (disposed) throw Error('The stage has ended');
+          if (request !== effectRequest) return api;
+        }
         if (renderer instanceof Renderer && next.size && !renderer.postChain) {
           const { PostChain } = await import('./post');
           if (request !== effectRequest) {

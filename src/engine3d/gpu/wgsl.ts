@@ -68,6 +68,7 @@ struct Draw {
 @group(1) @binding(3) var<storage, read> bones: array<mat4x4f>;
 @group(1) @binding(4) var normalMap: texture_2d<f32>;
 @group(1) @binding(5) var backdrop: texture_2d<f32>;
+@group(1) @binding(6) var thicknessMap: texture_2d<f32>;
 `;
 
 const VERTEX_IN = /* wgsl */ `
@@ -426,8 +427,16 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   }
 #endif
 #if REFRACT
+#if THICKNESS_MAP
+  let fraction = textureSample(thicknessMap,mapSampler,o.uv.xy).g;
+  var tint = vec3f(1.0);
+  if (fraction > 0.0) { tint = pow(D.tintTurns.rgb,vec3f(fraction)); }
+#else
+  let fraction = 1.0;
+  let tint = D.tintTurns.rgb;
+#endif
   let bent = refract(-V, N, 1.0/D.coat.z);
-  let hit = F.proj * F.view * vec4f(o.worldPos + bent*D.surface.w, 1.0);
+  let hit = F.proj * F.view * vec4f(o.worldPos + bent*D.surface.w*fraction, 1.0);
   let screen = hit.xy / max(hit.w, 0.0001) * vec2f(0.5,-0.5) + 0.5;
   let border = min(min(screen.x,screen.y),min(1.0-screen.x,1.0-screen.y));
   let visible = smoothstep(0.0,0.04,border) * step(0.0001,hit.w);
@@ -438,7 +447,7 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   base.a *= 1.0-through*(1.0-visible);
   transmitted *= visible;
 #endif
-  color += base.rgb * through * transmitted * D.tintTurns.rgb;
+  color += base.rgb * through * transmitted * tint;
 #endif
   color += D.emissive.rgb;
   if (F.fogColor.w > 0.5) {

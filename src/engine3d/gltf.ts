@@ -68,6 +68,7 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
       const values = m.extensions?.[e];
       if (!values) continue;
       for (const key of Object.keys(values)) {
+        if (e === 'KHR_materials_volume' && key === 'thicknessTexture') continue;
         if (key.endsWith('Texture')) throw bad(e + ' requires unsupported ' + key);
       }
       if (values.ior > 10 || values.thicknessFactor > 10000) throw bad(e + ' exceeds renderer limits');
@@ -228,6 +229,14 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
     const ext = m.extensions ?? {}, coat = ext.KHR_materials_clearcoat, film = ext.KHR_materials_iridescence;
     const volume = ext.KHR_materials_volume;
     if (volume) {
+      const info = volume.thicknessTexture;
+      if (info) {
+        const set = info.texCoord ?? 0;
+        if (pbr.baseColorTexture && set !== (pbr.baseColorTexture.texCoord ?? 0) || info.extensions?.KHR_texture_transform) {
+          if (required.includes('KHR_materials_volume')) throw bad('unsupported thicknessTexture UV layout');
+        } else mat.thicknessMap = await textureFor(info, false);
+        if (!mat.thicknessMap && required.includes('KHR_materials_volume')) throw bad('missing thicknessTexture');
+      }
       const c = volume.attenuationColor ?? [1,1,1];
       const d = volume.attenuationDistance ?? Infinity;
       if (!Array.isArray(c) || c.length !== 3 || c.some(x => !Number.isFinite(x) || x < 0 || x > 1) ||
@@ -301,7 +310,8 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
         index = raw instanceof Uint32Array ? new Uint32Array(raw) : new Uint16Array(raw);
       }
       const definition = json.materials?.[prim.material];
-      const baseSet = definition?.pbrMetallicRoughness?.baseColorTexture?.texCoord ?? 0;
+      const base = definition?.pbrMetallicRoughness?.baseColorTexture;
+      const baseSet = (base ?? definition?.extensions?.KHR_materials_volume?.thicknessTexture)?.texCoord ?? 0;
       const readUV = (set: number) => {
         if (!Number.isSafeInteger(set) || set < 0) throw bad('invalid texture coordinate set');
         const id = a['TEXCOORD_' + set];
@@ -334,6 +344,10 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
       own.emissive = [...mat.emissive] as [number, number, number];
       own.attenuationColor = [...mat.attenuationColor];
       const normalSet = definition?.normalTexture?.texCoord ?? 0;
+      if (own.thicknessMap && !geo.uv) {
+        if (required.includes('KHR_materials_volume')) throw bad('missing thicknessTexture coordinates');
+        own.thicknessMap = null;
+      }
       if (own.map && !geo.uv) own.map = null;
       if (own.normalMap) {
         if (normalSet !== baseSet) geo.normalUv = readUV(normalSet);

@@ -60,7 +60,7 @@ await this.effect('ssr', { strength: 0.4, radius: 10 });
 - Both effects depend on what the camera sees. Reflections fade at screen edges and apply across the depth image without a per-material mask. Hidden surfaces, off-screen geometry and multiple layers of transparent glass cannot be reconstructed. The film, scattering and glass effects are approximations. A headset's direct eye pass skips these screen effects.
 - For the combined look use `await this.cinematic({ ssr: 0.4, ao: 0.6, focus: 5, grade: 'tealOrange' })`. The two optional strengths leave the existing cinematic defaults unchanged when omitted. Camera motion blur uses the previous frame. It does not track individual moving objects. Call `this.cinematicOff()` to restore the earlier settings.
 
-The native GLB path reads and writes scalar clearcoat, transmission, refractive index, volume thickness, iridescence and anisotropy factors. It uses a single film thickness (the maximum on import) and supports loaded normal textures on the first UV set. Volume attenuation and extension textures are unsupported. Roar's scatter and reflection controls and preview lighting stay in the scene.
+The native GLB path reads and writes scalar clearcoat, transmission, refractive index, volume thickness, iridescence and anisotropy factors. It uses a single film thickness (the maximum on import) and supports independent normal coordinates, volume attenuation and green-channel thickness textures. Roar's scatter and reflection controls and preview lighting stay in the scene.
 
 ## Write your first scene
 
@@ -958,6 +958,10 @@ Use `scene.sun(1, 2, 3, { shadowStrength: 0.45 })` to soften the darkness of a d
 
 Use `await scene.reflections(0.6, Math.PI)` to rotate the environment lighting by half a turn. The second argument is in radians. The visible sky stays in place.
 
-Imported glTF normal maps can use a separate texture coordinate set. GLB export writes this set as TEXCOORD_1. Glass uses the volume attenuation colour and distance with the material's constant thickness. This approximates the light path without tracing the back surface. Thickness textures are not sampled.
+Imported glTF normal maps can use a separate texture coordinate set. GLB export writes this set as TEXCOORD_1. Glass uses the volume attenuation colour and distance. A linear thickness map multiplies thickness by the green channel, from zero to full thickness. This approximates the light path without tracing the back surface.
+
+For a custom material, set `texture.srgb = false` before uploading and assign `material.thicknessMap = texture`. Enable transmission and positive thickness. The map shares the base colour UVs and repeat settings. When a required volume needs a separate UV layout or a texture transform, import reports the limitation. Optional volumes fall back to constant thickness.
+
+The WebGPU renderer loads the screen effects module on the first effect request. Await `scene.effect(...)` or the stage effects call before capturing a frame. Standalone exported games keep these effects bundled for offline use.
 
 The glTF loader accepts required scalar settings for volume, transmission, index of refraction, clearcoat and anisotropy within the renderer's limits. It reports unsupported required texture slots before loading buffers. Optional extensions still use their scalar fallback. Colour and normal maps can select independent UV sets in either order.

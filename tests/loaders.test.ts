@@ -79,7 +79,7 @@ test('required material extensions accept scalar values and reject unsupported t
   await load('KHR_materials_ior', { ior: 1.45 });
   await load('KHR_materials_anisotropy', { anisotropyStrength: 0.5 });
   await load('KHR_materials_clearcoat', { clearcoatFactor: 1 });
-  await assert.rejects(load('KHR_materials_volume', { thicknessTexture: {index: 0} }), /thicknessTexture/);
+  await assert.rejects(load('KHR_materials_transmission', { transmissionTexture: {index: 0} }), /transmissionTexture/);
   await assert.rejects(load('KHR_materials_clearcoat', { clearcoatNormalTexture: {index: 0} }), /clearcoatNormalTexture/);
   await assert.rejects(load('KHR_materials_ior', {ior: 11}), /limits/);
   await assert.rejects(load('KHR_materials_unknown', {}), /cannot open/);

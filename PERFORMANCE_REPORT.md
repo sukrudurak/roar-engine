@@ -87,3 +87,16 @@ Every renderer reference picture still matched (0% difference) after the change.
 - Software graphics only, on a noisy 2-core machine.
 - No comparisons with other engines are made or claimed.
 - Results on real devices are unknown. The device check page (`check.html`) lets owners of real devices measure their own.
+
+## Phase 6B glass measurements · 15 December 2026
+
+Run `npm run build` then `node scripts/test-browser.mjs glass` with Chromium installed in Playwright or set CHROME to its executable. This compares constant and textured thickness on a glass sphere in front of a striped wall. Each case warms up for five frames and measures 30 frames at 128 × 128. Timing includes pixel readback. The benchmark also checks the green channel against an equivalent scalar thickness and exports and reimports an embedded map.
+
+| Chromium SwiftShader | Median ms | 95th percentile ms | JS heap before / after (MB) |
+|---|---:|---:|---:|
+| WebGL constant | 16.1 | 22.6 | 3.70 / 4.85 |
+| WebGL mapped | 10.5 | 22.6 | 3.19 / 4.89 |
+| WebGPU constant | 32.8 | 42.6 | 4.40 / 5.72 |
+| WebGPU mapped | 38.4 | 95.5 | 4.02 / 5.80 |
+
+These are single software-rendered runs in a fixed order. Warm caches and scheduling can affect comparisons. The WebGPU mapped run showed a longer tail. Repeat on physical devices before setting a frame budget. Heap readings include browser allocations and exclude GPU memory. The increases warrant a longer repeated-scene test before drawing conclusions about memory retention.
