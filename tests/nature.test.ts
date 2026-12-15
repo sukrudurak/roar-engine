@@ -144,3 +144,17 @@ test('landscape rejects invalid settings before changing the scene', async () =>
   for(const options of [{detail:257},{size:-1},{seed:Infinity},{height:()=>NaN},{grass:200001},{trees:-1},{snowLine:NaN}])
     await assert.rejects(createLandscape(fake(null),options), RangeError);
 });
+
+test('cloth supports live corner release and solver controls',()=>{
+  const {actor,cloth}=makeCloth(fake(null),0,5,0,{pin:'none',detail:6,iterations:6,damping:.04},()=>{});
+  cloth.pin(0,0);
+  const start=pt(actor,0);
+  run(actor,.5);
+  assert.deepEqual(pt(actor,0),start);
+  cloth.pin(0,0,false);
+  run(actor,.5);
+  assert.ok(pt(actor,0)[1]<start[1]-.1);
+  assert.throws(()=>cloth.pin(-1,0));
+  assert.throws(()=>cloth.configure(13,.2));
+  assert.throws(()=>cloth.step(NaN));
+});

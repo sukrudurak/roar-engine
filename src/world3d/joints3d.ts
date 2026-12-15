@@ -56,6 +56,10 @@ export interface CarOptions {
   power?: number;
   /** Most the front wheels turn, in degrees (default 32). */
   steer?: number;
+  /** Stop accelerating at this speed in km/h. Coasting downhill is still possible. */
+  maxSpeed?: number;
+  /** Speed in km/h at which steering lock is halved. */
+  steeringAtHalfLock?: number;
   /** How well the tyres hold the road: low = drifty, high = grippy (default 3). */
   grip?: number;
   /** Springiness: how far the wheels can move up and down in metres (default 0.3). */
@@ -201,6 +205,8 @@ export function makeJoint(host: JointHost, a: Actor3D, b: Actor3D | null, kind: 
 export interface VehicleEntry { ctrl: RAPIER.DynamicRayCastVehicleController; sync(): void; dead(): boolean }
 
 export function makeCar(host: JointHost, body: Actor3D, wheels: Actor3D[], o: CarOptions, half: Vec3Like): { car: Car3D; entry: VehicleEntry } {
+  for (const value of [o.maxSpeed,o.steeringAtHalfLock])
+    if (value !== undefined && (!Number.isFinite(value) || value <= 0)) throw RangeError('Invalid driving speed');
   const chassis = host.bodyOf(body)!;
   // A low weight under the floor keeps the car on its wheels in hard turns and stops.
   const m0 = chassis.mass();
@@ -234,8 +240,12 @@ export function makeCar(host: JointHost, body: Actor3D, wheels: Actor3D[], o: Ca
     body,
     wheels,
     drive(throttle, steer) {
-      const t = Math.max(-1, Math.min(1, throttle)), s = Math.max(-1, Math.min(1, steer));
-      const force = (t * (o.power ?? 6) * chassis.mass()) / nDriven;
+      if (!Number.isFinite(throttle) || !Number.isFinite(steer)) throw RangeError('Invalid car input');
+      const speed = car.speed;
+      const limit = o.maxSpeed ?? Infinity;
+      const t = Math.max(-1, Math.min(1, throttle));
+      const s = Math.max(-1, Math.min(1, steer)) / (1 + Math.abs(speed)/(o.steeringAtHalfLock ?? Infinity));
+      const force = speed * Math.sign(t) >= limit ? 0 : (t * (o.power ?? 6) * chassis.mass()) / nDriven;
       for (let i = 0; i < 4; i++) {
         ctrl.setWheelEngineForce(i, driven(i) ? force : 0);
         // With no throttle a light hand brake stops it rolling down hills.
@@ -245,6 +255,8 @@ export function makeCar(host: JointHost, body: Actor3D, wheels: Actor3D[], o: Ca
       if (t !== 0) chassis.wakeUp();
     },
     brake(power = 1) {
+      if (!Number.isFinite(power)) throw RangeError('Invalid brake');
+      power = Math.min(1,Math.max(0,power));
       for (let i = 0; i < 4; i++) { ctrl.setWheelEngineForce(i, 0); ctrl.setWheelBrake(i, power * chassis.mass() * 0.12); }
     },
     get speed() { return chassis.isSleeping() ? 0 : ctrl.currentVehicleSpeed() * 3.6; },

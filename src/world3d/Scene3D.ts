@@ -1268,11 +1268,12 @@ export class Scene3D {
    * Change the wind later with cloth.wind = 2. Use await.
    * @example const flag = await this.cloth(0, 6, 0, { width: 3, height: 2, pin: 'left', texture: myFlagPicture });
    */
-  async cloth(x: number, y: number, z: number, opts: import('./nature').ClothOptions = {}): Promise<Actor3D & { wind: number }> {
+  async cloth(x: number, y: number, z: number, opts: import('./nature').ClothOptions = {}): Promise<Actor3D & { wind: number; cloth: import('./nature').Cloth }> {
     const { makeCloth } = await import('./nature');
     const { actor, cloth } = makeCloth(this, x, y, z, opts, (g) => this.owned.add(g));
     Object.defineProperty(actor, 'wind', { get: () => cloth.wind, set: (v: number) => { cloth.wind = v; } });
-    return actor as Actor3D & { wind: number };
+    Object.defineProperty(actor, 'cloth', { value: cloth });
+    return actor as Actor3D & { wind: number; cloth: import('./nature').Cloth };
   }
 
   /** Floating specks of dust in the light (a ready mix of particles). */

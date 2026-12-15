@@ -9,7 +9,7 @@ export function validateTraversal({ water = [], ladders = [], maxClimb = 1.5, fl
   for (const zone of [...water, ...ladders]) {
     const { x, z, width, depth, bottom, top } = zone;
     if (
-      ![x, z, width, depth, bottom, top].every(Number.isFinite) ||
+      ![x, z, width, depth, bottom, top, zone.current?.x ?? 0, zone.current?.z ?? 0].every(Number.isFinite) ||
       width <= 0 ||
       depth <= 0 ||
       bottom >= top
@@ -180,8 +180,8 @@ export function traversal(
         const rate = (speed * 0.6) / Math.max(1, len);
         return {
           state: input.descend ? ('dive' as const) : ('swim' as const),
-          x: dx * rate,
-          z: dz * rate,
+          x: dx * rate + (pool.current?.x ?? 0),
+          z: dz * rate + (pool.current?.z ?? 0),
           y,
         };
       }

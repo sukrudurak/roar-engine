@@ -965,3 +965,27 @@ For a custom material, set `texture.srgb = false` before uploading and assign `m
 The WebGPU renderer loads the screen effects module on the first effect request. Await `scene.effect(...)` or the stage effects call before capturing a frame. Standalone exported games keep these effects bundled for offline use.
 
 The glTF loader accepts required scalar settings for volume, transmission, index of refraction, clearcoat and anisotropy within the renderer's limits. It reports unsupported required texture slots before loading buffers. Optional extensions still use their scalar fallback. Colour and normal maps can select independent UV sets in either order.
+
+## Phase 8 physics in 3D scenes
+
+These controls are available from code. Register the actors with the physics world before linking them.
+
+| Step | How to use it |
+| --- | --- |
+| 8A | Use `world.sweep(from, to, radius, ignore)` to move a test sphere along a segment. It ignores sensors and returns the centre and distance at first contact or null. |
+| 8B | Set character options `jumpRelease: 0.4` to keep 40% of upward speed on release and `maxFallSpeed: 25` to limit descent to 25 m/s. |
+| 8C | Call `ragdoll.nudge(delta, limb)` while fallen. Omit the limb index for the torso. Use `ragdoll.autoRecover(1, 0.65)` to start standing after a quiet second when there is room. |
+| 8D | Use `world.breakable(pieces, 500)` to release prepared pieces at 500 N of external contact force. This requires separate bodies for the fragments. |
+| 8E | On a cloth actor use `flag.cloth.pin(0, 1, false)` to free a point and `flag.cloth.configure(6, 0.02)` to set solver passes and damping. |
+| 8F | Use `const rope = world.chain(parts, 0.5)` for a half-metre limit per link. Call `rope.cut(0)` to release the first link. Only the first body may be fixed. Removing a member releases the group. |
+| 8G | Set car options `maxSpeed: 90` and `steeringAtHalfLock: 60` to stop applying drive at 90 km/h and halve steering at 60 km/h. The car can still accelerate downhill. |
+| 8H | Share a water zone between swimmers and floating bodies. Buoyancy uses the submerged fraction of a vertical span centred on the body. |
+| 8I | Call `grip.toss({ x: 0, y: 2, z: 3 })` to release a held object with a world velocity in m/s. |
+| 8J | Read `world.stats` for registered bodies, sleeping bodies, fixed steps and time discarded by the five-step cap. Run `node scripts/bench-physics.mjs` to measure resting bodies. |
+
+```js
+const pool = { x: 0, z: 0, width: 12, depth: 8, bottom: -3, top: 0,
+  current: { x: 0.5, z: 0 } };
+const stopFloating = world.float(crate, pool, { height: 1, draft: 0.5, drag: 4 });
+// Call stopFloating() when the crate should no longer float.
+```

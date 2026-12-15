@@ -151,6 +151,10 @@ export function makeLeaves(scene: Scene3D, o: LeavesOptions, own: (g: Geometry) 
 }
 
 export interface ClothOptions {
+  /** Constraint passes per substep, 1 to 12. */
+  iterations?: number;
+  /** Velocity lost per 1/120 second, 0 to 1. */
+  damping?: number;
   /** Width and height in metres (default 3 × 2). */
   width?: number;
   height?: number;
@@ -173,6 +177,22 @@ export interface ClothOptions {
 export class Cloth {
   wind: number;
   windDir = new Vec3(1, 0, 0.35).normalize();
+  private iterations = 4;
+  private damping = .015;
+  configure(iterations: number, damping: number) {
+    if (!Number.isInteger(iterations) || iterations < 1 || iterations > 12 ||
+        !Number.isFinite(damping) || damping < 0 || damping > 1) throw RangeError('Invalid cloth settings');
+    this.iterations = iterations;
+    this.damping = damping;
+  }
+  /** Pin or free one grid point without inheriting stale velocity. */
+  pin(column: number, row: number, held = true) {
+    if (!Number.isInteger(column) || !Number.isInteger(row) || column<0 || column>=this.cols || row<0 || row>=this.rows)
+      throw RangeError('Invalid cloth point');
+    const i = row*this.cols+column;
+    this.pinned[i] = +held;
+    this.prev.set(this.mesh.geometry.position.subarray(i*3,i*3+3), i*3);
+  }
   private prev: Float32Array;
   private pinned: Uint8Array;
   private rest: { a: number; b: number; len: number }[] = [];
@@ -195,10 +215,13 @@ export class Cloth {
   }
 
   step(dt: number): void {
+    if (!Number.isFinite(dt) || dt<0) throw RangeError('Invalid cloth time');
+    if (!dt) return;
     dt = Math.min(dt, 1 / 30);
     this.t += dt;
     const geo = this.mesh.geometry, p = geo.position, n = geo.normal!, prev = this.prev;
-    const sub = 2, h = dt / sub;
+    const sub = Math.max(1,Math.ceil(120*dt)), h = dt / sub;
+    const retain = (1-this.damping)**(120*h);
     for (let s = 0; s < sub; s++) {
       const gust = this.wind * (0.6 + 0.4 * Math.sin(this.t * 1.3) + 0.25 * Math.sin(this.t * 3.7));
       for (let i = 0; i < this.cols * this.rows; i++) {
@@ -212,11 +235,11 @@ export class Cloth {
         for (let a = 0; a < 3; a++) {
           const cur = p[k + a];
           const acc = a === 0 ? ax : a === 1 ? ay : az;
-          p[k + a] += (cur - prev[k + a]) * 0.985 + acc * h * h;
+          p[k + a] += (cur - prev[k + a]) * retain + acc * h * h;
           prev[k + a] = cur;
         }
       }
-      for (let it = 0; it < 4; it++) {
+      for (let it = 0; it < this.iterations; it++) {
         for (const { a, b, len } of this.rest) {
           const ka = a * 3, kb = b * 3;
           const dx = p[kb] - p[ka], dy = p[kb + 1] - p[ka + 1], dz = p[kb + 2] - p[ka + 2];
@@ -281,6 +304,7 @@ export function makeCloth(scene: Scene3D, x: number, y: number, z: number, o: Cl
   const actor = scene.add(new Actor3D(mesh));
   actor.shadows(true, true);
   const cloth = new Cloth(mesh, cols, rows, o.pin ?? 'left', o.wind ?? 1, scene, o.colliders ?? [], new Vec3(x, y, z));
+  cloth.configure(o.iterations ?? 4,o.damping ?? .015);
   actor.onUpdate = (dt) => cloth.step(dt);
   return { actor, cloth };
 }

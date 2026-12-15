@@ -109,3 +109,51 @@ test('a car drives forward (+z), reverses, steers right and brakes', async () =>
   assert.ok(spun.some((v) => Number.isFinite(v)), 'wheel pictures move');
   w.dispose();
 });
+
+test('rope chains hold, cut individual links and release on removal',async()=>{
+  const w=await makePhysics3D(flatScene(false));
+  const parts=[0,1,2].map(i=>box(w,0,4-i,0,[.2,.2,.2]));
+  parts.forEach((p,i)=>w.add(p,{type:i?'dynamic':'static'}));
+  assert.throws(()=>w.chain([parts[0],parts[0]],1));
+  const chain=w.chain(parts,1);
+  run(w,1);
+  assert.ok(parts[2].y>1.9);
+  assert.equal(chain.count,2);
+  assert.ok(chain.cut(1));
+  assert.equal(chain.cut(1),false);
+  run(w,1);
+  assert.ok(parts[2].y<0 && parts[1].y>2.9);
+  w.remove(parts[0]);
+  assert.equal(chain.active,false);
+  assert.equal(w.world.impulseJoints.len(),0);
+  w.dispose();
+});
+
+test('a prepared structure comes apart only above its contact force limit',async()=>{
+  for(const force of [1,1e8]){
+    const w=await makePhysics3D(flatScene());
+    const parts=[0,1].map(i=>box(w,i*.52,3,0,[.5,.5,.5]));
+    parts.forEach(p=>w.add(p,{}));
+    const group=w.breakable(parts,force);
+    run(w,.25);
+    assert.ok(group.active);
+    run(w,1);
+    assert.equal(group.active,force>1);
+    group.remove();group.remove();
+    assert.equal(w.world.impulseJoints.len(),0);
+    w.dispose();
+  }
+});
+
+test('optional speed governor limits acceleration and rejects invalid controls',async()=>{
+  const w=await makePhysics3D(flatScene());
+  const body=box(w,0,1.2,0,[1.8,.6,3.6]);
+  w.add(body,{density:2});
+  const wheels=Array.from({length:4},()=>box(w,0,0,0,[.3,.8,.8]));
+  const car=w.addCar(body,wheels,{maxSpeed:8,steeringAtHalfLock:15},{x:.9,y:.3,z:1.8});
+  run(w,1.5);run(w,3,()=>car.drive(1,0));
+  assert.ok(car.speed>6 && car.speed<9,String(car.speed));
+  assert.throws(()=>car.drive(NaN,0));
+  assert.throws(()=>car.brake(Infinity));
+  w.dispose();
+});

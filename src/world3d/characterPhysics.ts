@@ -34,6 +34,8 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     speed = 3,
     sprintSpeed = 6,
     jumpHeight = 1.1,
+    jumpRelease = 1,
+    maxFallSpeed = Number.MAX_VALUE,
     stepHeight = 0.28,
     snap = 0.16,
     slope = 48,
@@ -50,6 +52,8 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       speed,
       sprintSpeed,
       jumpHeight,
+      jumpRelease,
+      maxFallSpeed,
       stepHeight,
       snap,
       slope,
@@ -57,7 +61,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       jumpBuffer,
       stamina,
     ].every((v) => Number.isFinite(v) && v >= 0) ||
-    radius < 0.01 ||
+    jumpRelease > 1 || maxFallSpeed <= 0 || radius < 0.01 ||
     height < crouchHeight ||
     crouchHeight <= 2 * radius ||
     slope >= 90 ||
@@ -101,6 +105,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     grace = -1,
     impact = 0,
     landing = 0;
+  let jumping = false;
   let pending = false,
     dead = false,
     started = false;
@@ -214,6 +219,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       balance = 1;
       moves?.reset();
       support = undefined;
+      jumping = false;
       vy = 0;
       grace = -1;
       momentum.set(0, 0, 0);
@@ -251,11 +257,13 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       pending = false;
     } else buffer -= dt;
     if (move) {
+      jumping = false;
       buffer = grace = -1;
       momentum.set(0, 0, 0);
     }
     const jump = balance >= 0.6 && buffer >= 0 && grace >= 0 && !crouched && gravity > 0 && jumpHeight > 0;
     if (jump) {
+      jumping = true;
       vy = Math.sqrt(2 * gravity * jumpHeight) + momentum.y;
       grace = buffer = -1;
       grounded = false;
@@ -277,7 +285,11 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
     else if (energy >= stamina * 0.3) exhausted = false;
     const rate =
       (balance * speedScale * (crouched ? speed * 0.5 : sprint ? sprintSpeed : speed)) / Math.max(1, len);
-    vy = move?.y ?? vy - gravity * dt;
+    if (jumping && (!input.jump || vy <= 0)) {
+      if (vy > 0) vy *= jumpRelease;
+      jumping = false;
+    }
+    vy = move?.y ?? Math.max(-maxFallSpeed, vy - gravity * dt);
     const desired = {
       x: (move?.x ?? x * rate) * dt + (grounded && !controlled ? carry.x : momentum.x * dt),
       y: vy * dt + (grounded && !controlled ? carry.y : 0),
@@ -392,6 +404,7 @@ export function makeCharacter(world: R.World, actor: Actor3D, options: Character
       world.propagateModifiedBodyPositionsToColliders();
       actor.onGround = grounded = ceiling = wall = started = pending = false;
       state = 'fall';
+      jumping = false;
       impact = landing = vy = 0;
       balance = fall ? 0 : 1;
       support = undefined;
