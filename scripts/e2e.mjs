@@ -595,6 +595,28 @@ async function run(name, launcher, contextOpts, base) {
       }), 'switching station during a fall restores the character');
       await touchSession.detach();
       await page.setViewportSize(originalSize);
+      await page.setViewportSize({ width: 640, height: 400 });
+      await page.goto(base + '/landscape.html');
+      await page.waitForFunction(() => window.roarGame?.scene?.landscape?.trees > 0, null, { timeout: 60000 });
+      await page.selectOption('#detail', 'high');
+      const high = await page.evaluate(() => {
+        const s = window.roarGame.scene, land = s.landscape;
+        land.update(0);
+        return { trees: land.trees, grass: land.blades, depth: land.depthAt(3,14),
+          error: Math.abs(s.groundAt(1,2) - land.field.heightAt(1,2)) };
+      });
+      check(high.trees > 0 && high.grass > 0 && high.depth > 0 && high.error < 0.001,
+        'landscape terrain and underwater depth agree with the playable world');
+      await page.selectOption('#detail', 'low');
+      await page.click('[data-weather="storm"]');
+      const low = await page.evaluate(() => {
+        const land = window.roarGame.scene.landscape;
+        land.update(2);
+        return { trees: land.trees, grass: land.blades, rain: land.climate.rain, waves: land.water.obj.material.waves };
+      });
+      check(low.trees < high.trees && low.grass < high.grass && low.rain === 1 && low.waves > 1,
+        'low detail reduces vegetation while storm conditions increase waves');
+      await page.setViewportSize(originalSize);
 
       await page.goto(base + '/studio.html');
       await page.waitForFunction(() => document.querySelector('output')?.textContent === 'Drag to orbit');

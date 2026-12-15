@@ -75,12 +75,19 @@ check(v.out.trim() === 'same', `VERSION matches the package version (${v.out.tri
 
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
+import { createLandscape, TerrainField, type LandscapeQuality } from 'roar-engine/landscape';
 import { CharacterControls, TraversalAnimator, type TraversalRig, readAnimationProject, saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
 import { useRoarExtras, AnimationController, type Ragdoll, type GripOptions, type PhysicalGrip, type AnimationMarker, type PhysicsCharacter, type CharacterCamera, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
 class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } update(dt: number) { this.input.axisX() * dt; } }
 class World extends Scene3D {
   async create() {
     useRoarExtras(null);
+    const quality: LandscapeQuality = 'auto';
+    const landscape = await createLandscape(this, { quality, seed: 10 });
+    const field: TerrainField = landscape.field;
+    landscape.climate.set('mist', 1);
+    landscape.update(0.016);
+    void field.heightAt(0, 0);
     const { FilmPass } = await this.tool('postprocessing/FilmPass');
     const advanced = await this.advanced();
     const node = new advanced.engine.Node3D();

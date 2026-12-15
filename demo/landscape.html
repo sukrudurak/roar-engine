@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Highland Lake · Roar Engine</title>
+    <link rel="icon" href="./favicon.png" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #18383b;
+        color: white;
+        font: 15px system-ui;
+      }
+      header,
+      footer {
+        position: fixed;
+        z-index: 3;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding: clamp(14px, 3vw, 42px);
+        pointer-events: none;
+      }
+      header {
+        top: 0;
+        background: linear-gradient(#0d2029aa, transparent);
+      }
+      footer {
+        bottom: 0;
+        align-items: end;
+        background: linear-gradient(transparent, #081f2aca);
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      button,
+      select,
+      a {
+        pointer-events: auto;
+        cursor: pointer;
+        font: inherit;
+        color: inherit;
+        background: #0b252bd9;
+        padding: 11px 15px;
+        border: 1px solid #ffffff44;
+        border-radius: 9px;
+        text-decoration: none;
+      }
+      button:hover,
+      select:hover,
+      a:hover {
+        background: #28484b;
+      }
+      button[aria-pressed='true'] {
+        color: #05282a;
+        background: #bdf1ce;
+      }
+      h1 {
+        margin: 5px 0;
+        font:
+          normal clamp(29px, 4vw, 64px) Georgia,
+          serif;
+        letter-spacing: -0.04em;
+      }
+      small {
+        font: bold 11px system-ui;
+        letter-spacing: 0.17em;
+        color: #c8f4de;
+      }
+      nav {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      output {
+        display: block;
+        font:
+          13px/1.5 ui-monospace,
+          monospace;
+        margin-bottom: 10px;
+        text-shadow: 0 1px 4px #000;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      @media (max-width: 620px) {
+        button,
+        select,
+        a {
+          padding: 10px;
+          font-size: 13px;
+        }
+        footer {
+          display: grid;
+          grid-template-columns: 1fr auto;
+        }
+        section {
+          grid-column: 1/-1;
+        }
+        output {
+          font-size: 12px;
+        }
+        label {
+          flex-direction: row;
+          align-items: center;
+        }
+        label small {
+          display: none;
+        }
+        header {
+          align-items: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>ROAR ENGINE / LANDSCAPE</small>
+        <h1>Highland Lake</h1>
+      </div>
+      <a href="./">All demos</a>
+    </header>
+    <footer>
+      <section>
+        <output id="stats">Growing the forest…</output>
+        <nav aria-label="Weather">
+          <button aria-pressed="true" data-weather="clear">Clear</button
+          ><button aria-pressed="false" data-weather="mist">Mist</button
+          ><button aria-pressed="false" data-weather="rain">Rain</button
+          ><button aria-pressed="false" data-weather="storm">Storm</button>
+        </nav>
+      </section>
+      <label
+        ><small>VIEW</small
+        ><select aria-label="View" id="view">
+          <option>Lake</option>
+          <option>Shore</option>
+          <option>Above</option>
+        </select></label
+      >
+      <label
+        ><small>DETAIL</small
+        ><select aria-label="Detail" id="detail">
+          <option value="auto">Auto</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select></label
+      >
+    </footer>
+    <script type="module" src="./landscape.ts"></script>
+  </body>
+</html>
