@@ -42,3 +42,28 @@ test('PLY: text with colours, binary with normals', () => {
   assert.equal(b.max.x, 2);
   assert.equal(b.normal![2], 1);
 });
+
+import { Geometry, Mesh, StandardMaterial } from '../src/engine3d/scene';
+import { finish } from '../src/engine3d/finish';
+import { exportGLB } from '../src/engine3d/exportglb';
+import { parseGLTF } from '../src/engine3d/gltf';
+
+test('normal UV coordinates stay separate from the base texture', () => {
+  const g = new Geometry(new Float32Array(9), { uv: new Float32Array([0,0,1,0,0,1]) });
+  assert.equal(g.textureCoordinates(), g.uv);
+  g.normalUv = new Float32Array([1,1,0,1,1,0]);
+  assert.deepEqual([...g.textureCoordinates()!], [0,0,1,1,1,0,0,1,0,1,1,0]);
+});
+
+test('glass absorption survives a GLB round trip and respects optical distance', async () => {
+  const m = new StandardMaterial();
+  m.finish = finish({ thickness: 4, transmission: 1 });
+  m.attenuationColor = [1, 0.5, 0.25];
+  assert.deepEqual(m.transmissionTint(), [1,1,1]);
+  m.attenuationDistance = 2;
+  const blob = await exportGLB(new Mesh(new Geometry(new Float32Array([0,0,0,1,0,0,0,1,0])), m));
+  const { scene } = await parseGLTF(await blob.arrayBuffer());
+  const results: number[][] = [];
+  scene.traverse(n => { if (n instanceof Mesh) results.push(n.material.transmissionTint()); });
+  assert.deepEqual(results, [[1,0.25,0.0625]]);
+});

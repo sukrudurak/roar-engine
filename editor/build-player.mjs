@@ -56,7 +56,7 @@ const noPhysics3D = {
 const compactShaders = {
   name: 'compact-shaders',
   setup(b) {
-    b.onLoad({ filter: /[\\/]engine3d[\\/](?:shaders|post|gpu[\\/](?:wgsl|effects))\.ts$/ }, ({ path }) => ({
+    b.onLoad({ filter: /[\\/]engine3d[\\/](?:shaders|post|worldfx|Renderer|gpu[\\/](?:wgsl|effects))\.ts$/ }, ({ path }) => ({
       loader: 'ts',
       contents: readFileSync(path, 'utf8').replace(
         /((?:\/\* (?:glsl|wgsl) \*\/ |fx\()`)([^`]*)(`)/g,

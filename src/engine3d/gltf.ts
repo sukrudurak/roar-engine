@@ -210,8 +210,17 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
     mat.metalness = pbr.metallicFactor ?? 1;
     mat.roughness = pbr.roughnessFactor ?? 1;
     mat.map = await textureFor(pbr.baseColorTexture, true);
-    if (m.normalTexture && !m.normalTexture.texCoord) mat.normalMap = await textureFor(m.normalTexture, false);
+    if (m.normalTexture) mat.normalMap = await textureFor(m.normalTexture, false);
     const ext = m.extensions ?? {}, coat = ext.KHR_materials_clearcoat, film = ext.KHR_materials_iridescence;
+    const volume = ext.KHR_materials_volume;
+    if (volume) {
+      const c = volume.attenuationColor ?? [1,1,1];
+      const d = volume.attenuationDistance ?? Infinity;
+      if (!Array.isArray(c) || c.length !== 3 || c.some(x => !Number.isFinite(x) || x < 0 || x > 1) ||
+          typeof d !== 'number' || !(d > 0)) throw bad('invalid volume attenuation');
+      mat.attenuationColor = [c[0],c[1],c[2]];
+      mat.attenuationDistance = d;
+    }
     mat.finish = finish({
       // Keep imported models within the range supported by the shader.
       ior: Math.max(1, Math.min(10, ext.KHR_materials_ior?.ior ?? 1.5)),
@@ -299,6 +308,17 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
       const own = Object.assign(new StandardMaterial(), mat);
       own.color = [...mat.color] as [number, number, number];
       own.emissive = [...mat.emissive] as [number, number, number];
+      own.attenuationColor = [...mat.attenuationColor];
+      const set = json.materials?.[prim.material]?.normalTexture?.texCoord;
+      if (own.normalMap && set) {
+        const id = a['TEXCOORD_' + set];
+        if (id === undefined) own.normalMap = null;
+        else {
+          const uv = new Float32Array(readAccessor(id));
+          if (uv.length !== position.length / 3 * 2 || json.accessors[id].type !== 'VEC2') throw bad('invalid normal UVs');
+          geo.normalUv = uv;
+        }
+      }
       own.vertexColors = hasColors;
       const mesh = isSkinned ? new SkinnedMesh(geo, own) : new Mesh(geo, own);
       mesh.name = meshDef.name ?? '';

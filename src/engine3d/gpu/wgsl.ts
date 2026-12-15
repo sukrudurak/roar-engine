@@ -33,7 +33,7 @@ struct Frame {
   ambient: vec4f,       // w: which sunlight casts shadows (-1 none)
   fogColor: vec4f,      // w: fog on
   fogRange: vec4f,      // x near, y far, z shadow bias, w shadow normal bias
-  shadowInfo: vec4f,    // xy texel size, z number of sunlights, w number of bulbs
+  shadowInfo: vec4f,    // x texel size, y strength, z number of sunlights, w number of bulbs
   counts: vec4f,        // x number of spotlights, y sky picture's smallest level, z cloud shadow strength, w cloud cover
   dirDir: array<vec4f, ${MAX_DIR}>,
   dirColor: array<vec4f, ${MAX_DIR}>,
@@ -54,6 +54,7 @@ struct Draw {
   coat: vec4f,
   film: vec4f,
   surface: vec4f,
+  tintTurns: vec4f,
 };
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -73,7 +74,7 @@ const VERTEX_IN = /* wgsl */ `
 struct VIn {
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
-  @location(2) uv: vec2f,
+  @location(2) uv: vec4f,
   @location(3) color: vec4f,
 #if SKINNED
   @location(4) joints: vec4u,
@@ -135,7 +136,7 @@ struct VOut {
   @builtin(position) clip: vec4f,
   @location(0) worldPos: vec3f,
   @location(1) normal: vec3f,
-  @location(2) uv: vec2f,
+  @location(2) uv: vec4f,
   @location(3) color: vec4f,
   @location(4) shadowPos: vec4f,
   @location(5) viewDepth: f32,
@@ -146,7 +147,11 @@ struct VOut {
   var o: VOut;
   o.worldPos = p.world.xyz;
   o.normal = p.normal;
-  o.uv = v.uv * D.extra.xy;
+  #if DUAL_UV
+  o.uv = v.uv * D.extra.xyxy;
+#else
+  o.uv = v.uv.xyxy * D.extra.xyxy;
+#endif
   o.color = vec4f(1.0);
 #if VERTEX_COLORS
   o.color = v.color;
@@ -174,7 +179,7 @@ fn toneMap(c0: vec3f, exposure: f32) -> vec3f {
   return clamp(outM * (a / b), vec3f(0.0), vec3f(1.0));
 }
 fn equirectUv(d: vec3f) -> vec2f {
-  return vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI);
+  return vec2f(fract(atan2(d.z, d.x) / (2.0 * PI) + 0.5 + D.tintTurns.w), 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI);
 }
 fn distanceFade(d: f32, range: f32) -> f32 {
   if (range <= 0.0) { return 1.0; }
@@ -187,11 +192,11 @@ fn shadowAmount(sp: vec4f) -> f32 {
   var lit = 0.0;
   for (var x = -1; x <= 1; x++) {
     for (var y = -1; y <= 1; y++) {
-      lit += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * F.shadowInfo.xy, p.z + F.fogRange.z);
+      lit += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * F.shadowInfo.xx, p.z + F.fogRange.z);
     }
   }
   let inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0 && p.z <= 1.0;
-  return select(1.0, lit / 9.0, inside);
+  return select(1.0, mix(1.0,lit / 9.0,F.shadowInfo.y), inside);
 }
 fn bulbShadowAt(world: vec3f, lightPos: vec3f) -> f32 {
   let L = world - lightPos;
@@ -273,15 +278,15 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
 @fragment fn fs(o: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   var base = vec4f(D.color.rgb, D.color.a) * o.color;
 #if USE_MAP
-  base *= textureSample(map, mapSampler, o.uv);
+  base *= textureSample(map, mapSampler, o.uv.xy);
 #endif
 #if PHYSICAL
   var px = dpdx(o.worldPos);
   var py = dpdy(o.worldPos);
-  var tx = dpdx(o.uv);
-  var ty = dpdy(o.uv);
+  var tx = dpdx(o.uv.zw);
+  var ty = dpdy(o.uv.zw);
 #if NORMAL_MAP
-  var detail = textureSample(normalMap, mapSampler, o.uv).rgb * 2.0 - 1.0;
+  var detail = textureSample(normalMap, mapSampler, o.uv.zw).rgb * 2.0 - 1.0;
 #endif
 #endif
   // Shadow look-up before any early exit (texture sampling must stay in uniform control flow).
@@ -433,7 +438,7 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   base.a *= 1.0-through*(1.0-visible);
   transmitted *= visible;
 #endif
-  color += base.rgb * through * transmitted;
+  color += base.rgb * through * transmitted * D.tintTurns.rgb;
 #endif
   color += D.emissive.rgb;
   if (F.fogColor.w > 0.5) {

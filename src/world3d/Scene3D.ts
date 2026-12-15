@@ -980,11 +980,14 @@ export class Scene3D {
   }
 
   /** Sunlight from a direction, with shadows. */
-  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number; softness?: number } = {}): Actor3D {
+  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number; softness?: number; shadowStrength?: number } = {}): Actor3D {
     const light = new DirectionalLight(opts.color ?? '#ffffff', opts.strength ?? 2);
     light.position.set(x, y, z);
     if (opts.shadows !== false) {
       light.castShadow = true;
+      const strength = opts.shadowStrength ?? 1;
+      if (!Number.isFinite(strength) || strength < 0 || strength > 1) throw RangeError('Invalid shadow strength');
+      light.shadow.strength = strength;
       light.shadow.area = opts.area ?? 25;
       if (opts.softness !== undefined) {
         if (!Number.isFinite(opts.softness) || opts.softness < 0 || opts.softness > 4) throw RangeError('Invalid shadow softness');
@@ -1026,7 +1029,9 @@ export class Scene3D {
   }
 
   /** Soft reflections on shiny and metal things. */
-  async reflections(strength = 1): Promise<void> {
+  async reflections(strength = 1, rotationRadians = 0): Promise<void> {
+    if (!Number.isFinite(rotationRadians) || !Number.isFinite(strength) || strength < 0) throw RangeError('Invalid reflections');
+    this.world.reflectionTurns = rotationRadians / (2 * Math.PI);
     this.world.envStrength = strength;
   }
 

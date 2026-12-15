@@ -18,7 +18,7 @@ import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_D
 
 const FRAME_SIZE = 880;
 const DRAW_STRIDE = 256;
-const DRAW_SIZE = 240;
+const DRAW_SIZE = 256;
 const SAMPLES = 4;
 
 /** WebGL clip space is -1..1 in depth; WebGPU uses 0..1. */
@@ -239,7 +239,7 @@ export class GpuRenderer {
     const drawn: Node3D[] = [...L.meshes, ...L.lines, ...L.points, ...L.sprites, ...L.flames];
     if (drawn.length > this.drawCap) this.drawBuf = this.growDraw(drawn.length * 2);
     const slot = new Map<Node3D, number>();
-    drawn.forEach((n, i) => { slot.set(n, i); this.writeDraw(i, n); });
+    drawn.forEach((n, i) => { slot.set(n, i); this.writeDraw(i, n); this.drawData[i * 64 + 63] = scene.reflectionTurns; });
     d.queue.writeBuffer(this.drawBuf, 0, this.drawData, 0, (drawn.length * DRAW_STRIDE) / 4);
 
     const enc = d.createCommandEncoder();
@@ -376,7 +376,7 @@ export class GpuRenderer {
     const size = shadowLight?.shadow.mapSize ?? 1;
     fd.set([scene.fog?.near ?? 0, scene.fog?.far ?? 1, shadowLight?.shadow.bias ?? 0, shadowLight?.shadow.normalBias ?? 0], 68);
     const filter = (shadowLight?.shadow.softness ?? 1) / size;
-    fd.set([filter, filter, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
+    fd.set([filter, shadowLight?.shadow.strength ?? 1, lit.length, Math.min(L.pts.length, MAX_POINT)], 72);
     const sk = scene.sky;
     fd.set([Math.min(L.spots.length, MAX_SPOT), envLod, this.cloudShadow ? sk!.shadows! : 0, sk ? Math.min(1, sk.clouds + sk.storm * 0.85) : 0], 76);
     let o = 80;
@@ -662,6 +662,7 @@ export class GpuRenderer {
       f.set([m.emissive[0] * m.emissiveIntensity, m.emissive[1] * m.emissiveIntensity, m.emissive[2] * m.emissiveIntensity, m.sway], o + 40);
       const rep = m.map?.repeat ?? m.normalMap?.repeat ?? [1, 1];
       f.set([rep[0], rep[1], m.wear, m.rust], o + 44);
+      if (m.refractive) f.set(m.transmissionTint(), o + 60);
       if (m.finish || m.normalMap) {
         const v = m.finish ?? baseFinish;
         f.set([v.clearcoat, v.coatRoughness, v.ior, v.transmission, v.iridescence, v.filmThickness,
@@ -1057,6 +1058,7 @@ export class GpuRenderer {
     if (m instanceof InstancedMesh) s.add('INSTANCED');
     if (mat.map) s.add('USE_MAP');
     if (mat.finish || mat.normalMap) s.add('PHYSICAL');
+    if (m.geometry.normalUv) s.add('DUAL_UV');
     if (mat.normalMap?.source) s.add('NORMAL_MAP');
     if (this.refracting && mat.refractive) s.add('REFRACT');
     if (mat.vertexColors && m.geometry.color) s.add('VERTEX_COLORS');
@@ -1087,7 +1089,7 @@ export class GpuRenderer {
     const out = [
       { buffer: geo.buffers[0]!, layout: { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] } as GPUVertexBufferLayout },
       one(geo.buffers[1], D.normal, { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }] }),
-      one(geo.buffers[2], D.uv, { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] }),
+      one(geo.buffers[2], D.uv, defs.has('DUAL_UV') ? { arrayStride: 16, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x4' }] } : { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] }),
       one(geo.buffers[3], D.color, { arrayStride: geo.colorSize * 4, attributes: [{ shaderLocation: 3, offset: 0, format: geo.colorSize === 3 ? 'float32x3' : 'float32x4' }] }),
     ];
     if (defs.has('SKINNED')) {
@@ -1206,7 +1208,7 @@ export class GpuRenderer {
     const opt = (d?: ArrayBufferView) => (d ? this.buffer(d, V) : null);
     // Joints need 4 values per point (some files have them packed tighter).
     const buffers: (GPUBuffer | null)[] = [
-      opt(geo.position), opt(geo.normal), opt(geo.uv), opt(geo.color), opt(geo.joints), opt(geo.weights),
+      opt(geo.position), opt(geo.normal), opt(geo.textureCoordinates()), opt(geo.color), opt(geo.joints), opt(geo.weights),
       inst ? this.buffer(inst.instanceMatrix, V) : null,
       inst?.instanceColor ? this.buffer(inst.instanceColor, V) : null,
     ];
