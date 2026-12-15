@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Connect a pressure plate to a solid sliding gate with world.pressureGate. Try the crate puzzle in Character course.
 - Give the course door a solid moving panel and check the path of the swing before opening or closing.
 - Play the Character course with a touch stick, action buttons or a standard gamepad using CharacterControls.
 - Add jointed character falls, headroom checks and a smooth return to walking. Try K in the Character course.

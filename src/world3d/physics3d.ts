@@ -3,6 +3,7 @@
  * or actor.physics(), so only physics games pay for it. Units are metres (1 unit = 1 m), gravity −9.81.
  * @internal
  */
+import { makePressureGate } from './pressureGate';
 import { makeGrip } from './physicalGrip';
 import { makeRagdoll, type Ragdoll, type RagdollSkeleton } from './ragdoll';
 export type { Ragdoll, RagdollPose, RagdollSkeleton } from './ragdoll';
@@ -16,6 +17,27 @@ import { worldBox, type Actor3D, type Vec3Like } from './Actor3D';
 import type { Scene3D } from './Scene3D';
 import { makeCar, makeJoint, type CarOptions, type Joint3D, type Joint3DOptions, type JointKind, type VehicleEntry } from './joints3d';
 export type { CarOptions, Car3D, Joint3D, Joint3DOptions, JointKind } from './joints3d';
+
+export interface PressureGateOptions {
+  /** Centre of the pressure plate at floor level in world space. */
+  plate: Vec3Like;
+  width: number;
+  depth: number;
+  /** Travel in metres. */
+  lift: number;
+  /** Metres per second, default 3. */
+  speed?: number;
+  /** Seconds to hold after release, default 1. */
+  delay?: number;
+}
+export interface PressureGate {
+  readonly pressed: boolean;
+  readonly blocked: boolean;
+  /** Fraction open from zero to one. */
+  readonly progress: number;
+  /** Stop controlling the panel and leave it at its current height. */
+  remove(): void;
+}
 
 export interface GripOptions {
   /** Drag keeps gravity and moves only horizontally. */
@@ -187,6 +209,8 @@ export interface Body3D {
 
 /** The physics world of a scene. */
 export interface PhysicsWorld3D {
+  /** Connect a floor plate to a vertical kinematic box gate. */
+  pressureGate(panel: Actor3D, options: PressureGateOptions): PressureGate;
   /** Replace the standing capsule with a jointed skeleton until recovery. */
   knockDown(actor: Actor3D, skeleton: RagdollSkeleton, velocity: Vec3Like): Ragdoll;
   /** Begin a physical hold. Returns undefined when too heavy, already held or out of reach. */
@@ -231,6 +255,19 @@ export class World3D implements PhysicsWorld3D {
     this.characters.set(actor, entry);
     this.byCollider.set(entry.collider.handle, actor);
     return entry.handle;
+  }
+
+  private gates = new Map<Actor3D, ReturnType<typeof makePressureGate>>();
+
+  pressureGate(panel: Actor3D, options: PressureGateOptions) {
+    const entry = this.entries.get(panel);
+    if (!panel.alive || entry?.type !== 'kinematic' || this.gates.has(panel))
+      throw Error('Expected an unused kinematic panel in this world');
+    const gate = makePressureGate(this.world, panel, entry.body, entry.collider, options, () => {
+      this.gates.delete(panel);
+    });
+    this.gates.set(panel, gate);
+    return gate.handle;
   }
 
   private falls = new Map<Actor3D, ReturnType<typeof makeRagdoll>>();
@@ -451,6 +488,7 @@ export class World3D implements PhysicsWorld3D {
   }
 
   remove(actor: Actor3D): void {
+    this.gates.get(actor)?.handle.remove();
     this.falls.get(actor)?.handle.cancel();
     this.grips.get(actor)?.handle.release();
     const character = this.characters.get(actor);
@@ -496,6 +534,7 @@ export class World3D implements PhysicsWorld3D {
     while (this.acc >= STEP) {
       for (const v of this.vehicles) v.ctrl.updateVehicle(STEP);
       for (const [owner, grip] of this.grips) if (owner === grip.actor) grip.tick(STEP, this.gravity);
+      for (const gate of this.gates.values()) gate.tick(STEP);
       this.world.step(this.events);
       for (const [actor, character] of this.characters) {
         if (!actor.alive) this.remove(actor);
@@ -532,6 +571,7 @@ export class World3D implements PhysicsWorld3D {
   }
 
   dispose(): void {
+    for (const gate of this.gates.values()) gate.handle.remove();
     for (const actor of this.characters.keys()) this.remove(actor);
     this.debug(false);
     for (const a of this.entries.keys()) a.physicsDriven = false;

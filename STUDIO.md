@@ -851,3 +851,29 @@ If the player is in the way, the prompt changes to **Step clear** and `use()` re
 false. Keep the player stationary during the swing. This check covers the interacting
 character only. Leave clearance for other actors and surrounding walls when placing a door.
 Omitting `clearance` keeps the original scripted behaviour.
+
+### Phase 3Y — pressure plates and sliding gates
+
+Select **Pressure gate** in Character course. Push the crate onto the orange plate.
+When the plate turns mint, let go. Walk around the crate to pass through the gate.
+
+```ts
+const world = await this.physics();
+const panel = this.box(0, 1.1, 0, { x: 3, y: 2.2, z: 0.2 });
+await panel.physics({ type: 'kinematic' });
+const gate = world.pressureGate(panel, {
+  plate: { x: 0, y: 0, z: 3 }, width: 2, depth: 1.4,
+  lift: 2.5, speed: 3, delay: 1.5,
+});
+```
+
+Start with the upright box at its closed position. Leave room above for the full lift.
+Draw the plate separately. Its detection area extends 9 cm above the supplied floor
+position along the world X and Z axes. Moving solid bodies including characters and
+crates activate it. Fixed scenery and sensors are ignored. This is an occupancy
+switch with no minimum weight.
+
+Read `gate.pressed`, `gate.progress` and `gate.blocked` for visual feedback. After
+the delay in seconds, an occupied opening holds the gate up or reverses its descent.
+Walking up to a closed panel alone cannot open it. The physics world updates the panel
+at its fixed timestep. Call `gate.remove()` to stop movement at the current height.

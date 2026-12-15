@@ -108,6 +108,8 @@ class World extends Scene3D {
       const poseFor = (bones: TraversalRig) => new TraversalAnimator(actor, bones).update(1 / 60, motor);
       void poseFor;
       const world = await this.physics();
+      const connect = () => world.pressureGate(actor, { plate: { x: 1, y: 0, z: 0 }, width: 1, depth: 1, lift: 2 });
+      void connect;
       const controls = new CharacterControls();
       const axes = controls.sample(this.input, null);
       motor.move({ x: axes.x, z: axes.y });

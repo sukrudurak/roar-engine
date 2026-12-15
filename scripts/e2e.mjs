@@ -514,6 +514,18 @@ async function run(name, launcher, contextOpts, base) {
       await page.waitForFunction(() => window.roarGame.scene.hero.z < 3.3);
       await page.keyboard.up('w');
       check(true, 'open doorway lets the character pass');
+      await visitProp('6.5', 'Push or pull');
+      await page.keyboard.press('h');
+      await page.waitForFunction(() => window.roarGame.scene.actions.current?.kind === 'push');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.roarGame.scene.gate.pressed);
+      await page.keyboard.up('w');
+      await page.keyboard.press('h');
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return !s.actions.current && s.gate.pressed && s.gate.progress === 1;
+      });
+      check(true, 'pushing a crate onto the plate opens the pressure gate');
       await page.selectOption('#station', '-6.5');
       await page.waitForFunction(() => {
         const s = window.roarGame.scene;
