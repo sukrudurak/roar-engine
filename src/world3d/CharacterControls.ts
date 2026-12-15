@@ -19,16 +19,20 @@ const buttons = [
   'ArrowRight',
 ];
 
+const centred = { x: 0, y: 0 };
+const noKeys: ReadonlySet<string> = new Set();
+
 function stick(x = 0, y = 0) {
   const length = Math.hypot(x, y);
-  if (!Number.isFinite(length) || length <= 0.15) return { x: 0, y: 0 };
+  if (!Number.isFinite(length) || length <= 0.15) return centred;
   const scale = Math.min(1, (length - 0.15) / 0.85) / length;
   return { x: x * scale, y: y * scale };
 }
 
 /** Combine Roar keyboard input, a standard gamepad and optional on-screen controls. */
 export class CharacterControls {
-  private held = new Set<string>();
+  private held = noKeys;
+  private clearPointers?: () => void;
   private taps = new Set<string>();
   private touch = new Map<number, string>();
   private movement = { x: 0, y: 0 };
@@ -103,31 +107,37 @@ export class CharacterControls {
       keys.forEach((k) => k.classList.remove('held'));
       this.touch.clear();
       this.taps.clear();
-      this.held.clear();
     };
+    this.clearPointers = reset;
     window.addEventListener('blur', reset, options);
     options.signal.addEventListener('abort', reset);
+  }
+
+  /** Release on-screen input when the player changes station or respawns. */
+  resetTouch() {
+    this.clearPointers?.();
   }
 
   /** Sample once per frame. Supply a pad explicitly to select a player or null to disable it. */
   sample(input: Pick<Input, 'axisX' | 'axisY' | 'isDown' | 'wasPressed'>, pad?: Gamepad | null) {
     if (pad === undefined && typeof navigator !== 'undefined') {
       try {
-        pad = Array.from(navigator.getGamepads?.() ?? []).find(
-          (p) => p?.connected && p.mapping === 'standard',
-        );
+        pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
       } catch {
         // Embedded pages can deny gamepad access.
       }
     }
     if (!pad?.connected || pad.mapping !== 'standard') pad = null;
-    const held = new Set(this.touch.values());
-    pad?.buttons.forEach((b, i) => {
-      if (b.pressed && buttons[i]) held.add(buttons[i]);
-    });
-    const pressed = this.taps;
-    this.taps = new Set();
-    for (const code of held) if (!this.held.has(code)) pressed.add(code);
+    // Keep earlier samples independent without allocating two empty sets on every keyboard frame.
+    let active = this.touch.size ? new Set(this.touch.values()) : undefined;
+    if (pad) {
+      for (let i = 0; i < buttons.length; i++)
+        if (pad.buttons[i]?.pressed) (active ??= new Set()).add(buttons[i]);
+    }
+    const held = active ?? noKeys;
+    if (active) for (const code of active) if (!this.held.has(code)) this.taps.add(code);
+    const pressed = this.taps.size ? this.taps : noKeys;
+    if (this.taps.size) this.taps = new Set();
     this.held = held;
     const down = (code: string) => held.has(code) || input.isDown(code);
     const axis = (positive: string, negative: string) =>
@@ -150,6 +160,7 @@ export class CharacterControls {
   dispose() {
     this.listeners?.abort();
     this.listeners = undefined;
-    this.held.clear();
+    this.clearPointers = undefined;
+    this.held = noKeys;
   }
 }

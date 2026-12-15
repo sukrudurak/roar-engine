@@ -1698,3 +1698,35 @@ test('door clearance protects the tip and edges without blocking distant actors'
   for (const clearance of [-1, NaN, Infinity])
     assert.throws(() => new CharacterInteractions(hero, [{ ...target, clearance }]), RangeError);
 });
+
+test('ordinary locomotion skips foot probes until a crouch or landing needs them', async () => {
+  const { poses } = await swimmer();
+  const position = poses.rig.position.bind(poses.rig);
+  const probes: string[] = [];
+  poses.rig.position = name => {
+    probes.push(name);
+    return position(name);
+  };
+  for (const state of ['idle', 'walk', 'sprint'] as const)
+    poses.update(1 / 60, { state, rollPhase: 0 });
+  assert.equal(probes.length, 0);
+  poses.update(1 / 60, { state: 'crouch', rollPhase: 0 });
+  assert.deepEqual(probes, ['mixamorig:LeftFoot', 'mixamorig:RightFoot']);
+  poses.land(5);
+  poses.update(1 / 60, { state: 'land', rollPhase: 0 });
+  assert.equal(probes.length, 4);
+});
+
+test('sampling idle input does not mutate earlier gamepad presses', () => {
+  const controls = new CharacterControls();
+  const idle = controls.sample(neutralInput, null);
+  const down = controls.sample(neutralInput, controller([], [2]));
+  controls.resetTouch();
+  const held = controls.sample(neutralInput, controller([], [2]));
+  const released = controls.sample(neutralInput, null);
+  controls.dispose();
+  assert.ok(!idle.wasPressed('KeyH') && !idle.isDown('KeyH'));
+  assert.ok(down.wasPressed('KeyH') && down.isDown('KeyH'));
+  assert.ok(!held.wasPressed('KeyH') && held.isDown('KeyH'));
+  assert.ok(!released.wasPressed('KeyH') && !released.isDown('KeyH'));
+});
