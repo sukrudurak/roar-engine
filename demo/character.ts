@@ -5,6 +5,7 @@ import {
   Scene3D,
   type Actor3D,
   type PhysicsCharacter,
+  type PressureGate,
   type CharacterCamera,
 } from 'roar-engine/3d';
 const el = (id: string) => document.getElementById(id)!;
@@ -13,6 +14,7 @@ class Course extends Scene3D {
   actions!: CharacterInteractions;
   poses!: TraversalAnimator;
   motor!: PhysicsCharacter;
+  gate!: PressureGate;
   turntable!: Actor3D;
   chase!: CharacterCamera;
   first = false;
@@ -90,6 +92,14 @@ class Course extends Scene3D {
     const door = await block(-25, 1, 4.45, 1.1, 2, 0.08, '#ff985a', true);
     for (const x of [-25.62, -24.38])
       await block(x, 1.04, 4.45, 0.13, 2.08, 0.18, '#87a9cd');
+    const plate = this.box(6.5, 0.012, 2.4, { x: 1.8, y: 0.024, z: 1.4 }, { color: '#ffac59' });
+    const panel = await block(6.5, 1.1, 0, 3.2, 2.2, 0.22, '#4275bc', true);
+    for (const side of [-1, 1])
+      await block(6.5 + side * 1.72, 1.32, 0, 0.24, 2.64, 0.42, '#87a9cd');
+    const gate = (this.gate = world.pressureGate(panel, {
+      plate: { x: 6.5, y: 0, z: 2.4 }, width: 1.8, depth: 1.4, lift: 2.5, delay: 1.5,
+    }));
+    let lit = false;
     const actions = (this.actions = new CharacterInteractions(hero, [
       { kind: 'carry', object: parcel, width: 0.42, attach: () => world.grab(hero, parcel) },
       {
@@ -169,8 +179,14 @@ class Course extends Scene3D {
         el('impact').textContent = 'Press K to stand once settled.';
       }
     };
+    const station = el('station') as HTMLSelectElement;
     const rungs = { first: { x: 16, y: 0.2, z: 0.06 }, spacing: 0.3, count: 8 };
     hero.onUpdate = (dt) => {
+      if (gate.pressed !== lit) {
+        lit = gate.pressed;
+        plate.color = lit ? '#80ebcc' : '#ffac59';
+        plate.y = lit ? -0.007 : 0.012;
+      }
       this.poses.update(dt, motor, rungs, actions.update(dt));
       const prompt = actions.current || motor.grounded ? actions.prompt : '';
       interact.hidden = !prompt;
@@ -195,6 +211,7 @@ class Course extends Scene3D {
       el('state').textContent =
         (motor.ragdoll?.state ?? motor.state) +
         (motor.balance < 0.85 ? ' · stumbling' : '') +
+        (station.value === '6.5' ? (gate.pressed ? ' · plate on' : gate.blocked ? ' · gate held' : '') : '') +
         (motor.wall ? ' · wall' : '') +
         (motor.ceiling ? ' · ceiling' : '');
       (el('energy') as HTMLMeterElement).value = motor.stamina;
@@ -207,7 +224,6 @@ class Course extends Scene3D {
       this.first = !this.first;
       el('view').textContent = this.first ? 'Third person' : 'First person';
     };
-    const station = el('station') as HTMLSelectElement;
     const mobile = matchMedia('(pointer: coarse), (max-width: 720px)');
     const touchGuides = [
       'Drag the stick to move. Hold Crouch under the beam and ride the platform.',
@@ -219,6 +235,7 @@ class Course extends Scene3D {
       'Tap Sit down at the bench. Tap again to stand.',
       'Open the door to walk through. Step clear of its swing before closing it.',
       'Tap Fall. Once settled, tap Stand and walk away.',
+      'Tap Push or pull. Push the crate onto the orange plate. When it turns mint, let go and walk around the crate.',
     ];
     const guides = [
       el('guide').textContent!,
@@ -230,6 +247,7 @@ class Course extends Scene3D {
       'Press H to sit on the bench. Press H again to stand.',
       'Press H to open the door. Walk through or press H again to close it.',
       'Press K to fall. Once settled, press K again to stand and walk away.',
+      'Press H and push with W. Release with H on the mint plate. Walk around the crate and through the gate.',
     ];
     const reset = () => {
       el('guide').textContent = (mobile.matches ? touchGuides : guides)[station.selectedIndex];
@@ -237,7 +255,7 @@ class Course extends Scene3D {
       motor.ragdoll?.cancel();
       actions.reset();
       parcel.moveTo(-10, 0.19, 4.4).ry = 0;
-      cart.moveTo(-15, 0.69, 4.2);
+      cart.moveTo(station.value === '6.5' ? 6.5 : -15, 0.69, 4.2);
       parcelBody.setVelocity(0, 0, 0);
       cartBody.setVelocity(0, 0, 0);
       this.poses.reset();

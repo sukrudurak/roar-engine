@@ -564,3 +564,71 @@ test('invalid ragdoll input leaves capsule, grip and body count untouched',async
   w.dispose();
   assert.equal(down.state,'finished');
 });
+
+const gateSettings = { plate: { x: 0, y: 0, z: 0 }, width: 1, depth: 1, lift: 2.4, speed: 4, delay: 0.25 };
+
+test('pressure gate holds for a character and closes only after the passage clears', async () => {
+  const { w, actor, box, step } = await course();
+  const panel = box(0, 1, -3, 3, 2, 0.2, true);
+  const gate = w.pressureGate(panel, gateSettings);
+  w.character(actor);
+  step(50);
+  assert.ok(gate.pressed && gate.progress === 1);
+  actor.moveTo(0, 0.02, -3);
+  step(40);
+  assert.ok(!gate.pressed && gate.blocked && gate.progress === 1);
+  actor.moveTo(0, 0.02, -5);
+  step(50);
+  assert.equal(gate.progress, 0);
+  assert.equal(panel.y, 1);
+  w.dispose();
+});
+
+test('pressure gate ignores sensors and fixed scenery, reverses for a crate and respects pause', async () => {
+  const { w, box, step } = await course();
+  const panel = box(0, 1, -3, 3, 2, 0.2, true);
+  const gate = w.pressureGate(panel, gateSettings);
+  box(0, 0.01, 0, 1, 0.02, 1);
+  const trigger = ball(0.1, 0, 0.05, 0);
+  w.add(trigger, { sensor: true, gravityScale: 0 });
+  step(5);
+  assert.equal(gate.pressed, false);
+  const load = box(0, 0.32, 0, 0.6, 0.6, 0.6);
+  w.add(load, { bounce: 0 });
+  step(50);
+  assert.ok(gate.pressed && gate.progress === 1);
+  load.moveTo(2, 0.3, 0);
+  step(8);
+  assert.equal(gate.progress, 1);
+  step(16);
+  const partial = gate.progress;
+  assert.ok(partial > 0 && partial < 1);
+  w.paused = true;
+  step(80);
+  assert.equal(gate.progress, partial);
+  w.paused = false;
+  load.moveTo(0, 0.3, -3);
+  step(20);
+  assert.ok(gate.blocked && gate.progress === 1);
+  w.remove(load);
+  step(45);
+  assert.equal(gate.progress, 0);
+  w.dispose();
+});
+
+test('pressure gate rejects invalid panels and releases control on removal', async () => {
+  const { w, box, step } = await course();
+  const panel = box(0, 1, -3, 3, 2, 0.2, true);
+  assert.throws(() => w.pressureGate(box(0, 1, 3, 1, 2, 1), gateSettings));
+  for (const speed of [NaN, 0, -1, Infinity])
+    assert.throws(() => w.pressureGate(panel, { ...gateSettings, speed }), RangeError);
+  const gate = w.pressureGate(panel, gateSettings);
+  assert.throws(() => w.pressureGate(panel, gateSettings));
+  gate.remove();
+  const other = w.pressureGate(panel, gateSettings);
+  gate.remove();
+  w.remove(panel);
+  step(5);
+  other.remove();
+  w.dispose();
+});
