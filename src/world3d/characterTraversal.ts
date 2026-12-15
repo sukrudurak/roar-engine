@@ -3,8 +3,9 @@ import { DEG } from '../engine3d/math';
 import type { Actor3D } from './Actor3D';
 import type { CharacterInput, CharacterTraversal, TraversalZone } from './physics3d';
 
-export function validateTraversal({ water = [], ladders = [], maxClimb = 1.5 }: CharacterTraversal) {
+export function validateTraversal({ water = [], ladders = [], maxClimb = 1.5, floatDepth = 0.72 }: CharacterTraversal) {
   if (!Number.isFinite(maxClimb) || maxClimb < 0) throw RangeError('Invalid climb limit');
+  if (!Number.isFinite(floatDepth) || floatDepth < 0 || floatDepth > 1) throw RangeError('Invalid float depth');
   for (const zone of [...water, ...ladders]) {
     const { x, z, width, depth, bottom, top } = zone;
     if (
@@ -37,7 +38,7 @@ export function traversal(
   world: R.World,
   actor: Actor3D,
   collider: R.Collider,
-  { water = [], ladders = [], maxClimb = 1.5 }: CharacterTraversal,
+  { water = [], ladders = [], maxClimb = 1.5, floatDepth = 0.72 }: CharacterTraversal,
   radius: number,
   height: number,
   stepHeight: number,
@@ -173,7 +174,7 @@ export function traversal(
         return { state: 'ladder' as const, x: x * 0.65, z: z * 0.65, y };
       }
       if (pool) {
-        const surface = Math.max(pool.bottom, pool.top - height * 0.72);
+        const surface = Math.max(pool.bottom, pool.top - height * floatDepth);
         const goal = input.descend ? pool.bottom : surface;
         const y = Math.max(-2, Math.min(2, (goal - actor.y) * 6));
         const rate = (speed * 0.6) / Math.max(1, len);

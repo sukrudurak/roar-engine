@@ -825,15 +825,28 @@ struct Refl { model: mat4x4f, normalMat: mat4x4f, reflMatrix: mat4x4f, color: ve
 @group(1) @binding(0) var<uniform> R: Refl;
 @group(1) @binding(1) var picture: texture_2d<f32>;
 @group(1) @binding(2) var pictureSampler: sampler;
-struct RO { @builtin(position) clip: vec4f, @location(0) worldPos: vec3f, @location(1) normal: vec3f, @location(2) flatPos: vec3f, @location(3) viewDepth: f32 };
+struct RO { @builtin(position) clip: vec4f, @location(0) worldPos: vec3f, @location(1) normal: vec3f, @location(2) flatPos: vec3f, @location(3) viewDepth: f32, @location(4) depth: f32 };
 fn wave(p: vec2f, dir: vec2f, freq: f32, speed: f32) -> f32 { return sin(dot(p, dir) * freq + F.hemiGround.w * speed); }
 fn height(p: vec2f) -> f32 {
   return (wave(p, normalize(vec2f(1.0, 0.3)), 0.9, 1.3) * 0.5 + wave(p, normalize(vec2f(-0.4, 1.0)), 1.7, 1.9) * 0.25
         + wave(p, normalize(vec2f(0.7, -0.8)), 3.1, 2.7) * 0.12 + wave(p, normalize(vec2f(-1.0, -0.2)), 5.3, 3.4) * 0.06) * 0.12 * R.params.x;
 }
-@vertex fn vs(@location(0) position: vec3f) -> RO {
+// Slope of one small ripple (direction d, frequency f, speed s, height a), as in REFLECT_FS.
+fn rip(p: vec2f, d: vec2f, f: f32, s: f32, a: f32) -> vec2f { return d * (a * f * cos(dot(p, d) * f + F.hemiGround.w * s)); }
+fn ripples(p: vec2f) -> vec2f {
+  return rip(p, vec2f(0.80, 0.60), 6.1, 1.7, 0.012) + rip(p, vec2f(-0.55, 0.83), 8.3, 2.3, 0.009)
+       + rip(p, vec2f(0.17, -0.98), 11.7, 2.9, 0.006) + rip(p, vec2f(-0.93, -0.37), 15.9, 3.6, 0.004)
+       + rip(p, vec2f(0.62, -0.78), 21.3, 4.4, 0.003) + rip(p, vec2f(-0.29, 0.96), 27.7, 5.1, 0.002);
+}
+@vertex fn vs(
+  @location(0) position: vec3f,
+#if SHORE
+  @location(3) shore: vec4f,
+#endif
+) -> RO {
   var pos = position;
   var nor = vec3f(0.0, 0.0, 1.0);
+  var depth = 0.0;
 #if WATER
   let h = height(pos.xy);
   let e = 0.05;
@@ -841,15 +854,22 @@ fn height(p: vec2f) -> f32 {
   let hy = height(pos.xy + vec2f(0.0, e)) - h;
   nor = normalize(vec3f(-hx / e, -hy / e, 1.0));
   pos.z += h;
+#if SHORE
+  depth = shore.r + h;
+#endif
 #endif
   let world = R.model * vec4f(pos, 1.0);
   let nm = mat3x3f(R.normalMat[0].xyz, R.normalMat[1].xyz, R.normalMat[2].xyz);
   let viewPos = F.view * world;
-  return RO(F.proj * viewPos, world.xyz, normalize(nm * nor), (R.model * vec4f(position, 1.0)).xyz, -viewPos.z);
+  return RO(F.proj * viewPos, world.xyz, normalize(nm * nor), (R.model * vec4f(position, 1.0)).xyz, -viewPos.z, depth);
 }
 @fragment fn fs(o: RO) -> @location(0) vec4f {
-  let N = normalize(o.normal);
+  var N = normalize(o.normal);
   let V = normalize(F.cameraPos.xyz - o.worldPos);
+#if WATER
+  let g = ripples(o.flatPos.xz) * clamp(0.35 + 0.65 * R.params.x, 0.0, 2.0) * (1.0 - smoothstep(7.0, 30.0, o.viewDepth));
+  N = normalize(N + vec3f(-g.x, 0.0, -g.y));
+#endif
   let rp = R.reflMatrix * vec4f(o.flatPos, 1.0);
   var uv = rp.xy / rp.w;
 #if WATER
@@ -866,7 +886,21 @@ fn height(p: vec2f) -> f32 {
   var color = mix(deep, refl, clamp(fresnel * 1.2 + 0.15, 0.0, 1.0));
   let H = normalize(sunDir + V);
   color += sunCol * pow(max(dot(N, H), 0.0), 220.0) * 2.5;
-  let alpha = clamp(R.color.a + fresnel, 0.0, 1.0);
+  var alpha = clamp(R.color.a + fresnel, 0.0, 1.0);
+#if SHORE
+  let t = F.hemiGround.w;
+  let d = o.depth;
+  let sunUp = max(sunDir.y, 0.0);
+  let shallow = (1.0 - smoothstep(0.05, 2.4, d)) * (1.0 - fresnel);
+  let shoal = mix(R.color.rgb, vec3f(0.30, 0.62, 0.52), 0.6) * (0.35 + 0.45 * sunUp);
+  color = mix(color, shoal, shallow * 0.7);
+  alpha = mix(alpha, alpha * 0.45, shallow);
+  let wobble = 0.5 * sin(o.flatPos.x * 2.3 + t * 0.7) + 0.5 * sin(o.flatPos.z * 3.1 - t * 0.9);
+  var foam = (1.0 - smoothstep(0.0, 0.22 + 0.06 * wobble, d)) * (0.6 + 0.4 * sin(d * 36.0 - t * 2.2 + wobble * 3.0));
+  foam = clamp(foam * clamp(0.5 + R.params.x * 0.6, 0.0, 1.0), 0.0, 1.0);
+  color = mix(color, vec3f(0.92, 0.95, 0.95) * (0.75 + 0.5 * sunUp), foam * 0.8);
+  alpha = max(alpha, foam * 0.85) * smoothstep(0.0, 0.04, d);
+#endif
 #else
   var color = refl * R.color.rgb;
   let alpha = 1.0;

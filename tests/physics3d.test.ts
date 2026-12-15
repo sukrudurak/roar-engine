@@ -338,6 +338,17 @@ test('Swim to surface, dive, return and restore gravity outside the water', asyn
   w.dispose();
 });
 
+test('floatDepth lets a big-headed character float higher, and bad values are refused', async () => {
+  const { w, actor, step } = await course();
+  for (const floatDepth of [-0.1, 1.5, NaN])
+    assert.throws(() => w.character(actor, { traversal: { water: [zone], floatDepth } }), /float depth/);
+  const c = w.character(actor, { traversal: { water: [zone], floatDepth: 0.5 } });
+  step(110);
+  assert.equal(c.state, 'swim');
+  assert.ok(actor.y > 2.05 && actor.y < 2.12, String(actor.y));
+  w.dispose();
+});
+
 test('Ladders stop at the top, descend and release', async () => {
   const { w, actor, step } = await course();
   const c = w.character(actor, { traversal: { ladders: [zone] } });
