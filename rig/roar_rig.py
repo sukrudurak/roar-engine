@@ -1,5 +1,5 @@
 """
-Roar Rig — automatic rigging for 3D characters (stage 1: humanoids).
+Roar Rig — automatic rigging for humanoids and standing quadrupeds.
 
     python rig/roar_rig.py auto hero.glb -o hero-rigged.glb [--report hero.json] [--no-animations]
 
@@ -314,7 +314,93 @@ def analyse(pts, warnings):
 
 # ---------------------------------------------------------------- skeleton
 
-def build_skeleton(b):
+def refine_limbs(body, path):
+    """Use corrected landmarks in the same Blender coordinates as the report."""
+    with open(path, encoding='utf-8') as stream:
+        edits = json.load(stream)
+    if not isinstance(edits, dict):
+        raise SystemExit('Expected a JSON object of limb landmarks.')
+    for label, xyz in edits.items():
+        side, _, joint = label.partition('_')
+        if side not in ('left','right') or joint not in ('shoulder','elbow','wrist','tip','hip','knee','ankle','ball','toe'):
+            raise SystemExit('Unknown limb landmark: '+label)
+        if not isinstance(xyz, list) or len(xyz) != 3 or not all(type(v) in (int,float) and math.isfinite(v) for v in xyz):
+            raise SystemExit('Expected three finite coordinates for '+label)
+        sign = 1 if side == 'left' else -1
+        limb = body['arms'][sign] if joint in body['arms'][sign] else body['legs'][sign]
+        point = np.array(xyz, dtype=float)
+        if np.linalg.norm(point-limb[joint]) > .25*body['height']:
+            raise SystemExit('Landmark is too far from the automatic fit: '+label)
+        limb[joint] = point
+    for sign in (1,-1):
+        arm = body['arms'][sign]
+        for limb, names in [(arm, ('shoulder','elbow','wrist','tip')),
+                            (body['legs'][sign], ('hip','knee','ankle','ball','toe'))]:
+            for a,b in zip(names,names[1:]):
+                if np.linalg.norm(limb[a]-limb[b]) < body['height']*1e-4:
+                    raise SystemExit('Coincident landmarks: '+a+' and '+b)
+        v = arm['wrist'] - arm['shoulder']
+        arm['droop'] = math.degrees(math.atan2(-v[2], abs(v[0])))
+
+
+def quadruped(points):
+    """Standing animal in Blender space, front at -Y. Locate the four paws independently."""
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    height = hi[2] - lo[2]
+    if height <= 0:
+        raise SystemExit('Expected a standing quadruped.')
+    feet = points[points[:, 2] < lo[2] + height * .18]
+    if len(feet) < 16:
+        raise SystemExit('Cannot locate four paws.')
+    centre = (feet.min(axis=0) + feet.max(axis=0)) / 2
+    legs = {}
+    for side, sx in [('Left', 1), ('Right', -1)]:
+        for end, sy in [('Front', -1), ('Hind', 1)]:
+            region = feet[((feet[:, 0]-centre[0])*sx > 0) & ((feet[:, 1]-centre[1])*sy > 0)]
+            if len(region) < 4:
+                raise SystemExit('Cannot locate the ' + side + end + ' paw.')
+            x, y, _ = np.median(region, axis=0)
+            ankle = np.array([x, y, lo[2]+height*.09])
+            root = np.array([x, y, lo[2]+height*.62])
+            knee = (root+ankle)/2 + np.array([0, -sy*.07*height, 0])
+            legs[side+end] = [root, knee, ankle, ankle+[0, -.09*height, -.06*height]]
+    hips, chest = [np.mean([legs[s+k][0] for s in ('Left','Right')], axis=0) for k in ('Hind','Front')]
+    if hips[1]-chest[1] < height*.2:
+        raise SystemExit('Front and hind paws are too close.')
+    head = chest + [0, -.16*height, .18*height]
+    return dict(height=height, pose='Quadruped', hips=hips, chest=chest, head=head, paws=legs)
+
+
+def build_animal(b, bone):
+    hips, chest, head = b['hips'], b['chest'], b['head']
+    middle = (hips+chest)/2
+    bone('Hips', hips, middle, roll_up=(0,0,1))
+    bone('Spine', middle, chest, 'Hips', True, roll_up=(0,0,1))
+    bone('Neck', chest, head, 'Spine', True)
+    bone('Head', head, head+[0,-.22*b['height'],0], 'Neck', True, roll_up=(0,0,1))
+    for name, (root, knee, ankle, toe) in b['paws'].items():
+        bone(name+'Upper', root, knee, 'Spine' if 'Front' in name else 'Hips')
+        bone(name+'Lower', knee, ankle, name+'Upper', True)
+        bone(name+'Paw', ankle, toe, name+'Lower', True, roll_up=(0,0,1))
+
+
+def build_digits(bone, name, wrist, tip):
+    # Fit a five-ray template to the detected wrist and hand direction.
+    d = tip-wrist
+    spread = np.array([0, np.linalg.norm(d), 0])
+    for i, (finger, length) in enumerate(zip(('Thumb','Index','Middle','Ring','Pinky'), (.67,.96,1,.93,.79))):
+        base = wrist + d*(.24 if not i else .47) + spread*(i-2)*.095
+        end = wrist + d*length + spread*(i-2)*(.17 if not i else .115)
+        parent = name+'Hand'
+        start = base
+        for k, t in enumerate((.44,.76,1), 1):
+            joint = name+'Hand'+finger+str(k)
+            stop = base + (end-base)*t
+            bone(joint, start, stop, parent, k>1, roll_up=(0,0,1))
+            parent, start = joint, stop
+
+
+def build_skeleton(b, fingers=False):
     arm_data = bpy.data.armatures.new('Armature')
     rig = bpy.data.objects.new('Armature', arm_data)
     bpy.context.scene.collection.objects.link(rig)
@@ -334,6 +420,10 @@ def build_skeleton(b):
         e.align_roll(Vector(roll_up) if roll_up else Vector((0, -1, 0)))
         return e
 
+    if 'paws' in b:
+        build_animal(b, bone)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        return rig
     H = b['height']
     hips, nb, neck, head, top = b['hips'], b['neck_base'], b['neck'], b['head'], b['head_top']
     sp = [hips + (nb - hips) * f for f in (0.0, 0.3, 0.6, 0.85)]
@@ -350,7 +440,10 @@ def build_skeleton(b):
         bone(nm + 'Shoulder', clav_start, a['shoulder'], 'Spine2', roll_up=(0, 0, 1))
         bone(nm + 'Arm', a['shoulder'], a['elbow'], nm + 'Shoulder', True, roll_up=(0, 0, 1))
         bone(nm + 'ForeArm', a['elbow'], a['wrist'], nm + 'Arm', True, roll_up=(0, 0, 1))
-        bone(nm + 'Hand', a['wrist'], a['tip'], nm + 'ForeArm', True, roll_up=(0, 0, 1))
+        palm = a['wrist'] + .47*(a['tip']-a['wrist']) if fingers else a['tip']
+        bone(nm + 'Hand', a['wrist'], palm, nm + 'ForeArm', True, roll_up=(0, 0, 1))
+        if fingers:
+            build_digits(bone, nm, a['wrist'], a['tip'])
         l = b['legs'][side]
         bone(nm + 'UpLeg', l['hip'], l['knee'], 'Hips')
         bone(nm + 'Leg', l['knee'], l['ankle'], nm + 'UpLeg', True)
@@ -362,6 +455,30 @@ def build_skeleton(b):
 
 
 # ---------------------------------------------------------------- skin
+
+def weight_digits(mesh, rig):
+    """Redistribute only existing hand weights around the phalanges on small meshes."""
+    for side in ('Left', 'Right'):
+        prefix = P + side + 'Hand'
+        parts = [b for b in rig.data.bones if b.name.startswith(prefix)]
+        if len(parts) == 1:
+            continue
+        indices = {mesh.vertex_groups[b.name].index for b in parts}
+        palm = rig.data.bones[prefix]
+        radius = palm.length * .25
+        mids = [(mesh.vertex_groups[b.name], (b.head_local+b.tail_local)*.5) for b in parts]
+        for v in mesh.data.vertices:
+            total = sum(g.weight for g in v.groups if g.group in indices)
+            if total < .01:
+                continue
+            nearest = sorted(((g, (v.co-mid).length_squared) for g,mid in mids), key=lambda pair:pair[1])[:4]
+            weights = [(g, 1/(d+radius**2)**2) for g,d in nearest]
+            scale = total/sum(w for _,w in weights)
+            for i in indices:
+                mesh.vertex_groups[i].remove([v.index])
+            for g,w in weights:
+                g.add([v.index], w*scale, 'REPLACE')
+
 
 def skin(meshes, rig, notes):
     bpy.ops.object.select_all(action='DESELECT')
@@ -395,7 +512,15 @@ def skin(meshes, rig, notes):
                     best, bname = dist, name
             m.vertex_groups[bname].add([v.index], 1.0, 'REPLACE')
             fixed += 1
-        spine_share(m, rig)
+        if rig.data.bones.get(P+'Spine2'):
+            spine_share(m, rig)
+            weight_digits(m, rig)
+        else:
+            # Soften abrupt shoulder and hip joins before limiting the influences.
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=.65, repeat=4)
+            bpy.ops.object.mode_set(mode="OBJECT")
         bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
         bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
     if fixed:
@@ -468,6 +593,8 @@ def set_pose(rig, b, spec):
 
 
 def bend_poses(b):
+    if 'paws' in b:
+        return {name: [(name+'Upper', (1,0,0), 22), (name+'Lower', (1,0,0), -35)] for name in b['paws']}
     droop = {s: b['arms'][s]['droop'] for s in (1, -1)}
     down = lambda s: 70 - droop[s]  # arms down to the sides
     return {
@@ -491,7 +618,11 @@ def deformation_test(meshes, rig, b):
         m.evaluated_get(deps).to_mesh_clear()
         rest_len[m.name] = (e, np.linalg.norm(co[e[:, 0]] - co[e[:, 1]], axis=1) + 1e-9)
     out = {}
-    for label, spec in bend_poses(b).items():
+    poses = bend_poses(b)
+    if rig.data.bones.get(P+'LeftHandIndex1'):
+        poses['grip'] = [(bone.name[len(P):], (0,1,0), 20 if 'Left' in bone.name else -20)
+                         for bone in rig.data.bones if 'Hand' in bone.name and bone.name[-1].isdigit()]
+    for label, spec in poses.items():
         set_pose(rig, b, spec)
         deps = bpy.context.evaluated_depsgraph_get()
         worst, p99, bad = 0.0, 0.0, 0.0
@@ -533,8 +664,6 @@ def add_animations(rig, b):
     fps = 30
     bpy.context.scene.render.fps = fps
     rig.animation_data_create()
-    droop = {s: b['arms'][s]['droop'] for s in (1, -1)}
-    down = lambda s, extra=0: 72 - droop[s] + extra
 
     def make(name, frames, fn):
         act = bpy.data.actions.new(name)
@@ -550,28 +679,37 @@ def add_animations(rig, b):
         return act
 
     w = lambda t, ph=0: math.sin((t + ph) * 2 * math.pi)
-    idle = make('Idle', 60, lambda t: [
-        ('LeftArm', ARM_DOWN[1], down(1)), ('RightArm', ARM_DOWN[-1], down(-1)),
-        ('Spine1', (1, 0, 0), 2 * w(t)), ('Head', (0, 0, 1), 4 * w(t, 0.25)), ('Spine', (1, 0, 0), -1.5 * w(t))])
-    walk = make('Walk', 30, lambda t: [
-        ('LeftArm', ARM_DOWN[1], down(1)), ('RightArm', ARM_DOWN[-1], down(-1)),
-        ('LeftArm', (1, 0, 0), -25 * w(t)), ('RightArm', (1, 0, 0), 25 * w(t)),
-        ('LeftForeArm', (0, 0, 1), 20), ('RightForeArm', (0, 0, -1), 20),
-        ('LeftUpLeg', (1, 0, 0), 30 * w(t)), ('RightUpLeg', (1, 0, 0), -30 * w(t)),
-        ('LeftLeg', (1, 0, 0), -35 * max(0, w(t, 0.3))), ('RightLeg', (1, 0, 0), -35 * max(0, w(t, 0.8))),
-        ('Spine1', (0, 0, 1), 6 * w(t)), ('Hips', (0, 0, 1), -4 * w(t))])
-    wave = make('Wave', 40, lambda t: [
-        ('LeftArm', ARM_DOWN[1], down(1)),
-        ('RightArm', ARM_DOWN[-1], -60 - droop[-1]), ('RightForeArm', (0, -1, 0), 50 + 25 * w(t * 2)),
-        ('Head', (0, 0, 1), 8 * w(t))])
-    # Every action keeps its own track so the exporter saves all three.
-    for act in (idle, walk, wave):
+    if 'paws' in b:
+        def trot(t):
+            for name in b['paws']:
+                phase = 0 if name in ('LeftFront', 'RightHind') else .5
+                yield name+'Upper', (1,0,0), 22*w(t, phase)
+                yield name+'Lower', (1,0,0), (28 if 'Front' in name else -28)*max(0,w(t, phase+.25))
+        actions = [make('Idle', 60, lambda t: [('Spine',(1,0,0),1.5*w(t))]), make('Trot', 24, trot)]
+    else:
+        down = lambda s: 72 - b['arms'][s]['droop']
+        idle = make('Idle', 60, lambda t: [
+            ('LeftArm', ARM_DOWN[1], down(1)), ('RightArm', ARM_DOWN[-1], down(-1)),
+            ('Spine1', (1, 0, 0), 2 * w(t)), ('Head', (0, 0, 1), 4 * w(t, 0.25)), ('Spine', (1, 0, 0), -1.5 * w(t))])
+        walk = make('Walk', 30, lambda t: [
+            ('LeftArm', ARM_DOWN[1], down(1)), ('RightArm', ARM_DOWN[-1], down(-1)),
+            ('LeftArm', (1, 0, 0), -25 * w(t)), ('RightArm', (1, 0, 0), 25 * w(t)),
+            ('LeftForeArm', (0, 0, 1), 20), ('RightForeArm', (0, 0, -1), 20),
+            ('LeftUpLeg', (1, 0, 0), 30 * w(t)), ('RightUpLeg', (1, 0, 0), -30 * w(t)),
+            ('LeftLeg', (1, 0, 0), -35 * max(0, w(t, 0.3))), ('RightLeg', (1, 0, 0), -35 * max(0, w(t, 0.8))),
+            ('Spine1', (0, 0, 1), 6 * w(t)), ('Hips', (0, 0, 1), -4 * w(t))])
+        wave = make('Wave', 40, lambda t: [
+            ('LeftArm', ARM_DOWN[1], down(1)),
+            ('RightArm', ARM_DOWN[-1], -60 - b['arms'][-1]['droop']), ('RightForeArm', (0, -1, 0), 50 + 25 * w(t * 2)),
+            ('Head', (0, 0, 1), 8 * w(t))])
+        actions = [idle, walk, wave]
+    for act in actions:
         tr = rig.animation_data.nla_tracks.new()
         tr.name = act.name
         tr.strips.new(act.name, 1, act)
     rig.animation_data.action = None
     reset(rig)
-    return [idle.name, walk.name, wave.name]
+    return [act.name for act in actions]
 
 
 # ---------------------------------------------------------------- main
@@ -581,14 +719,24 @@ def auto(args):
     warnings, notes = [], []
     meshes, n = load(args.input)
     notes += n
-    if not args.keep_facing:
+    animal = args.type == 'quadruped'
+    if animal and args.landmarks:
+        raise SystemExit('--landmarks requires a humanoid')
+    if animal and args.fingers:
+        raise SystemExit('--fingers requires a humanoid')
+    if not animal and not args.keep_facing:
         face_front(meshes, notes)
     if args.height:
         fit_height(meshes, args.height)
         notes.append(f'Scaled to {args.height} m tall, feet on the floor.')
     pts = all_points(meshes)
-    b = analyse(pts, warnings)
-    rig = build_skeleton(b)
+    b = quadruped(pts) if animal else analyse(pts, warnings)
+    if args.landmarks:
+        refine_limbs(b, args.landmarks)
+        notes.append('Applied manual landmark corrections before skinning.')
+    if args.fingers:
+        notes.append('Estimated finger positions from wrist and hand length. Inspect individual knuckles.')
+    rig = build_skeleton(b, args.fingers)
     skin(meshes, rig, notes)
     weights = check_weights(meshes, rig)
     bends = deformation_test(meshes, rig, b)
@@ -611,11 +759,11 @@ def auto(args):
                               export_animation_mode='NLA_TRACKS', export_def_bones=True, use_selection=True)
     j = lambda a: [round(float(x), 4) for x in a]
     report = dict(
-        tool='Roar Rig 0.1 (stage 1: humanoid)', input=os.path.basename(args.input), output=os.path.basename(args.output),
+        tool='Roar Rig 0.2', rig_type=args.type, fingers=args.fingers, input=os.path.basename(args.input), output=os.path.basename(args.output),
         ok=ok, seconds=round(time.time() - t0, 1), pose=b['pose'], height=round(b['height'], 3),
         vertices=int(sum(len(m.data.vertices) for m in meshes)), bones=len(rig.data.bones), deform_bones=sum(1 for x in rig.data.bones if x.use_deform),
         bone_names='Mixamo (mixamorig:)', animations=anims, weights=weights, bend_test=bends,
-        joints={'hips': j(b['hips']), 'neck': j(b['neck']), 'head_top': j(b['head_top']),
+        joints={k: j(v[2]) for k,v in b['paws'].items()} if animal else {'hips': j(b['hips']), 'neck': j(b['neck']), 'head_top': j(b['head_top']),
                 **{f"{'left' if s == 1 else 'right'}_{k}": j(v) for s in (1, -1) for k, v in b['arms'][s].items() if k != 'droop'},
                 **{f"{'left' if s == 1 else 'right'}_{k}": j(v) for s in (1, -1) for k, v in b['legs'][s].items()}},
         warnings=warnings, notes=notes)
@@ -628,12 +776,14 @@ def auto(args):
 
 def main():
     argv = sys.argv[1:]
-    ap = argparse.ArgumentParser(prog='roar_rig', description='Roar Rig: automatic rigging for 3D characters (stage 1: humanoids).')
+    ap = argparse.ArgumentParser(prog='roar_rig', description='Roar Rig: automatic rigging for humanoids and standing quadrupeds.')
     sub = ap.add_subparsers(dest='cmd', required=True)
-    a = sub.add_parser('auto', help='rig a humanoid model')
+    a = sub.add_parser('auto', help='rig a character')
     a.add_argument('input')
     a.add_argument('-o', '--output', required=True)
-    a.add_argument('--type', default='humanoid', choices=['humanoid'])
+    a.add_argument('--type', default='humanoid', choices=['humanoid','quadruped'])
+    a.add_argument('--landmarks', help='JSON file of corrected humanoid limb coordinates')
+    a.add_argument('--fingers', action='store_true', help='estimate 30 finger joints for open hands')
     a.add_argument('--report')
     a.add_argument('--keep-facing', action='store_true', help='do not turn the character to face the front')
     a.add_argument('--height', type=float, help='scale the character to this many metres tall first (for example 1.8)')

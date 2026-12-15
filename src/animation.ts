@@ -286,3 +286,4 @@ export {
 export { TraversalAnimator, type TraversalRig, type LadderRungs } from './world3d/traversalAnimator';
 export { CharacterInteractions, type InteractionPose, type InteractionTarget } from './world3d/interactions';
 export { CharacterControls } from './world3d/CharacterControls';
+export { CharacterMotion, rigProfile, transferMotion, type MotionFrame } from './world3d/rigProfile';
