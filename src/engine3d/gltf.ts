@@ -59,7 +59,22 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
   }
 
   const required: string[] = json.extensionsRequired ?? [];
-  const missing = required.filter((e) => !SUPPORTED.has(e));
+  // Accept required material extensions only when every use can be rendered.
+  if (!Array.isArray(required)) throw bad('invalid extensionsRequired');
+  const missing = required.filter(e => {
+    if (SUPPORTED.has(e)) return false;
+    if (!/^KHR_materials_(ior|volume|transmission|clearcoat|anisotropy)$/.test(e)) return true;
+    for (const m of json.materials ?? []) {
+      const values = m.extensions?.[e];
+      if (!values) continue;
+      for (const key of Object.keys(values)) {
+        if (e === 'KHR_materials_volume' && key === 'thicknessTexture') continue;
+        if (key.endsWith('Texture')) throw bad(e + ' requires unsupported ' + key);
+      }
+      if (values.ior > 10 || values.thicknessFactor > 10000) throw bad(e + ' exceeds renderer limits');
+    }
+    return false;
+  });
   if (missing.length) {
     throw new Error(`[Roar.js] This model uses ${missing.join(', ')}, which Roar's renderer cannot open yet. Try saving it without that option.`);
   }
@@ -214,6 +229,14 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
     const ext = m.extensions ?? {}, coat = ext.KHR_materials_clearcoat, film = ext.KHR_materials_iridescence;
     const volume = ext.KHR_materials_volume;
     if (volume) {
+      const info = volume.thicknessTexture;
+      if (info) {
+        const set = info.texCoord ?? 0;
+        if (pbr.baseColorTexture && set !== (pbr.baseColorTexture.texCoord ?? 0) || info.extensions?.KHR_texture_transform) {
+          if (required.includes('KHR_materials_volume')) throw bad('unsupported thicknessTexture UV layout');
+        } else mat.thicknessMap = await textureFor(info, false);
+        if (!mat.thicknessMap && required.includes('KHR_materials_volume')) throw bad('missing thicknessTexture');
+      }
       const c = volume.attenuationColor ?? [1,1,1];
       const d = volume.attenuationDistance ?? Infinity;
       if (!Array.isArray(c) || c.length !== 3 || c.some(x => !Number.isFinite(x) || x < 0 || x > 1) ||
@@ -286,9 +309,20 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
         for (let k = 0; k < raw.length; k++) if (raw[k] >= corners) throw bad(`a triangle points to corner ${raw[k]}, but the mesh has only ${corners}`);
         index = raw instanceof Uint32Array ? new Uint32Array(raw) : new Uint16Array(raw);
       }
+      const definition = json.materials?.[prim.material];
+      const base = definition?.pbrMetallicRoughness?.baseColorTexture;
+      const baseSet = (base ?? definition?.extensions?.KHR_materials_volume?.thicknessTexture)?.texCoord ?? 0;
+      const readUV = (set: number) => {
+        if (!Number.isSafeInteger(set) || set < 0) throw bad('invalid texture coordinate set');
+        const id = a['TEXCOORD_' + set];
+        if (id === undefined) return;
+        const acc = json.accessors?.[id];
+        if (acc?.type !== 'VEC2' || acc.count !== position.length / 3) throw bad('invalid texture coordinates');
+        return new Float32Array(readAccessor(id));
+      };
       const geo = new Geometry(position, {
         normal: a.NORMAL !== undefined ? new Float32Array(readAccessor(a.NORMAL)) : undefined,
-        uv: a.TEXCOORD_0 !== undefined ? new Float32Array(readAccessor(a.TEXCOORD_0)) : undefined,
+        uv: readUV(baseSet),
         index,
       });
       if (!geo.normal) geo.computeNormals();
@@ -309,15 +343,15 @@ async function readGLTF(data: ArrayBuffer, baseUrl: string, opts: FetchOptions):
       own.color = [...mat.color] as [number, number, number];
       own.emissive = [...mat.emissive] as [number, number, number];
       own.attenuationColor = [...mat.attenuationColor];
-      const set = json.materials?.[prim.material]?.normalTexture?.texCoord;
-      if (own.normalMap && set) {
-        const id = a['TEXCOORD_' + set];
-        if (id === undefined) own.normalMap = null;
-        else {
-          const uv = new Float32Array(readAccessor(id));
-          if (uv.length !== position.length / 3 * 2 || json.accessors[id].type !== 'VEC2') throw bad('invalid normal UVs');
-          geo.normalUv = uv;
-        }
+      const normalSet = definition?.normalTexture?.texCoord ?? 0;
+      if (own.thicknessMap && !geo.uv) {
+        if (required.includes('KHR_materials_volume')) throw bad('missing thicknessTexture coordinates');
+        own.thicknessMap = null;
+      }
+      if (own.map && !geo.uv) own.map = null;
+      if (own.normalMap) {
+        if (normalSet !== baseSet) geo.normalUv = readUV(normalSet);
+        if (!(normalSet === baseSet ? geo.uv : geo.normalUv)) own.normalMap = null;
       }
       own.vertexColors = hasColors;
       const mesh = isSkinned ? new SkinnedMesh(geo, own) : new Mesh(geo, own);

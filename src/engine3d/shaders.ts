@@ -135,6 +135,9 @@ uniform vec3 uTint;
 #ifdef REFRACT
 uniform mat4 uView, uProj;
 uniform highp sampler2D uBackdrop;
+#ifdef THICKNESS_MAP
+uniform sampler2D uThicknessMap;
+#endif
 #endif
 #ifdef NORMAL_MAP
 uniform sampler2D uNormalMap;
@@ -442,8 +445,14 @@ void main() {
 #endif
 
 #ifdef REFRACT
+  float fraction = 1.0;
+  vec3 tint = uTint;
+#ifdef THICKNESS_MAP
+  fraction = texture(uThicknessMap,vUv.xy).g;
+  tint = fraction > 0.0 ? pow(uTint,vec3(fraction)) : vec3(1.0);
+#endif
   vec3 bent = refract(-V, N, 1.0/uCoat.z);
-  vec4 hit = uProj * uView * vec4(vWorldPos + bent*uSurface.w, 1.0);
+  vec4 hit = uProj * uView * vec4(vWorldPos + bent*uSurface.w*fraction, 1.0);
   vec2 screen = hit.xy / max(hit.w, 0.0001) * 0.5 + 0.5;
   float border = min(min(screen.x,screen.y),min(1.0-screen.x,1.0-screen.y));
   float visible = smoothstep(0.0,0.04,border) * step(0.0001,hit.w);
@@ -454,7 +463,7 @@ void main() {
   base.a *= 1.0-through*(1.0-visible);
   transmitted *= visible;
 #endif
-  color += base.rgb * through * transmitted * uTint;
+  color += base.rgb * through * transmitted * tint;
 #endif
   color += uEmissive;
 

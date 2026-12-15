@@ -442,6 +442,8 @@ export class StandardMaterial {
     const power = (this.finish?.thickness ?? 0) / this.attenuationDistance;
     return this.attenuationColor.map(c => c ** power);
   }
+  /** Linear green channel scales volume thickness using the base UV layout. */
+  thicknessMap: Texture | null = null;
   normalMap: Texture | null = null;
   get refractive(): boolean {
     return this.kind === 'standard' && !this.unlit && !!this.finish?.transmission && !!this.finish.thickness;

@@ -3,6 +3,8 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
   args: [
+    '--enable-precise-memory-info',
+    '--js-flags=--expose-gc',
     '--use-angle=swiftshader',
     '--enable-unsafe-swiftshader',
     '--enable-unsafe-webgpu',
@@ -14,6 +16,9 @@ const browser = await chromium.launch({
 try {
   const p = await browser.newPage();
   const errors = [];
+  const timings = [];
+  const benchmark = process.argv.includes('--bench');
+  if (benchmark) await p.exposeFunction('recordGlassTiming', row => timings.push(row));
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (e) => {
     if (e.type() === 'error' || /validation error|shader compilation/i.test(e.text())) errors.push(e.text());
@@ -44,7 +49,7 @@ try {
         };
         const result = [g.rendererName];
         const probe = s.sphere(5, 0, 0, 0.5);
-        probe.obj.geometry.normalUv = probe.obj.geometry.uv.slice();
+        probe.obj.geometry.normalUv = probe.obj.geometry.uv.map(x => 1 - x);
         probe.visible = false;
         s.camera.moveTo(0, 0, 4).lookAt(0, 0, 0);
         const sun = s.sun(1, 2, 3, { shadowStrength: 0.45, area: 8 });
@@ -73,8 +78,40 @@ try {
         map.srgb = false;
         m.obj.material.normalMap = map;
         probe.obj.material.normalMap = map;
-        probe.x = 1;
+        // Round trip a real embedded PNG with distinct base and normal UVs.
+        const { parseGLTF } = await s.tool('roar');
+        map.flipY = false;
+        probe.obj.material.map = map;
         probe.visible = true;
+        const bytes = await (await s.exportModel()).arrayBuffer();
+        const checkUVs = async (reverse) => {
+          const model = await parseGLTF(bytes);
+          let matched = false;
+          model.scene.traverse(n => {
+            if (!n.material?.map || !n.material.normalMap) return;
+            const src = probe.obj.geometry;
+            const expected = reverse ? [src.normalUv, src.uv] : [src.uv, src.normalUv];
+            for (const [i, uv] of [n.geometry.uv, n.geometry.normalUv].entries()) {
+              if (uv?.length !== expected[i].length || uv.some((x,j) => x !== expected[i][j]))
+                throw Error('UV set changed during GLB round trip');
+            }
+            matched = true;
+          });
+          if (!matched) throw Error('Missing embedded colour or normal map');
+        };
+        await checkUVs(false);
+        // Swap the indices in place so the binary chunk offsets stay valid.
+        const json = new Uint8Array(bytes, 20, new DataView(bytes).getUint32(12, true));
+        const doc = JSON.parse(new TextDecoder().decode(json));
+        const mat = doc.materials.find(m => m.normalTexture?.texCoord === 1);
+        mat.pbrMetallicRoughness.baseColorTexture.texCoord = 1;
+        delete mat.normalTexture.texCoord;
+        json.fill(32);
+        json.set(new TextEncoder().encode(JSON.stringify(doc)));
+        await checkUVs(true);
+        probe.obj.material.map = null;
+        map.flipY = true;
+        probe.x = 1;
         await sample();
         probe.visible = false;
         result.push(await sample());
@@ -116,6 +153,73 @@ try {
         m.obj.material.attenuationDistance = 1;
         m.obj.material.attenuationColor = [0.02, 1, 1];
         if (changed(bent, await pixels()) < 100) throw Error("Glass did not absorb red light");
+        const tinted = await pixels();
+        let material = m.obj.material;
+        const makeMap = (green) => {
+          const image = document.createElement('canvas');
+          image.width = image.height = 4;
+          const pen = image.getContext('2d');
+          pen.fillStyle = green === 0 ? '#ff00ff' : 'rgb(0,' + green + ',0)';
+          pen.fillRect(0, 0, 4, 4);
+          const texture = new Texture(image);
+          texture.srgb = false;
+          texture.flipY = false;
+          return texture;
+        };
+        const maps = [0,128,255].map(makeMap);
+        material.thicknessMap = maps[2];
+        if (changed(tinted, await pixels()) > 5) throw Error('Full green changed glass');
+        material.thicknessMap = maps[0];
+        const thin = await pixels();
+        material.thicknessMap = maps[1];
+        const half = await pixels();
+        if (changed(thin, tinted) < 100 || changed(thin, half) < 100)
+          throw Error('Green channel did not change thickness');
+        material.thicknessMap = null;
+        m.finish({ thickness: 128/255 });
+        if (changed(half, await pixels()) > 10) throw Error('Thickness differs from scalar baseline');
+        m.finish({ thickness: 1 });
+        material = m.obj.material;
+        // A single patterned surface must produce both endpoints at once.
+        const patch = makeMap(0);
+        const pen = patch.source.getContext('2d');
+        pen.fillStyle = '#00ff00';
+        pen.fillRect(0,0,4,2);
+        material.thicknessMap = patch;
+        const patterned = await pixels();
+        if (changed(patterned, thin) < 50 || changed(patterned, tinted) < 50)
+          throw Error('Patterned thickness map rendered as a constant endpoint');
+        material.thicknessMap = maps[1];
+        r.disposeTexture(patch);
+        const saved = await s.exportModel();
+        const loaded = await parseGLTF(await saved.arrayBuffer());
+        let found = false;
+        loaded.scene.traverse(n => {
+          const t = n.material?.thicknessMap;
+          if (t?.source && !t.srgb && n.material.finish.thickness === 1) found = true;
+        });
+        if (!found) throw Error('GLB lost its linear thickness map');
+        if (window.recordGlassTiming) {
+          // Read back each frame so asynchronous GPU work is included.
+          const now = () => performance.now();
+          const heap = () => { window.gc?.(); return performance.memory?.usedJSHeapSize ?? null; };
+          for (const texture of [null, maps[1]]) {
+            material.thicknessMap = texture;
+            for (let i = 0; i < 5; i++) await pixels();
+            const before = heap(), times = [];
+            for (let i = 0; i < 30; i++) {
+              const start = now();
+              await pixels();
+              times.push(now() - start);
+            }
+            const after = heap();
+            times.sort((a,b) => a-b);
+            await window.recordGlassTiming({renderer:g.rendererName, mapped:!!texture,
+              medianMs:times[15], p95Ms:times[28], before, after});
+          }
+        }
+        material.thicknessMap = null;
+        for (const texture of maps) r.disposeTexture(texture);
         m.obj.material.attenuationDistance = Infinity;
         m.finish({ thickness: 0 });
         const restored = await pixels();
@@ -172,6 +276,7 @@ try {
     console.log('Material samples passed on both renderers. Maximum channel difference', delta);
   } else console.log('Material samples passed on WebGL. WebGPU unavailable, comparison skipped.');
   assert.deepEqual(errors, []);
+  if (benchmark) console.log(JSON.stringify(timings));
 } finally {
   await browser.close();
 }

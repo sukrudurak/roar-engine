@@ -632,6 +632,7 @@ export class Renderer {
     if (mat.finish || mat.normalMap) defs.push('PHYSICAL');
     if (m.geometry.normalUv) defs.push('DUAL_UV');
     if (mat.normalMap?.source) defs.push('NORMAL_MAP');
+    if (mat.thicknessMap?.source && mat.refractive && this.backdrop) defs.push('THICKNESS_MAP');
     if (mat.refractive && this.backdrop) defs.push('REFRACT');
     const sky = scene.sky;
     const cloudShadow = sky && (sky.shadows ?? 0) > 0 && (sky.clouds > 0 || sky.storm > 0) && m.receiveShadow;
@@ -680,7 +681,7 @@ export class Renderer {
     // This object
     this.uMat4(p, 'uModel', m.worldMatrix);
     gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(this.normalScratch, m.worldMatrix));
-    const rep = mat.map?.repeat ?? mat.normalMap?.repeat ?? [1, 1];
+    const rep = mat.map?.repeat ?? mat.thicknessMap?.repeat ?? mat.normalMap?.repeat ?? [1, 1];
     gl.uniform2f(this.loc(p, 'uUvRepeat'), rep[0], rep[1]);
     if (mat.sway > 0) { gl.uniform1f(this.loc(p, 'uSway'), mat.sway); gl.uniform1f(this.loc(p, 'uSwayTime'), this.time); }
 
@@ -694,6 +695,11 @@ export class Renderer {
       if (mat.refractive) gl.uniform3fv(this.loc(p,'uTint'),mat.transmissionTint());
       gl.uniform4f(this.loc(p,'uSurface'), v.scatter, v.reflection, v.normalScale, v.thickness);
       if (mat.refractive && this.backdrop) this.bindTex(p, 'uBackdrop', this.backdrop, 6);
+      if (mat.thicknessMap?.source && mat.refractive && this.backdrop) {
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D, this.texture(mat.thicknessMap));
+        gl.uniform1i(this.loc(p,'uThicknessMap'), 7);
+      }
       if (mat.normalMap?.source) {
         gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, this.texture(mat.normalMap));

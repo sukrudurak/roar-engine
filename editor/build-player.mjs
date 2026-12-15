@@ -63,7 +63,9 @@ const compactShaders = {
         (_, start, source, end) => start + source
           .replace(/[ \t]*\/\/[^\r\n]*/g, '')
           .replace(/^[ \t]+/gm, '')
-          .replace(/[ \t]*([,;=(){}])[ \t]*/g, '$1') + end,
+          .replace(/[ \t]*([,;=(){}*:\[\]])[ \t]*/g, '$1')
+          .replace(/\n{2,}/g, '\n')
+          .replace(/([;{}])\n(?!#|\$|$)/g, '$1') + end,
       ),
     }));
   },

@@ -12,7 +12,7 @@ import {
   AmbientLight, Camera, DirectionalLight, Geometry, HemisphereLight, InstancedMesh, Line, Mesh, Node3D,
   PointLight, Points, Scene, SkinnedMesh, SpotLight, Sprite, Texture,
 } from '../scene';
-import { EFFECTS } from './effects';
+
 import { ORDER, GRADES, type PostOptions } from '../postinfo';
 import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
 
@@ -58,6 +58,10 @@ export class GpuRenderer {
   post = new Map<string, PostOptions>();
   /** Effects run inside this renderer, so the WebGL effects module is never loaded. */
   postChain: unknown = 'webgpu';
+  private shaders?: Record<string, string>;
+  async prepareEffects() {
+    this.shaders ??= (await import('./effects')).EFFECTS;
+  }
   target: unknown = null;
   time = 0;
   fx?: unknown;
@@ -143,6 +147,7 @@ export class GpuRenderer {
         { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       ] }),
       mip: d.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
@@ -180,7 +185,7 @@ export class GpuRenderer {
     this.canvas.height = Math.floor(this.height * this.pixelRatio);
     if (updateStyle) { this.canvas.style.width = `${w}px`; this.canvas.style.height = `${h}px`; }
   }
-  disposeTexture(t: Texture): void { const g = this.texs.get(t); if (g) { g.tex.destroy(); this.texs.delete(t); } }
+  disposeTexture(t: Texture): void { const g = this.texs.get(t); if (g) { g.tex.destroy(); this.texs.delete(t); this.drawGroups.clear(); } }
   disposeGeometry(geo: Geometry): void {
     const g = this.geos.get(geo);
     if (!g) return;
@@ -286,7 +291,7 @@ export class GpuRenderer {
     const out = this.ctx.getCurrentTexture();
     const hdrT = this.hdr ? this.ensureHdr(W, H) : undefined;
     // With screen effects on, the finished picture goes into a texture first and the effects write to the screen.
-    const effects = ORDER.filter((n) => this.post.has(n));
+    const effects = this.shaders ? ORDER.filter((n) => this.post.has(n)) : [];
     const fxT = effects.length ? this.ensureFx(W, H) : undefined;
     const pic = fxT ? fxT.a : out;
     if (glass && !this.backdrop) {
@@ -666,7 +671,7 @@ export class GpuRenderer {
       f.set([m.color[0], m.color[1], m.color[2], m.opacity], o + 32);
       f.set([m.metalness, m.roughness, m.alphaCutoff, n.receiveShadow ? 1 : 0], o + 36);
       f.set([m.emissive[0] * m.emissiveIntensity, m.emissive[1] * m.emissiveIntensity, m.emissive[2] * m.emissiveIntensity, m.sway], o + 40);
-      const rep = m.map?.repeat ?? m.normalMap?.repeat ?? [1, 1];
+      const rep = m.map?.repeat ?? m.thicknessMap?.repeat ?? m.normalMap?.repeat ?? [1, 1];
       f.set([rep[0], rep[1], m.wear, m.rust], o + 44);
       if (m.refractive) f.set(m.transmissionTint(), o + 60);
       if (m.finish || m.normalMap) {
@@ -915,7 +920,7 @@ export class GpuRenderer {
       const key = `fx|${name}|${this.format}`;
       let p = this.pipelines.get(key);
       if (!p) {
-        const mod = this.module(`fx-${name}`, EFFECTS[name], new Set());
+        const mod = this.module(`fx-${name}`, this.shaders![name], new Set());
         p = d.createRenderPipeline({ layout: d.createPipelineLayout({ bindGroupLayouts: [this.fxLayout!] }), vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.format }] }, primitive: { topology: 'triangle-list' } });
         this.pipelines.set(key, p);
       }
@@ -1017,9 +1022,10 @@ export class GpuRenderer {
     const tex = m?.material.map ? this.texture(m.material.map) : smap ? this.texture(smap) : this.white;
     const bonesBuf = m instanceof SkinnedMesh && m.skeleton && m.geometry.joints ? this.boneBuffer(m) : this.defaults.bones;
     const normal = m?.material.normalMap?.source ? this.texture(m.material.normalMap) : this.white;
-    const wrap = (m?.material.map ?? m?.material.normalMap)?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
+    const thickness = m?.material.thicknessMap?.source ? this.texture(m.material.thicknessMap) : this.white;
+    const wrap = (m?.material.map ?? m?.material.thicknessMap ?? m?.material.normalMap)?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
     const glass = this.refracting && m?.material.refractive;
-    const key = `${glass}|${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}|${(normal as any).__id ??= Math.random()}`;
+    const key = `${glass}|${(thickness as any).__id ??= Math.random()}|${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}|${(normal as any).__id ??= Math.random()}`;
     let g = this.drawGroups.get(key);
     if (!g) {
       g = this.device.createBindGroup({ layout: this.layouts.draw, entries: [
@@ -1028,6 +1034,7 @@ export class GpuRenderer {
         { binding: 2, resource: this.sampler(wrap) },
         { binding: 3, resource: { buffer: bonesBuf } },
         { binding: 4, resource: normal.view },
+        { binding: 6, resource: thickness.view },
         { binding: 5, resource: glass ? this.backdrop!.createView() : this.white.view },
       ] });
       this.drawGroups.set(key, g);
@@ -1066,7 +1073,10 @@ export class GpuRenderer {
     if (mat.finish || mat.normalMap) s.add('PHYSICAL');
     if (m.geometry.normalUv) s.add('DUAL_UV');
     if (mat.normalMap?.source) s.add('NORMAL_MAP');
-    if (this.refracting && mat.refractive) s.add('REFRACT');
+    if (this.refracting && mat.refractive) {
+      s.add('REFRACT');
+      if (mat.thicknessMap?.source) s.add('THICKNESS_MAP');
+    }
     if (mat.vertexColors && m.geometry.color) s.add('VERTEX_COLORS');
     if (mat.unlit) s.add('UNLIT');
     if (mat.sway > 0) s.add('SWAY');

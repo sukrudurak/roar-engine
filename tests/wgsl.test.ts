@@ -68,3 +68,13 @@ test('Screen refraction replaces the fallback only for opt-in transmissive mater
   assert.doesNotMatch(plain, /textureSampleLevel\(backdrop/);
   assert.match(plain, /base.a \*= 1.0-0.85/);
 });
+
+test('glass samples thickness only for mapped refractive surfaces', () => {
+  const defs = new Set(['PHYSICAL', 'REFRACT']);
+  assert.doesNotMatch(variant(STANDARD, defs), /textureSample\(thicknessMap/);
+  defs.add('THICKNESS_MAP');
+  const glass = variant(STANDARD, defs);
+  assert.match(glass, /textureSample\(thicknessMap,mapSampler,o.uv.xy\).g/);
+  assert.match(glass, /bent\*D.surface.w\*fraction/);
+  assert.match(glass, /pow\(D.tintTurns.rgb,vec3f\(fraction\)\)/);
+});
