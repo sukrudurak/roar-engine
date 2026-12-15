@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Add roar-engine/geometry and Geometry Lab for polygons with holes, bevelled extrusions, hollow sweeps, weighted surfaces and scene helpers. Fix instance bounds, closed tube frames and duplicate geometry disposal.
 - Add roar-engine/landscape with seeded terrain, grass and forests, weather transitions, water sampling and adaptive vegetation detail. Try Highland Lake.
 - Reduce redundant character pose calculations and interface updates. Reset touch movement when changing stations.
 - Connect a pressure plate to a solid sliding gate with world.pressureGate. Try the crate puzzle in Character course.

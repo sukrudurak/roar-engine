@@ -16,7 +16,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'Zlib', 'CC0-1.0', 'Unlicense']);
 
 const result = await build({
-  entryPoints: ['src/index.ts', 'src/3d.ts', 'src/motion.ts', 'src/kinetic.ts', 'src/animation.ts', 'src/landscape.ts'].map((e) => join(root, e)),
+  entryPoints: ['src/index.ts', 'src/3d.ts', 'src/motion.ts', 'src/kinetic.ts', 'src/animation.ts', 'src/landscape.ts', 'src/geometry.ts'].map((e) => join(root, e)),
   bundle: true, splitting: true, format: 'esm', platform: 'node', target: 'es2020', write: false, metafile: true,
   outdir: join(root, '.sbom-tmp'), external: ['node:fs'], plugins: [wasmBytesEsbuild], logLevel: 'silent',
   loader: { '.wasm': 'binary' },

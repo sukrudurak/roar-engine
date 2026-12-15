@@ -596,6 +596,26 @@ async function run(name, launcher, contextOpts, base) {
       await touchSession.detach();
       await page.setViewportSize(originalSize);
       await page.setViewportSize({ width: 640, height: 400 });
+      await page.goto(base + '/geometry.html');
+      await page.waitForFunction(() => window.roarGame?.scene?.objects?.length === 2);
+      const labCounts = () => page.evaluate(() => {
+        const s = window.roarGame.scene;
+        return [s.actors.length, s.world.children.length, s.owned.size].join('/');
+      });
+      const originalCounts = await labCounts();
+      await page.click('#bounds');
+      await page.click('[data-model="sweep"]');
+      check(await page.evaluate(() => window.roarGame.scene.objects.length === 3 &&
+        document.querySelector('output').textContent.includes('Hollow')), 'hollow sweep with bounds');
+      await page.click('#wire');
+      await page.click('[data-model="surface"]');
+      check(await page.evaluate(() => window.roarGame.scene.objects.length === 6 &&
+        window.roarGame.scene.wire), 'weighted patch with points, lines and wireframe');
+      await page.click('#wire');
+      await page.click('#bounds');
+      await page.click('[data-model="plate"]');
+      check(await labCounts() === originalCounts, 'Geometry Lab releases previous actors and meshes');
+
       await page.goto(base + '/landscape.html');
       await page.waitForFunction(() => window.roarGame?.scene?.landscape?.trees > 0, null, { timeout: 60000 });
       await page.selectOption('#detail', 'high');

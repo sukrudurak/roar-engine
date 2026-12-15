@@ -58,3 +58,30 @@ test('Invalid inputs fail before allocation',()=>{
  assert.throws(()=>s.extrude(0,0,0,[[0,0],[1,1],[2,2]]));
  assert.throws(()=>s.knot(0,0,0,0));
 });
+
+import * as modelling from 'roar-engine/geometry';
+test('Phase 5 scene helpers, constructor defaults, modifiers and single disposal', async () => {
+  const scene = new Scene3D(),
+    released = [];
+  scene.setup({ width: 640, height: 480, renderer: { disposeGeometry: (g) => released.push(g) } });
+  const panel = await scene.advancedSolid('plane', 0, 0, 0, [undefined, 2, undefined, 4]);
+  const source = panel.obj.geometry;
+  assert.equal(source.vertexCount, 10);
+  const copy = modelling.deform(source, (p) => ({ ...p, z: p.y * 2 }));
+  assert.equal(copy.max.z, 2);
+  assert.equal(source.max.z, 0);
+  assert.throws(() => modelling.deform(source, (p) => ({ ...p, y: Infinity })));
+  const points = modelling.pointCloud(scene, [
+    { x: 1, y: 0, z: 0 },
+    { x: 2, y: 1, z: 0 },
+  ]);
+  const helper = modelling.boundsHelper(scene, points);
+  assert.equal(modelling.bounds(helper).max.x, 2);
+  points.destroy();
+  points.destroy();
+  scene.teardown();
+  assert.equal(released.length, 3);
+  assert.equal(new Set(released).size, 3);
+  assert.throws(() => scene.shape(copy), /scene ended/);
+  assert.equal(scene.owned.size, 0);
+});

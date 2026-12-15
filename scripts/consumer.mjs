@@ -72,9 +72,23 @@ const cjs = tryRun('node', ['-e', "const a = require('roar-engine'); const b = r
 check(cjs.ok && cjs.out.trim() === 'function function', `CommonJS: require() works for all three (${cjs.out.trim().slice(0, 60) || cjs.out.slice(0, 120)})`);
 const v = tryRun('node', ['-e', "const a = require('roar-engine'); const p = require('roar-engine/package.json'); console.log(a.VERSION === p.version ? 'same' : `VERSION ${a.VERSION} but package ${p.version}`)"], app);
 check(v.out.trim() === 'same', `VERSION matches the package version (${v.out.trim()})`);
+for (const format of ['module', 'commonjs']) {
+  const loadModule = format === 'module' ? 'await import' : 'require';
+  const modelling = tryRun('node', ['--input-type=' + format, '-e', `
+    const { Scene3D } = ${loadModule}('roar-engine/3d');
+    const { extrude, bounds, setInstance } = ${loadModule}('roar-engine/geometry');
+    const scene = new Scene3D();
+    const plate = scene.shape(extrude({ outer: [[0,0],[2,0],[2,2],[0,2]] }, 1), 3);
+    const batch = scene.many('box', 1, () => ({ x: 0, y: 0, z: 0 }));
+    setInstance(batch, 0, { x: 10, y: 0, z: 0 });
+    if (bounds(plate).min.x !== 3 || bounds(batch).max.x < 10) throw Error('Incorrect world bounds');
+  `], app);
+  check(modelling.ok, `${format} geometry works with Scene3D ${modelling.out.slice(-450)}`);
+}
 
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
+import { extrude, bounds, type Profile } from 'roar-engine/geometry';
 import { createLandscape, TerrainField, type LandscapeQuality } from 'roar-engine/landscape';
 import { CharacterControls, TraversalAnimator, type TraversalRig, readAnimationProject, saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
 import { useRoarExtras, AnimationController, type Ragdoll, type GripOptions, type PhysicalGrip, type AnimationMarker, type PhysicsCharacter, type CharacterCamera, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';
@@ -82,6 +96,9 @@ class Play extends Scene { create() { this.circle(100, 100, 20, '#3ee6b0'); } up
 class World extends Scene3D {
   async create() {
     useRoarExtras(null);
+    const profile: Profile = { outer: [[0,0],[1,0],[1,1],[0,1]] };
+    const panel = this.shape(extrude(profile, 0.5, 0.05));
+    void bounds(panel);
     const quality: LandscapeQuality = 'auto';
     const landscape = await createLandscape(this, { quality, seed: 10 });
     const field: TerrainField = landscape.field;

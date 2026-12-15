@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Geometry Lab · Roar Engine</title>
+    <link rel="icon" href="./favicon.png" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #101a28;
+        color: #eef4ff;
+        font: 15px system-ui;
+        overflow: hidden;
+      }
+      header,
+      footer {
+        position: fixed;
+        z-index: 3;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: clamp(14px, 3vw, 40px);
+        pointer-events: none;
+      }
+      header {
+        top: 0;
+        align-items: start;
+      }
+      footer {
+        bottom: 0;
+        flex-wrap: wrap;
+      }
+      h1 {
+        font-size: clamp(26px, 4vw, 48px);
+        font-weight: 600;
+        letter-spacing: -0.055em;
+        margin: 4px 0 12px;
+      }
+      small {
+        color: #86e8ce;
+        font: bold 12px system-ui;
+        letter-spacing: 0.16em;
+      }
+      output {
+        font: 13px monospace;
+        color: #c3d4ed;
+      }
+      button,
+      a {
+        pointer-events: auto;
+        background: #17283f;
+        color: inherit;
+        border: 1px solid #38506b;
+        border-radius: 9px;
+        padding: 11px 14px;
+        font: inherit;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover,
+      a:hover {
+        background: #2d435c;
+      }
+      button[aria-pressed='true'] {
+        color: #10252b;
+        background: #94edcf;
+        border-color: #94edcf;
+      }
+      nav,
+      div.tools {
+        display: flex;
+        gap: 6px;
+      }
+      canvas {
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      @media (max-width: 720px) {
+        footer {
+          justify-content: center;
+          gap: 8px;
+        }
+        button,
+        a {
+          padding: 10px 11px;
+          font-size: 13px;
+        }
+        output {
+          font-size: 11px;
+        }
+        small {
+          font-size: 10px;
+        }
+      }
+      @media (max-height: 480px) {
+        h1 {
+          font-size: 21px;
+          margin-bottom: 2px;
+        }
+        header,
+        footer {
+          padding: 9px;
+        }
+        button,
+        a {
+          font-size: 12px;
+          padding: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>ROAR / 3D</small>
+        <h1>Geometry Lab</h1>
+        <output>Building mesh…</output>
+      </div>
+      <a href="./">All demos</a>
+    </header>
+    <footer>
+      <nav aria-label="Model">
+        <button data-model="plate" aria-pressed="true">Bevels</button>
+        <button data-model="sweep" aria-pressed="false">Hollow sweep</button>
+        <button data-model="surface" aria-pressed="false">Surface</button>
+      </nav>
+      <div class="tools">
+        <button id="wire" aria-pressed="false">Wireframe</button>
+        <button id="bounds" aria-pressed="false">Bounds</button>
+        <button id="spin" aria-pressed="true">Rotate</button>
+      </div>
+    </footer>
+    <script type="module" src="./geometry.ts"></script>
+  </body>
+</html>
