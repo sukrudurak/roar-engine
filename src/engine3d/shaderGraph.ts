@@ -1,6 +1,25 @@
 import { Texture } from './scene';
 export type NodeKind =
-  'colour' | 'uv' | 'time' | 'parameter' | 'image' | 'light' | 'add' | 'multiply' | 'sine' | 'mix' | 'noise';
+  | 'colour'
+  | 'uv'
+  | 'time'
+  | 'parameter'
+  | 'image'
+  | 'light'
+  | 'add'
+  | 'multiply'
+  | 'sine'
+  | 'mix'
+  | 'noise'
+  | 'subtract'
+  | 'minimum'
+  | 'maximum'
+  | 'invert'
+  | 'saturate'
+  | 'absolute'
+  | 'fraction'
+  | 'luminance'
+  | 'sampleUV';
 export interface ShaderNode {
   id: string;
   kind: NodeKind;
@@ -27,6 +46,15 @@ export const sockets: Record<NodeKind, number> = {
   sine: 1,
   mix: 3,
   noise: 1,
+  subtract: 2,
+  minimum: 2,
+  maximum: 2,
+  invert: 1,
+  saturate: 1,
+  absolute: 1,
+  fraction: 1,
+  luminance: 1,
+  sampleUV: 1,
 };
 export const starterGraph = (): ShaderGraph => ({
   nodes: [
@@ -85,6 +113,17 @@ function emit(graph: ShaderGraph, wgsl: boolean) {
       parameter: 'vec3(amount)',
       image: 'texture(picture,uv).rgb',
       light: 'previewLight(uv)',
+      subtract: a + '-' + b,
+      minimum: 'min(' + a + ',' + b + ')',
+      maximum: 'max(' + a + ',' + b + ')',
+      invert: 'vec3(1.)-' + a,
+      saturate: 'clamp(' + a + ',vec3(0.),vec3(1.))',
+      absolute: 'abs(' + a + ')',
+      fraction: 'fract(' + a + ')',
+      luminance: 'vec3(dot(' + a + ',vec3(.2126,.7152,.0722)))',
+      sampleUV: wgsl
+        ? 'textureSample(picture,filtering,' + a + '.xy).rgb'
+        : 'texture(picture,' + a + '.xy).rgb',
       add: a + '+' + b,
       multiply: a + '*' + b,
       sine: '(.5+.5*sin(' + a + '*6.2831853))',

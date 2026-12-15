@@ -1,5 +1,6 @@
 import { Game3D, Scene3D } from 'roar-engine/3d';
-import { cameraTrack, recordCanvas, type ShotKey } from '../src/engine3d/cinema';
+import { motionPass } from '../src/engine3d/motion';
+import { particleLayer, cameraTrack, recordCanvas, type ShotKey } from '../src/engine3d/cinema';
 import { panelLight } from '../src/engine3d/lighting';
 const el = (id: string) => document.getElementById(id)!;
 const field = (id: string) => el(id) as HTMLInputElement;
@@ -78,8 +79,10 @@ function download(name: string, blob: Blob) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 3000);
 }
+let active: Scene3D;
 class SetScene extends Scene3D {
   create() {
+    active = this;
     this.sky('#172633');
     this.skyLight('#bfd2ff', '#574a70', 1);
     this.sun(-5, 8, 3, { strength: 1.9 });
@@ -160,13 +163,47 @@ field('file').onchange = async () => {
 function snapshot(save: boolean) {
   const grab = () => {
     game.afterRender.delete(grab);
+    let canvas = game.canvas;
+    const effect = field('overlay').value as Parameters<typeof particleLayer>[0];
+    if (effect || field('motion').checked) {
+      const { width, height } = canvas;
+      const copy = document.createElement('canvas');
+      copy.width = width;
+      copy.height = height;
+      const ctx = copy.getContext('2d')!;
+      ctx.drawImage(canvas, 0, 0);
+      let frame: import('../src/engine3d/cinema').Pixels = ctx.getImageData(0, 0, width, height);
+      if (field('motion').checked) {
+        const pass = motionPass(width, height);
+        const now = playing ? track(time) : edit();
+        const previous = track(Math.max(0, time - 1));
+        if (time >= 1 && !keys.some((k) => k.cut && k.frame > time - 1 && k.frame <= time)) {
+          try {
+            active.camera
+              .moveTo(...previous.eye)
+              .lookAt(...previous.target)
+              .lens(previous.lens);
+            pass.capture(active);
+          } finally {
+            active.camera
+              .moveTo(...now.eye)
+              .lookAt(...now.target)
+              .lens(now.lens);
+          }
+        }
+        frame = pass.process(active, frame);
+      }
+      if (effect) frame = particleLayer(effect)(frame, time / 30);
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(frame.data), width, height), 0, 0);
+      canvas = copy;
+    }
     if (save)
-      game.canvas.toBlob((b) => {
+      canvas.toBlob((b) => {
         if (b) download('roar-shot.png', b);
       });
     else {
       const img = el('reference') as HTMLImageElement;
-      img.src = game.canvas.toDataURL();
+      img.src = canvas.toDataURL();
       img.hidden = false;
     }
   };

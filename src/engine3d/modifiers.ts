@@ -1,3 +1,4 @@
+import { validSkin } from './skinAttributes';
 import { Geometry } from './scene';
 type Point = [number, number, number];
 const sub = (a: number[], b: number[]) => a.slice(0, 3).map((v, i) => v - b[i]);
@@ -11,21 +12,28 @@ function normal(a: number[], b: number[], c: number[]) {
   return n.map((x) => x / (l || 1));
 }
 function layout(g: Geometry) {
-  return [3, g.uv ? 2 : 0, g.normalUv ? 2 : 0, g.color ? g.colorSize : 0, g.normal ? 3 : 0];
+  return [
+    3,
+    g.uv ? 2 : 0,
+    g.normalUv ? 2 : 0,
+    g.color ? g.colorSize : 0,
+    g.normal ? 3 : 0,
+    g.joints ? 4 : 0,
+    g.weights ? 4 : 0,
+  ];
 }
 function read(g: Geometry) {
   const sizes = layout(g),
-    fields = [g.position, g.uv, g.normalUv, g.color, g.normal];
+    fields = [g.position, g.uv, g.normalUv, g.color, g.normal, g.joints, g.weights];
   const n = g.vertexCount;
   if (
-    g.joints ||
-    g.weights ||
+    !validSkin(g) ||
     !Number.isInteger(n) ||
     n < 3 ||
     n > 1000000 ||
     fields.some((a, i) => a && (a.length !== sizes[i] * n || !a.every(Number.isFinite)))
   )
-    throw RangeError('Expected finite static geometry');
+    throw RangeError('Expected finite triangle geometry');
   const ids = g.index ? Array.from(g.index) : Array.from({ length: n }, (_, i) => i);
   if (!ids.length || ids.length % 3 || ids.some((i) => i >= n)) throw RangeError('Invalid triangle indices');
   const rows = Array.from({ length: n }, (_, i) =>
@@ -36,7 +44,7 @@ function read(g: Geometry) {
 function write(g: Geometry, rows: number[][], ids: number[], smooth = false) {
   if (!ids.length || rows.length > 1000000) throw RangeError('Empty or oversized result');
   let offset = 0;
-  const [position, uv, normalUv, color, normals] = layout(g).map((size) => {
+  const [position, uv, normalUv, color, normals, joints, weights] = layout(g).map((size) => {
     if (!size) return;
     const data = new Float32Array(rows.length * size);
     rows.forEach((v, i) => data.set(v.slice(offset, offset + size), i * size));
@@ -48,6 +56,8 @@ function write(g: Geometry, rows: number[][], ids: number[], smooth = false) {
     uv,
     normal: smooth ? undefined : normals,
   });
+  if (joints) out.joints = new Uint16Array(joints);
+  out.weights = weights;
   out.normalUv = normalUv;
   out.color = color;
   out.colorSize = g.colorSize;
@@ -105,7 +115,7 @@ function cluster(g: Geometry, cell: number, reduce: boolean) {
             .map((x) => Math.round(x / cell))
             .join() +
           ':' +
-          (reduce ? '' : v.slice(3).join());
+          (reduce ? (g.joints ? v.slice(-8).join() : '') : v.slice(3).join());
     if (!map.has(key)) map.set(key, out.push(v) - 1);
     return map.get(key)!;
   });
@@ -152,6 +162,19 @@ export function subdivide(g: Geometry, levels = 1, project?: (p: Point) => Point
       const key = a < b ? a + ':' + b : b + ':' + a;
       if (!edges.has(key)) {
         const v = rows[a].map((x, i) => (x + rows[b][i]) / 2);
+        if (g.joints) {
+          const influences = new Map<number, number>();
+          for (const row of [rows[a], rows[b]])
+            for (let i = row.length - 8; i < row.length - 4; i++) {
+              if (row[i + 4]) influences.set(row[i], (influences.get(row[i]) ?? 0) + row[i + 4]);
+            }
+          const best = [...influences].sort(([a, x], [b, y]) => y - x || a - b).slice(0, 4);
+          const sum = best.reduce((s, [, w]) => s + w, 0);
+          for (let i = 0; i < 4; i++) {
+            v[v.length - 8 + i] = best[i]?.[0] ?? 0;
+            v[v.length - 4 + i] = (best[i]?.[1] ?? 0) / sum;
+          }
+        }
         if (project) v.splice(0, 3, ...project([v[0], v[1], v[2]]));
         if (!v.every(Number.isFinite)) throw RangeError('Invalid projection');
         edges.set(key, rows.push(v) - 1);
@@ -288,6 +311,7 @@ export function noise3(x: number, y: number, z: number, seed = 0) {
 export function decal(source: Geometry, box: OrientedBox, offset = 0.001) {
   if (!overlaps(box, box) || box.half.some((x) => !x) || !Number.isFinite(offset))
     throw RangeError('Invalid projector');
+  if (source.joints) throw RangeError('Project decals after skinning');
   const { rows, ids } = read(source);
   const positions: number[] = [],
     uv: number[] = [],
@@ -317,11 +341,18 @@ export function decal(source: Geometry, box: OrientedBox, offset = 0.001) {
     });
     for (let j = 2; j < polygon.length; j++) indices.push(start, start + j - 1, start + j);
   }
-  return new Geometry(new Float32Array(positions), { uv: new Float32Array(uv), index: new Uint32Array(indices) });
+  return new Geometry(new Float32Array(positions), {
+    uv: new Float32Array(uv),
+    index: new Uint32Array(indices),
+  });
 }
 
 /** Extract an isosurface from a scalar field by splitting each cube into six tetrahedra. */
-export function isoSurface(field: (x: number, y: number, z: number) => number, resolution = 24, threshold = 0) {
+export function isoSurface(
+  field: (x: number, y: number, z: number) => number,
+  resolution = 24,
+  threshold = 0,
+) {
   if (!Number.isInteger(resolution) || resolution < 2 || resolution > 64 || !Number.isFinite(threshold))
     throw RangeError('Invalid field');
   const points: number[][] = [],
@@ -340,7 +371,8 @@ export function isoSurface(field: (x: number, y: number, z: number) => number, r
         values.push(value);
       }
   function edge(i: number, j: number) {
-    const key = values[i] === 0 ? String(i) : values[j] === 0 ? String(j) : Math.min(i, j) + ':' + Math.max(i, j);
+    const key =
+      values[i] === 0 ? String(i) : values[j] === 0 ? String(j) : Math.min(i, j) + ':' + Math.max(i, j);
     if (!edges.has(key)) {
       const t = values[i] / (values[i] - values[j]);
       edges.set(key, vertices.length / 3);

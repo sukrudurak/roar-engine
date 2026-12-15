@@ -215,7 +215,7 @@ test('temporal history resets on cuts and fog is integrated by depth', () => {
   assert.equal(result.data[0], 128);
   assert.equal(result.data[5], 255);
 });
-test('EXR reads planar half-floats by channel name and checks scan offsets', () => {
+test('EXR reads planar half-floats by channel name and checks scan offsets', async () => {
   const word = (n) => {
     const b = Buffer.alloc(4);
     b.writeInt32LE(n);
@@ -247,6 +247,32 @@ test('EXR reads planar half-floats by channel name and checks scan offsets', () 
   ]);
   const map = studio.readEXR(file);
   assert.deepEqual(studio.reflectionProbe(map)([0, 1, 0]), [2, 1, 0.5]);
+  const { deflateSync } = await import('node:zlib');
+  for (const mode of [2, 3]) {
+    const height = mode === 2 ? 1 : 3;
+    const header = Buffer.from(head);
+    header[header.indexOf('compression\0compression\0') + 28] = mode;
+    header.writeInt32LE(15, header.length - 9);
+    header.writeInt32LE(height - 1, header.length - 5);
+    const raw = Buffer.alloc(96 * height);
+    for (let i = 0; i < raw.length; i += 2) raw.writeUInt16LE(0x3800 + Math.floor(i / 32) * 0x100, i);
+    const coded = Buffer.concat([raw.filter((_, i) => i % 2 === 0), raw.filter((_, i) => i % 2 === 1)]);
+    for (let i = coded.length - 1; i > 0; i--) coded[i] = coded[i] - coded[i - 1] + 128;
+    const zip = deflateSync(coded);
+    const compressed = Buffer.concat([
+      header,
+      word(header.length + 8),
+      word(0),
+      word(0),
+      word(zip.length),
+      zip,
+    ]);
+    assert.throws(() => studio.readEXR(compressed), /Async/);
+    const image = await studio.readEXRAsync(compressed);
+    assert.deepEqual([...image.rgb.slice(0, 3)], [0.75, 0.625, 0.5]);
+    assert.equal(image.rgb.at(-1), height === 1 ? 0.5 : 1.5);
+    await assert.rejects(studio.readEXRAsync(compressed.subarray(0, -1)));
+  }
   file.writeInt32LE(0, head.length);
   assert.throws(() => studio.readEXR(file), /offset/);
 });
@@ -277,4 +303,85 @@ test('procedural ground normals, seeded city layout and both shader dialects', (
   assert.equal(town.length, 16);
   assert.ok(town.every((b) => b.y === b.scale.y / 2));
   assert.match(studio.shaderWGSL(studio.starterGraph()), /@fragment/);
+});
+test('bind pose modifiers retain joint IDs and normalise the strongest four weights', () => {
+  const a = tri();
+  a.joints = new Uint16Array([2, 5, 8, 9, 10, 12, 14, 16, 2, 0, 0, 0]);
+  a.weights = new Float32Array([0.4, 0.3, 0.2, 0.1, 0.4, 0.3, 0.2, 0.1, 1, 0, 0, 0]);
+  const b = geo.subdivide(a);
+  assert.deepEqual([...b.joints.slice(12, 16)], [2, 10, 5, 12]);
+  for (let i = 0; i < b.weights.length; i += 4)
+    assert.ok(Math.abs(b.weights.slice(i, i + 4).reduce((a, b) => a + b) - 1) < 1e-6);
+  const c = geo.mergeMeshes([a, geo.twist(a, 1)]);
+  assert.deepEqual(geo.splitMesh(c, (i) => i).get(1).weights, a.weights);
+  assert.equal(geo.weld(c).vertexCount, 3);
+  assert.notEqual(geo.bend(a, 1e-8).weights, a.weights);
+  assert.ok(Math.abs(geo.bend(a, 1e-8).position[6] + 5e-9) < 1e-14);
+  a.weights[0] = -1;
+  assert.throws(() => geo.deform(a, (v) => v));
+});
+test('area emission respects orientation, occlusion and sample density', () => {
+  const bake = (sign, n, vis = 1) =>
+    studio.bakeLighting(
+      tri(),
+      studio.areaSamples([0, 0, 1], [1, 0, 0], [0, sign, 0], [1, 0, 0], n),
+      () => vis,
+    )[0];
+  assert.equal(bake(1, 4), 0);
+  assert.ok(bake(-1, 4) > 0);
+  assert.ok(Math.abs(bake(-1, 16) - 2 * bake(-1, 32, 0.5)) < 0.001);
+});
+test('simulation snapshots are independent and disposed with their kernel', async () => {
+  const k = await studio.computeKernel(studio.motionKernel(-2), { requestAdapter: async () => null });
+  const state = k.simulation(new Float32Array([0, 0, 1, 3]));
+  state.advance(1);
+  const snap = await state.snapshot();
+  state.advance(0.5);
+  assert.deepEqual([...snap], [1, 1, 1, 1]);
+  assert.deepEqual([...(await state.snapshot())], [1.5, 1, 1, 0]);
+  assert.throws(() => state.advance(-1));
+  k.dispose();
+  assert.throws(() => state.advance(1));
+});
+import { Scene3D, Camera3D } from '../dist/3d.js';
+test('automatic scene buffers isolate rigid object motion, camera motion and cuts', () => {
+  const scene = new Scene3D();
+  scene.camera = new Camera3D(1);
+  scene.camera.moveTo(0, 0, 5).lookAt(0, 0, 0);
+  scene.box(0, 0, -2, 10).moveTo(0, 0, -7);
+  const box = scene.box(0, 0, 0, 1);
+  const pass = studio.motionPass(64, 64);
+  const centre = 32 * 64 + 32,
+    side = 32 * 64 + 12;
+  const first = pass.capture(scene);
+  assert.ok(Math.abs(first.depth[centre] - 4.5) < 1e-5);
+  assert.ok(first.velocity.every((x) => Math.abs(x) < 1e-4));
+  box.x = 0.25;
+  const second = pass.capture(scene);
+  assert.ok(Math.abs(second.velocity[centre * 2] - (32 * Math.sqrt(3) * 0.25) / 4.5) < 1e-4);
+  assert.ok(Math.abs(second.velocity[side * 2]) < 1e-4);
+  scene.camera.moveTo(0.5, 0, 5);
+  assert.ok(pass.capture(scene).velocity[side * 2] < -1);
+  pass.reset();
+  assert.ok(pass.capture(scene).velocity.every((x) => Math.abs(x) < 1e-4));
+});
+test('particle overlays are repeatable when seeking and leave the source untouched', () => {
+  const frame = { width: 64, height: 64, data: new Uint8ClampedArray(64 * 64 * 4) };
+  for (const kind of ['fire', 'smoke', 'rain', 'snow', 'dust', 'sparks']) {
+    const layer = studio.particleLayer(kind, 50, 91);
+    const first = layer(frame, 0.5);
+    assert.ok(first.data.some(Boolean));
+    assert.notDeepEqual(first.data, layer(frame, 1).data);
+    assert.deepEqual(first.data, layer(frame, 0.5).data);
+  }
+  assert.ok(!frame.data.some(Boolean));
+});
+test('image passes preserve browser ImageData dimensions inherited from the prototype', () => {
+  const pixels = Object.create({ width: 2, height: 2, data: new Uint8ClampedArray(16) });
+  const result = studio.pipeline(
+    studio.depthOcclusion(new Float32Array(4)),
+    studio.velocityBlur(new Float32Array(8)),
+  )(pixels, 0);
+  assert.equal(result.width, 2);
+  assert.equal(result.height, 2);
 });

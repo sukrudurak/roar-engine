@@ -169,6 +169,36 @@ export function cascadeSplits(near: number, far: number, count = 4, blend = 0.6)
 export interface LightSample {
   position: Triple;
   rgb: Triple;
+  /** Unit direction for a one-sided differential emitter. */
+  facing?: Triple;
+}
+/** Sample a rectangular area for diffuse baking. Full edge vectors define size and winding. */
+export function areaSamples(
+  centre: Triple,
+  u: Triple,
+  v: Triple,
+  radiance: Triple,
+  steps = 4,
+): LightSample[] {
+  const axis: Triple = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const area = Math.hypot(...axis);
+  if (
+    !Number.isInteger(steps) ||
+    steps < 1 ||
+    steps > 64 ||
+    !(area > 0) ||
+    ![area, ...centre, ...radiance].every(Number.isFinite) ||
+    radiance.some((x) => x < 0)
+  )
+    throw RangeError('Invalid emitter');
+  return Array.from({ length: steps ** 2 }, (_, i) => ({
+    position: centre.map(
+      (x, k) =>
+        x + u[k] * (((i % steps) + 0.5) / steps - 0.5) + v[k] * ((Math.floor(i / steps) + 0.5) / steps - 0.5),
+    ) as Triple,
+    rgb: radiance.map((x) => (x * area) / steps ** 2) as Triple,
+    facing: axis.map((x) => x / area) as Triple,
+  }));
 }
 /** Bake local-space diffuse irradiance. Visibility can include baked occlusion or contact shadows. */
 export function bakeLighting(
@@ -179,7 +209,11 @@ export function bakeLighting(
   if (
     !g.normal ||
     g.normal.length !== g.position.length ||
-    lights.some((l) => ![...l.position, ...l.rgb].every(Number.isFinite))
+    lights.some(
+      (l) =>
+        ![...l.position, ...l.rgb].every(Number.isFinite) ||
+        (l.facing && !(Math.abs(Math.hypot(...l.facing) - 1) < 1e-5)),
+    )
   )
     throw RangeError('Expected vertex normals and finite lights');
   const colour = new Float32Array(g.position.length);
@@ -188,10 +222,14 @@ export function bakeLighting(
     for (const light of lights) {
       const d = light.position.map((v, k) => v - p[k]),
         r = Math.max(0.001, Math.hypot(...d));
+      const emission = light.facing
+        ? Math.max(0, -d.reduce((s, x, k) => s + x * light.facing![k], 0) / r)
+        : 1;
       const visible = visibility(p, light.position);
       if (!(visible >= 0 && visible <= 1)) throw RangeError('Invalid visibility');
       const factor =
-        (visible *
+        (emission *
+          visible *
           Math.max(
             0,
             d.reduce((s, v, k) => s + g.normal![i + k] * v, 0),
@@ -285,7 +323,7 @@ export function lightGrid(lights: (LightSample & { range: number })[], cell: num
 }
 
 /** Single-part uncompressed OpenEXR scanlines. Only full-resolution HALF and FLOAT channels are accepted. */
-export function readEXR(bytes: Uint8Array): Radiance {
+function exrHeader(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let pos = 0;
   function word() {
@@ -304,7 +342,7 @@ export function readEXR(bytes: Uint8Array): Radiance {
   let width = 0,
     height = 0,
     yMin = 0,
-    raw = false;
+    compression = -1;
   const seen = new Set<string>();
   for (;;) {
     const key = name();
@@ -315,7 +353,7 @@ export function readEXR(bytes: Uint8Array): Radiance {
     if (length < 0 || end > bytes.length || seen.has(key) || seen.size > 1024)
       throw Error('Invalid EXR attribute');
     seen.add(key);
-    if (key === 'compression') raw = type === 'compression' && length === 1 && bytes[pos] === 0;
+    if (key === 'compression') compression = type === 'compression' && length === 1 ? bytes[pos] : -1;
     if (key === 'dataWindow' && type === 'box2i' && length === 16) {
       const xMin = word();
       yMin = word();
@@ -343,47 +381,112 @@ export function readEXR(bytes: Uint8Array): Radiance {
     pos = end;
   }
   if (
-    !raw ||
+    ![0, 2, 3].includes(compression) ||
     width < 1 ||
     height < 1 ||
     width * height > 16777216 ||
     height > 65536 ||
     !['R', 'G', 'B'].every((key) => channels.some((c) => c.key === key))
   )
-    throw Error('Expected uncompressed RGB EXR');
+    throw Error('Expected raw or ZIP RGB EXR');
   const table = pos,
     rowBytes = width * channels.reduce((s, c) => s + (c.type === 1 ? 2 : 4), 0);
-  if (table + height * (8 + 8 + rowBytes) > bytes.length) throw Error('Truncated EXR');
+  const lines = compression === 3 ? 16 : 1,
+    count = Math.ceil(height / lines);
+  if (table + count * 16 > bytes.length || rowBytes * lines > 67108864)
+    throw Error('Truncated or oversized EXR');
   const rgb = new Float32Array(width * height * 3),
     rows = new Set<number>();
-  for (let row = 0; row < height; row++) {
-    pos = Number(view.getBigUint64(table + 8 * row, true));
-    if (pos < table + 8 * height || pos + 8 + rowBytes > bytes.length) throw Error('Invalid scan offset');
-    const y = word() - yMin;
-    if (y < 0 || y >= height || rows.has(y) || word() !== rowBytes) throw Error('Invalid EXR scanline');
-    rows.add(y);
-    for (const { key, type } of channels) {
-      const index = ['R', 'G', 'B'].indexOf(key);
-      for (let x = 0; x < width; x++) {
-        let v: number;
-        if (type === 1) {
-          const h = view.getUint16(pos, true);
-          pos += 2;
-          const e = (h >> 10) & 31,
-            m = h & 1023;
-          if (e === 31) throw Error('Non-finite half float');
-          v = (h & 32768 ? -1 : 1) * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15));
-        } else {
-          v = view.getFloat32(pos, true);
-          pos += 4;
+  function* chunks() {
+    for (let row = 0; row < count; row++) {
+      pos = Number(view.getBigUint64(table + 8 * row, true));
+      if (pos < table + 8 * count || pos + 8 > bytes.length) throw Error('Invalid scan offset');
+      const y = word() - yMin,
+        size = word(),
+        n = Math.min(lines, height - y),
+        expected = n * rowBytes;
+      if (
+        y < 0 ||
+        y >= height ||
+        y % lines ||
+        rows.has(y) ||
+        size <= 0 ||
+        size > expected ||
+        pos + size > bytes.length ||
+        (!compression && size !== expected)
+      )
+        throw Error('Invalid EXR scanline');
+      rows.add(y);
+      yield { y, n, expected, data: bytes.subarray(pos, pos + size) };
+    }
+  }
+  function decode(data: Uint8Array, start: number, n: number) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    let pos = 0;
+    for (let y = start; y < start + n; y++) {
+      for (const { key, type } of channels) {
+        const index = ['R', 'G', 'B'].indexOf(key);
+        for (let x = 0; x < width; x++) {
+          let v: number;
+          if (type === 1) {
+            const h = view.getUint16(pos, true);
+            pos += 2;
+            const e = (h >> 10) & 31,
+              m = h & 1023;
+            if (e === 31) throw Error('Non-finite half float');
+            v = (h & 32768 ? -1 : 1) * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15));
+          } else {
+            v = view.getFloat32(pos, true);
+            pos += 4;
+          }
+          if (!Number.isFinite(v)) throw Error('Non-finite channel');
+          if (index !== -1) rgb[(y * width + x) * 3 + index] = Math.max(0, v);
         }
-        if (!Number.isFinite(v)) throw Error('Non-finite channel');
-        if (index !== -1) rgb[(y * width + x) * 3 + index] = Math.max(0, v);
       }
     }
   }
-  return { width, height, rgb };
+  return { chunks, decode, compression, map: { width, height, rgb } };
 }
+/** Synchronous reader for uncompressed scanlines. */
+export function readEXR(bytes: Uint8Array): Radiance {
+  const h = exrHeader(bytes);
+  if (h.compression) throw Error('Use readEXRAsync for ZIP compression');
+  for (const chunk of h.chunks()) h.decode(chunk.data, chunk.y, chunk.n);
+  return h.map;
+}
+/** Decode raw, ZIPS (one row) or ZIP (sixteen rows) with bounded native inflation. */
+export async function readEXRAsync(bytes: Uint8Array): Promise<Radiance> {
+  const h = exrHeader(bytes);
+  for (const { data, y, n, expected } of h.chunks()) {
+    if (data.length === expected) {
+      h.decode(data, y, n);
+      continue;
+    }
+    const reader = new Blob([new Uint8Array(data)])
+      .stream()
+      .pipeThrough(new DecompressionStream('deflate'))
+      .getReader();
+    const packed = new Uint8Array(expected);
+    let offset = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.length > expected - offset) {
+        await reader.cancel();
+        throw Error('Oversized EXR block');
+      }
+      packed.set(value, offset);
+      offset += value.length;
+    }
+    if (offset !== expected) throw Error('Short EXR block');
+    for (let i = 1; i < expected; i++) packed[i] += packed[i - 1] - 128;
+    const raw = new Uint8Array(expected);
+    for (let i = 0; i < expected; i++) raw[i] = packed[(i >> 1) + (i % 2) * Math.ceil(expected / 2)];
+    h.decode(raw, y, n);
+  }
+  return h.map;
+}
+
 /** Sample a direction from a linear equirectangular reflection probe. Roughness selects the mip level. */
 export function reflectionProbe(map: Radiance) {
   const levels = prefilter(map);

@@ -65,6 +65,19 @@ try {
       const device = await adapter.requestDevice();
       try {
         const graph = m.starterGraph();
+        for (const kind of [
+          'subtract',
+          'minimum',
+          'maximum',
+          'invert',
+          'saturate',
+          'absolute',
+          'fraction',
+          'luminance',
+          'sampleUV',
+        ]) {
+          graph.nodes.push({ id: kind, kind, inputs: Array(m.sockets[kind]).fill('coord') });
+        }
         const module = device.createShaderModule({ code: m.shaderWGSL(graph) });
         const errors = (await module.getCompilationInfo()).messages.filter((e) => e.type === 'error');
         if (errors.length) throw Error(errors.map((e) => e.message).join(' '));
@@ -73,7 +86,10 @@ try {
           vertex: { module, entryPoint: 'vs' },
           fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
         });
-        const params = device.createBuffer({ size: 8, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        const params = device.createBuffer({
+          size: 8,
+          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
         device.queue.writeBuffer(params, 0, new Float32Array([0, 1]));
         const target = device.createTexture({
           size: [64, 64],
@@ -93,7 +109,20 @@ try {
           0,
           device.createBindGroup({
             layout: pipeline.getBindGroupLayout(0),
-            entries: [{ binding: 0, resource: { buffer: params } }],
+            entries: [
+              { binding: 0, resource: { buffer: params } },
+              {
+                binding: 1,
+                resource: device
+                  .createTexture({
+                    size: [1, 1],
+                    format: 'rgba8unorm',
+                    usage: GPUTextureUsage.TEXTURE_BINDING,
+                  })
+                  .createView(),
+              },
+              { binding: 2, resource: device.createSampler() },
+            ],
           }),
         );
         pass.draw(3);
@@ -124,6 +153,13 @@ try {
     if (sorted.join() !== '-2,-2,4,5,8') throw Error('GPU sorting failed ' + sorted);
     const k = await m.computeKernel(m.motionKernel(-2));
     try {
+      const state = k.simulation(new Float32Array([0, 0, 1, 3]));
+      const first = state.current?.buffer;
+      state.advance(1);
+      if (adapter && (!first || state.current.buffer === first)) throw Error('Expected GPU ping pong');
+      state.advance(0.5);
+      if ((await state.snapshot()).join() !== '1.5,1,1,0') throw Error('Simulation mismatch');
+      state.dispose();
       return { backend: k.backend, data: [...(await k.step(new Float32Array([0, 0, 1, 3]), 1))] };
     } finally {
       k.dispose();
@@ -138,8 +174,10 @@ try {
   await page.fill('#lens', '60');
   await page.click('#key');
   assert.equal(await page.locator('#keys button').count(), 4);
+  await page.check('#motion');
+  await page.selectOption('#overlay', 'snow');
   await page.click('#keep');
-  await page.waitForSelector('#reference:not([hidden])', { timeout: 10000 });
+  await page.waitForSelector('#reference:not([hidden])', { timeout: 30000 });
   await page.click('#record');
   await page.waitForTimeout(850);
   const downloaded = page.waitForEvent('download', { timeout: 12000 });

@@ -15,7 +15,11 @@ export function motionKernel(gravity = -9.81): Kernel {
     },
   };
 }
-export async function computeKernel(kernel: Kernel, gpu: AdapterProvider | undefined = globalThis.navigator?.gpu) {
+export async function computeKernel(
+  kernel: Kernel,
+  gpu: AdapterProvider | undefined = globalThis.navigator?.gpu,
+) {
+  const sessions = new Set<() => void>();
   let device: GPUDevice | undefined,
     pipeline: GPUComputePipeline | undefined,
     disposed = false;
@@ -56,6 +60,103 @@ fn run(v:vec4f,dt:f32,index:u32)->vec4f{${kernel.wgsl}}
   return {
     get backend() {
       return device ? 'webgpu' : 'cpu';
+    },
+    /** Keep state on one device between dispatches. Only snapshot() reads it back. */
+    simulation(initial: Float32Array) {
+      if (disposed) throw Error('Kernel disposed');
+      if (
+        !initial.length ||
+        initial.length % 4 ||
+        initial.length > 4194304 ||
+        !initial.every(Number.isFinite)
+      )
+        throw RangeError('Expected float4 records');
+      const d = device,
+        program = pipeline,
+        size = initial.byteLength;
+      const cpu = new Float32Array(initial);
+      let ended = false,
+        index = 0;
+      const buffers: GPUBuffer[] = [],
+        groups: GPUBindGroup[] = [];
+      function release() {
+        ended = true;
+        for (const buffer of buffers) buffer.destroy();
+        sessions.delete(release);
+      }
+      function check() {
+        if (ended || disposed) throw Error('Simulation disposed');
+        if (d && device !== d) throw Error('Device lost. Restart from the last snapshot');
+      }
+      if (d && program) {
+        try {
+          for (let i = 0; i < 2; i++)
+            buffers.push(
+              d.createBuffer({
+                size,
+                usage:
+                  GPUBufferUsage.STORAGE |
+                  GPUBufferUsage.VERTEX |
+                  GPUBufferUsage.COPY_SRC |
+                  GPUBufferUsage.COPY_DST,
+              }),
+            );
+          buffers.push(d.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+          d.queue.writeBuffer(buffers[0], 0, cpu);
+          for (let i = 0; i < 2; i++)
+            groups.push(
+              d.createBindGroup({
+                layout: program.getBindGroupLayout(0),
+                entries: [buffers[i], buffers[1 - i], buffers[2]].map((buffer, binding) => ({
+                  binding,
+                  resource: { buffer },
+                })),
+              }),
+            );
+        } catch (error) {
+          release();
+          throw error;
+        }
+      }
+      sessions.add(release);
+      return {
+        get current() {
+          check();
+          return d ? { device: d, buffer: buffers[index] } : undefined;
+        },
+        advance(dt: number) {
+          check();
+          if (!(dt >= 0 && Number.isFinite(Math.fround(dt)))) throw RangeError('Invalid time step');
+          if (!d || !program) {
+            for (let i = 0; i < cpu.length; i += 4) kernel.cpu(cpu.subarray(i, i + 4), dt, i / 4);
+            return;
+          }
+          d.queue.writeBuffer(buffers[2], 0, new Float32Array([dt]));
+          const encoder = d.createCommandEncoder(),
+            pass = encoder.beginComputePass();
+          pass.setPipeline(program);
+          pass.setBindGroup(0, groups[index]);
+          pass.dispatchWorkgroups(Math.ceil(size / 1024));
+          pass.end();
+          d.queue.submit([encoder.finish()]);
+          index = 1 - index;
+        },
+        async snapshot() {
+          check();
+          if (!d) return cpu.slice();
+          const read = d.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+          try {
+            const encoder = d.createCommandEncoder();
+            encoder.copyBufferToBuffer(buffers[index], 0, read, 0, size);
+            d.queue.submit([encoder.finish()]);
+            await read.mapAsync(GPUMapMode.READ);
+            return new Float32Array(read.getMappedRange().slice(0));
+          } finally {
+            read.destroy();
+          }
+        },
+        dispose: release,
+      };
     },
     async step(input: Float32Array, dt: number) {
       if (disposed) throw Error('Kernel disposed');
@@ -109,6 +210,7 @@ fn run(v:vec4f,dt:f32,index:u32)->vec4f{${kernel.wgsl}}
     },
     dispose() {
       disposed = true;
+      for (const release of sessions) release();
       device?.destroy();
       device = undefined;
       pipeline = undefined;
@@ -117,7 +219,10 @@ fn run(v:vec4f,dt:f32,index:u32)->vec4f{${kernel.wgsl}}
 }
 
 /** GPU bitonic sorting network for float keys. Pad to a power of two without losing duplicate keys. */
-export async function sortKeys(keys: Float32Array, gpu: AdapterProvider | undefined = globalThis.navigator?.gpu) {
+export async function sortKeys(
+  keys: Float32Array,
+  gpu: AdapterProvider | undefined = globalThis.navigator?.gpu,
+) {
   if (keys.length > 1048576 || !keys.every(Number.isFinite)) throw RangeError('Invalid keys');
   if (keys.length < 2) return keys.slice();
   let device: GPUDevice | undefined;

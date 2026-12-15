@@ -88,7 +88,7 @@ export function colourLUT(size: number, table: Float32Array): FramePass {
       }
       for (let c = 0; c < 3; c++) data[i + c] = rgb[c] * 255;
     }
-    return { ...frame, data };
+    return { width: frame.width, height: frame.height, data };
   };
 }
 /** Velocity in pixels per frame for each pixel. Zero velocities leave the background sharp. */
@@ -112,7 +112,7 @@ export function velocityBlur(velocity: Float32Array, samples = 5): FramePass {
       }
       for (let c = 0; c < 4; c++) data[i * 4 + c] = sum[c] / samples;
     }
-    return { ...frame, data };
+    return { width: frame.width, height: frame.height, data };
   };
 }
 export function heatHaze(pixels = 3, frequency = 0.05): FramePass {
@@ -127,7 +127,7 @@ export function heatHaze(pixels = 3, frequency = 0.05): FramePass {
         data.set(frame.data.subarray(src, src + 4), 4 * (y * width + x));
       }
     }
-    return { ...frame, data };
+    return { width: frame.width, height: frame.height, data };
   };
 }
 /** Average independent subpixel renders. The caller offsets the projection for each sample. */
@@ -174,7 +174,8 @@ export async function frames(
 /** Real-time recording at canvas resolution. Use frames() for deterministic offline export. */
 export function recordCanvas(canvas: HTMLCanvasElement, fps = 30) {
   if (!(fps > 0 && fps <= 120)) throw RangeError('Invalid frame rate');
-  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) throw Error('Use PNG export in this browser');
+  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream)
+    throw Error('Use PNG export in this browser');
   const stream = canvas.captureStream(fps);
   const close = () => stream.getTracks().forEach((t) => t.stop());
   try {
@@ -277,7 +278,7 @@ export function volumeFog(
       for (let c = 0; c < 3; c++)
         data[i * 4 + c] = data[i * 4 + c] * transmittance + 255 * tint[c] * (1 - transmittance);
     }
-    return { ...frame, data };
+    return { width: frame.width, height: frame.height, data };
   };
 }
 
@@ -314,7 +315,7 @@ export function depthOcclusion(depth: Float32Array, radius = 8, strength = 0.7, 
       }
       for (let k = 0; k < 3; k++) data[i * 4 + k] *= 1 - (strength * obscured) / 8;
     }
-    return { ...frame, data };
+    return { width: frame.width, height: frame.height, data };
   };
 }
 /** A seeded, recursively displaced lightning path for thickLine(). */
@@ -343,4 +344,91 @@ export function lightning(start: XYZ, end: XYZ, spread = 0.25, levels = 6, seed 
     spread *= 0.56;
   }
   return points.map(([x, y, z]) => ({ x, y, z }));
+}
+
+/** Deterministic screen-space particles for offline shots. Time is in seconds. */
+export function particleLayer(
+  kind: 'rain' | 'snow' | 'dust' | 'fire' | 'smoke' | 'sparks',
+  count = 150,
+  seed = 1,
+  wind = 0,
+): FramePass {
+  if (
+    !Number.isInteger(count) ||
+    count < 0 ||
+    count > 10000 ||
+    !Number.isSafeInteger(seed) ||
+    !Number.isFinite(wind)
+  )
+    throw RangeError('Invalid emitter');
+  function next() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const particles = Array.from({ length: count }, () => [next(), next(), next(), next()]);
+  const tint = {
+    rain: [142, 192, 238],
+    snow: [245, 249, 255],
+    dust: [255, 223, 168],
+    smoke: [94, 93, 102],
+    fire: [255, 106, 15],
+    sparks: [255, 192, 56],
+  }[kind];
+  const rate = { rain: 1.2, snow: 0.17, dust: 0.045, smoke: 0.23, fire: 0.85, sparks: 0.65 }[kind];
+  const local = ['fire', 'sparks', 'smoke'].includes(kind);
+  const wrap = (x: number) => x - Math.floor(x);
+  return ({ width, height, data }, time) => {
+    if (!Number.isFinite(time)) throw RangeError('Invalid effect time');
+    const out = data.slice();
+    for (const [u, v, s, q] of particles) {
+      const age = wrap(v + time * rate * (0.65 + s * 0.7)),
+        fade = Math.sin(age * Math.PI);
+      const x = local
+        ? 0.5 +
+          (u - 0.5) * (0.15 + age * (kind === 'sparks' ? 0.9 : 0.24)) +
+          age * wind +
+          0.035 * Math.sin(q * 6 + age * 7)
+        : wrap(u + wind * time + 0.025 * Math.sin(q * 6 + time));
+      const y = local
+        ? 1 - age * (0.35 + 0.55 * s) + (kind === 'sparks' ? age * age * 0.55 : 0)
+        : kind === 'dust'
+          ? 1 - age
+          : age;
+      const radius = Math.max(
+        1,
+        Math.min(
+          48,
+          height *
+            (kind === 'smoke' ? 0.02 + 0.08 * age : kind === 'fire' ? 0.035 * (1 - age) : 0.002) *
+            (1 + s),
+        ),
+      );
+      const length = kind === 'rain' ? Math.min(40, height * 0.03) : kind === 'sparks' ? 4 : 0;
+      const opacity = fade * { smoke: 0.09, fire: 0.45, rain: 0.4, snow: 0.86, sparks: 1, dust: 0.32 }[kind];
+      const cx = x * width,
+        cy = y * height;
+      for (
+        let j = Math.max(0, Math.floor(cy - radius - length));
+        j <= Math.min(height - 1, cy + radius);
+        j++
+      ) {
+        const dy = j - cy,
+          offset = cx + Math.max(-length, Math.min(0, dy)) * wind;
+        for (
+          let i = Math.max(0, Math.floor(offset - radius));
+          i <= Math.min(width - 1, offset + radius);
+          i++
+        ) {
+          const falloff = 1 - ((i - offset) ** 2 + Math.max(0, dy, -length - dy) ** 2) / radius ** 2;
+          if (falloff <= 0) continue;
+          const a = opacity * falloff * falloff,
+            k = (j * width + i) * 4;
+          for (let c = 0; c < 3; c++)
+            out[k + c] = out[k + c] * (kind === 'fire' || kind === 'sparks' ? 1 : 1 - a) + a * tint[c];
+          out[k + 3] += a * (255 - out[k + 3]);
+        }
+      }
+    }
+    return { width, height, data: out };
+  };
 }

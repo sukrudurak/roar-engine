@@ -1008,7 +1008,8 @@ const [x, y, z] = place();
 
 - `mergeMeshes` requires equal attribute layouts. `splitMesh` groups triangles by the number returned from a callback. Both create independent data. Apply transforms before combining meshes from different local coordinate systems.
 - `weld` uses spatial cells and matching attributes. `simplify` clusters vertices in cells and protects coincident vertices with different attributes. Inspect narrow features after reduction. The cell size is in model units.
-- `subdivide` shares edge midpoints and accepts a projection callback. `tessellate` subdivides the whole mesh until the longest edge meets the limit. These operations rebuild normals. Edit the static mesh before skinning.
+- `subdivide` shares edge midpoints and accepts a projection callback. `tessellate` subdivides the whole mesh until the longest edge meets the limit. These operations rebuild normals. For a skinned mesh, edit the bind pose. Each vertex needs four joint IDs and four non-negative weights totalling one. New midpoints combine matching joints and normalise the strongest four. Merge only meshes sharing a skeleton and bind space. The caller retains the skeleton. Decal clipping requires unskinned geometry.
+- Use `twist(mesh, radiansPerUnit, originY)` around Y or `bend(mesh, curvature, originY)` around Z. Both return a new geometry.
 - `decal` clips faces into an oriented box. `overlaps` tests two such boxes. Supply orthonormal axes and half sizes. `pointOctree` builds a snapshot for spherical queries.
 - `isoSurface` samples a field on the cube from −1 to 1 using six tetrahedra per cell. `cityBlocks` returns seeded building transforms for `setInstance`.
 
@@ -1023,9 +1024,10 @@ const panel = panelLight(scene, [0, 4, 1], 3, 2, 45);
 // Call panel.dispose() when the lights are no longer needed.
 ```
 
-- `readHDR` reads RGBE with −Y +X orientation. `readEXR` accepts uncompressed single-part RGB scanlines with half or full floats. Negative channels are clamped to zero. The linear data stays available to `prefilter` and `reflectionProbe`. The displayed sky uses an exposure-mapped canvas. Filtering uses weighted mip levels.
+- `readHDR` reads RGBE with −Y +X orientation. `readEXR` accepts uncompressed single-part RGB scanlines with half or full floats. For ZIP or ZIPS compression use `await readEXRAsync(bytes)` in a browser with DecompressionStream. Other compression modes remain unsupported. Negative channels are clamped to zero. The linear data stays available to `prefilter` and `reflectionProbe`. The displayed sky uses an exposure-mapped canvas. Filtering uses weighted mip levels.
 - `surfaceMaterial` offers satin, velvet, wax and glass starting points for native materials. The panel approximates a horizontal rectangular source with four of the eight point-light slots.
 - Use `lightGrid` for spatial queries. `probeGrid` interpolates supplied RGB samples. Rebuild both when the input lights move. They do not change the renderer's light limit.
+- `areaSamples(centre, u, v, radiance, steps)` supplies a one-sided rectangular emitter to `bakeLighting`. The full edge vectors define its area and the cross product gives the emitting direction. The default grid uses 16 shadow rays per vertex.
 - `bakeLighting` outputs linear vertex colours. Assign them to a mesh with vertex colours enabled. Supply `shadowVisibility(root)` for static triangle occlusion, using world coordinates for vertices and lights. Instanced meshes are excluded from ray picking.
 - `shadowCascades` rasterises static triangles into CPU depth maps around an anchor. Use the returned visibility sampler in a directional lighting bake. Rebuild it after moving the anchor or geometry. The real-time renderer retains its existing shadow pass.
 
@@ -1041,7 +1043,7 @@ view.draw(0, 1);
 // Draw again with elapsed seconds when animating. Release with view.dispose().
 ```
 
-Drag node headers to arrange the graph. Change the input menus to connect nodes. Choose the final node in **Output**. Graph files store nodes and positions. Load the texture image separately. Custom GLSL edits affect the preview until the next graph edit. Only compile trusted shader code.
+Drag node headers to arrange the graph. Change the input menus to connect nodes. Choose the final node in **Output**. Use sampleUV for transformed coordinates. Subtract, minimum, maximum, invert, saturate, absolute, fraction and luminance work on RGB vectors. Graph files store nodes and positions. Load the texture image separately. Custom GLSL edits affect the preview until the next graph edit. Only compile trusted shader code.
 
 `shaderSource` produces a full-screen GLSL pair. `shaderWGSL` generates a WebGPU module with entry points `vs` and `fs`. Group zero contains time and amount in a two-float uniform. Graphs with an image also use texture and sampler bindings 1 and 2. The preview uses a WebGL 2 canvas as a texture source. It does not override the main mesh vertex pipeline.
 
@@ -1057,7 +1059,7 @@ try {
 }
 ```
 
-Each record holds X, Y and their two velocities. Custom kernels provide a WGSL function body and a CPU callback. The CPU path runs when the adapter is unavailable. Compilation errors are reported. Each step reads back the output. `waveDeformer` samples a static mesh from its original pose. `sortKeys` sorts finite floats with a bitonic network on WebGPU or a local sort on the CPU.
+Each record holds X, Y and their two velocities. Custom kernels provide a WGSL function body and a CPU callback. The CPU path runs when the adapter is unavailable. Compilation errors are reported. The ordinary step method reads back the output. For repeated simulation create `const state = kernel.simulation(initial)` then call `state.advance(dt)` each frame. On WebGPU, bind the latest `state.current.buffer` for drawing on `state.current.device`. The buffer alternates each step. Use `await state.snapshot()` for an independent CPU copy and `state.dispose()` when done. On device loss restart from a saved snapshot. The CPU fallback has no current GPU buffer. `waveDeformer` samples a static mesh from its original pose. `sortKeys` sorts finite floats with a bitonic network on WebGPU or a local sort on the CPU.
 
 ### 8A–8C · Cinematic frames
 
@@ -1074,7 +1076,9 @@ scene.camera.lens(pose.lens);
 
 Use `recordCanvas` for real-time recording where supported. Actual frame delivery depends on the browser. Use `game.renderFrames` for deterministic game capture or `frames` for a custom canvas and asynchronous PNG writer.
 
-`pipeline` composes CPU image passes. `colourLUT` expects a red-fastest RGB cube. `volumeFog` and `depthOcclusion` require a linear depth array. `velocityBlur` and `temporalResolve` accept application-supplied pixel motion. Reset temporal history after a cut. `supersample` requires a callback that renders independent projection offsets. These offline passes do not automatically extract scene motion or depth. Use `lightning` with `thickLine` for a seeded bolt.
+`pipeline` composes CPU image passes. `colourLUT` expects a red-fastest RGB cube. `volumeFog` and `depthOcclusion` require a linear depth array. `velocityBlur` and `temporalResolve` accept application-supplied pixel motion. Reset temporal history after a cut. `supersample` requires a callback that renders independent projection offsets. To generate both fields automatically, create `const pass = motionPass(width, height)` once. Call `pass.capture(scene)` once per frame for depth and velocity or use `pass.process(scene, pixels)` to apply both occlusion and motion blur. Call `pass.reset()` on a cut. This CPU pass uses perspective cameras, opaque rigid meshes and instances. It excludes skeletal and transparent meshes and ignores cutout masks, winding and vertex shader displacement. Use stable instance indices between frames.
+
+Shot Studio applies these effects to Keep frame and Save PNG. Motion uses the preceding camera track frame. The six deterministic `particleLayer` overlays use seconds and screen coordinates. Real-time recordings use the original canvas without these offline effects. Use `lightning` with `thickLine` for a seeded bolt.
 
 ### Verification
 
