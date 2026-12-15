@@ -181,6 +181,19 @@ export function validateProject(p: unknown): Issue[] {
       if (!str(o.name, 200)) err(ow, 'The name must be text.');
       if (!(three ? KINDS_3D : KINDS_2D).includes(o.kind)) { err(ow, `"${String(o.kind).slice(0, 20)}" is not a kind of ${three ? '3D' : '2D'} object.`); continue; }
       for (const k of ['x', 'y'] as const) if (o[k] === undefined || o[k] === null) err(ow, `${k} is missing (every object needs x and y).`);
+      if (o.ormAsset !== undefined) {
+        if (!str(o.ormAsset, 200)) err(ow, 'The ORM asset must be an image ID.');
+        else if (assetById.get(o.ormAsset)?.type !== 'image') add('missing', ow, 'The ORM image is missing.');
+      }
+      if (o.shaderGraph !== undefined) {
+        const graph = o.shaderGraph;
+        if (!isObj(graph) || !str(graph.output, 200) || !Array.isArray(graph.nodes) ||
+          !graph.nodes.length || graph.nodes.length > 128 ||
+          graph.nodes.some((n: unknown) => !isObj(n) || !str(n.id, 200) || !str(n.kind, 32) ||
+            !Array.isArray(n.inputs) || n.inputs.length > 3 || n.inputs.some((id: unknown) => !str(id, 200)) ||
+            (n.value !== undefined && (!Array.isArray(n.value) || n.value.length !== 3 || !n.value.every(num)))) ||
+          !graph.nodes.some((n: {id:string}) => n.id === graph.output)) err(ow, 'Invalid shader graph.');
+      }
       if (three && o.z === undefined) warn(ow, 'z is missing, so 0 is used.');
       for (const [k, [lo, hi]] of Object.entries(NUMBERS)) {
         const v = o[k];

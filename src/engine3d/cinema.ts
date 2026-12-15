@@ -432,3 +432,125 @@ export function particleLayer(
     return { width, height, data: out };
   };
 }
+
+/** Ray march a camera-space volume, clipped by linear depth at opaque surfaces. */
+export function atmosphere(
+  kind: 'cloud' | 'smoke' | 'fire',
+  depth: Float32Array,
+  near = 1,
+  far = 8,
+  steps = 12,
+): FramePass {
+  if (
+    !Number.isInteger(steps) ||
+    steps < 1 ||
+    steps > 64 ||
+    !(near >= 0 && far > near && Number.isFinite(far))
+  )
+    throw RangeError('Invalid volume interval');
+  const cloud = kind === 'cloud',
+    fire = kind === 'fire';
+  return ({ width, height, data }, time) => {
+    if (
+      depth.length !== width * height ||
+      !Number.isFinite(time) ||
+      depth.some((v) => !(v >= 0 && Number.isFinite(v)))
+    )
+      throw RangeError('Invalid depth or time');
+    const pixels = data.slice(),
+      dz = (far - near) / steps;
+    for (let i = 0; i < depth.length; i++) {
+      const limit = Math.min(depth[i], far);
+      if (limit <= near) continue;
+      const u = ((((i % width) + 0.5) / width - 0.5) * width) / height,
+        y = 1 - (Math.floor(i / width) + 0.5) / height;
+      if (cloud && y < 0.45) continue;
+      let trans = 1,
+        r = 0,
+        g = 0,
+        b = 0;
+      for (let j = 0; j < steps && trans > 0.005; j++) {
+        const start = near + j * dz;
+        if (start >= limit) break;
+        const length = Math.min(limit - start, dz),
+          z = (start + length * 0.5 - near) / (far - near);
+        const x = u * (0.6 + z) + 0.045 * Math.sin(9 * y - 2 * time + 5 * z);
+        const a = cloud ? y - 0.72 : y;
+        const radius = cloud ? 0.25 : fire ? 0.24 - 0.18 * y : 0.12 + 0.26 * y;
+        const shape = 1 - (cloud ? a * a : x * x) / radius ** 2 - (z - 0.5) ** 2 * 4;
+        if (shape <= 0) continue;
+        const drift = cloud ? x - time * 0.08 : y - time * (fire ? 0.8 : 0.23);
+        const turbulence =
+          0.55 +
+          0.25 * Math.sin(21 * drift + 11 * z + Math.sin(x * 19 + y * 23)) +
+          0.2 * Math.cos(32 * x + 9 * y + 27 * z - time);
+        const density =
+          Math.max(0, shape * turbulence - (cloud ? 0.19 : 0.075)) *
+          (cloud ? 2 : fire ? 4 : 1.4) *
+          (cloud ? 1 : 1 - y);
+        const alpha = 1 - Math.exp(-density * length),
+          weight = trans * alpha;
+        const light = cloud ? 0.6 + 0.35 * y : 0.25 + 0.25 * turbulence;
+        r += weight * (fire ? 1 : light);
+        g += weight * (fire ? 0.18 + 0.76 * (1 - y) * turbulence : light);
+        b += weight * (fire ? 0.18 * (1 - y) : light + 0.04);
+        trans *= 1 - alpha;
+      }
+      const k = i * 4;
+      pixels[k] = data[k] * trans + 255 * r;
+      pixels[k + 1] = data[k + 1] * trans + 255 * g;
+      pixels[k + 2] = data[k + 2] * trans + 255 * b;
+      pixels[k + 3] = data[k + 3] * trans + 255 * (1 - trans);
+    }
+    return { width, height, data: pixels };
+  };
+}
+
+/** Short screen-space shadow rays towards a directional light, in view coordinates (+Z away). */
+export function contactShadows(
+  depth: Float32Array,
+  light: XYZ,
+  verticalFov: number,
+  reach = 0.5,
+  strength = 0.6,
+): FramePass {
+  const mag = Math.hypot(...light);
+  if (!(
+    mag > 0 &&
+    Number.isFinite(mag) &&
+    verticalFov > 0 &&
+    verticalFov < 180 &&
+    reach > 0 &&
+    Number.isFinite(reach) &&
+    strength >= 0 &&
+    strength <= 1
+  ))
+    throw RangeError('Invalid light ray');
+  const [dx, dy, dz] = light.map((x) => (x * reach) / mag);
+  return ({ width, height, data }) => {
+    if (depth.length !== width * height || depth.some((v) => v < 0 || !Number.isFinite(v)))
+      throw RangeError('Invalid depth');
+    const pixels = data.slice(),
+      f = height / (2 * Math.tan((verticalFov * Math.PI) / 360));
+    for (let i = 0; i < depth.length; i++) {
+      const x = i % width,
+        y = Math.floor(i / width),
+        z = depth[i];
+      for (let j = 1; j <= 12; j++) {
+        const t = j / 12,
+          d = z + dz * t;
+        if (d <= 0) break;
+        const u = Math.floor(width * 0.5 + ((x + 0.5 - width * 0.5) * z + dx * t * f) / d),
+          v = Math.floor(height * 0.5 + ((y + 0.5 - height * 0.5) * z - dy * t * f) / d);
+        if (u < 0 || u >= width || v < 0 || v >= height) break;
+        if (v === y && u === x) continue;
+        const gap = d - depth[v * width + u];
+        if (gap > reach * 0.01 && gap < reach * 0.25) {
+          for (let c = 0; c < 3; c++) pixels[i * 4 + c] *= 1 - strength * (1 - t * t);
+          break;
+        }
+      }
+    }
+    return { width, height, data: pixels };
+  };
+}

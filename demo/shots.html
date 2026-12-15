@@ -191,7 +191,7 @@
         </p>
         <div class="bar"><button id="key">Set key</button><button id="remove">Remove</button></div>
         <p id="status" role="status">Choose a frame and edit the camera. Set key saves the pose.</p>
-        <h2>STILL EFFECTS</h2>
+        <h2>STILL AND EXPORT EFFECTS</h2>
         <label><input id="motion" type="checkbox" /> Occlusion and motion blur</label>
         <p>
           <label
@@ -207,6 +207,29 @@
             </select></label
           >
         </p>
+        <label
+          >Volume
+          <select id="volume">
+            <option value="">None</option>
+            <option>cloud</option>
+            <option>fire</option>
+            <option>smoke</option>
+          </select></label
+        >
+        <label><input type="checkbox" id="contacts" /> Contact shadows</label>
+        <h2>OFFLINE VIDEO</h2>
+        <label>From <input type="number" min="0" max="240" id="fromFrame" value="0" /></label>
+        <label>Through <input type="number" min="0" max="240" id="toFrame" value="240" /></label>
+        <label
+          >Size
+          <select id="movieWidth">
+            <option value="640">360p</option>
+            <option value="1280">720p</option>
+            <option value="1920" selected>1080p</option>
+          </select></label
+        >
+        <p><button id="exportMovie">Export with effects</button></p>
+        <small>Silent WebM · 30 fps · Record video captures the live stage without offline effects.</small>
         <h2>COMPARE</h2>
         <button id="keep">Keep frame</button> <button id="still">Save PNG</button
         ><img id="reference" hidden alt="Reference frame" />

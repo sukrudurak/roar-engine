@@ -17,7 +17,7 @@ export interface ViewCallbacks {
 }
 
 /** What makes an object need building again (anything else is just moved). */
-const buildKey = (o: ProjectObject) => JSON.stringify([o.kind, o.asset, o.width, o.height, o.depth, o.radius, o.color, o.metal, o.rough, o.alpha, o.animation, o.text, o.light, o.particles]);
+const buildKey = (o: ProjectObject) => JSON.stringify([o.kind, o.asset, o.width, o.height, o.depth, o.radius, o.color, o.metal, o.ormAsset, o.shaderGraph, o.rough, o.alpha, o.animation, o.text, o.light, o.particles]);
 /** Lights and particles cannot be clicked, so the edit view shows a marker for them (not in the game). */
 const MARKED = new Set(['light', 'particles']);
 const worldKey = (p: RoarProject, s: ProjectScene) => JSON.stringify([s.id, s.sky ?? null, s.background ?? '', p.game.background]);

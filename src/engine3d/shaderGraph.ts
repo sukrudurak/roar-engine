@@ -155,13 +155,7 @@ in vec2 uv;
 uniform float seconds, amount;
 uniform sampler2D picture;
 out vec4 result;
-float hash(vec2 p){return fract(sin(dot(floor(p*50.),vec2(12.9898,78.233)))*43758.5453);}
-vec3 previewLight(vec2 p){
- vec2 q=p*2.-1.;float r=dot(q,q);
- vec3 n=vec3(q,sqrt(max(0.,1.-r)));
- return vec3(r>1.?0.:.17+.83*max(dot(n,normalize(vec3(-.5,.7,.65))),0.));
-}
-void main(){
+${glFunctions}void main(){
 ${lines.join('\n')}
 result=vec4(${output},1.);
 }`,
@@ -286,15 +280,84 @@ struct Vertex { @builtin(position) position:vec4f, @location(0) uv:vec2f }
 @group(0) @binding(0) var<uniform> settings:vec2f;
 @group(0) @binding(1) var picture:texture_2d<f32>;
 @group(0) @binding(2) var filtering:sampler;
-fn hash(p:vec2f)->f32{return fract(sin(dot(floor(p*50.),vec2f(12.9898,78.233)))*43758.5453);}
+${gpuFunctions}@fragment fn fs(input:Vertex)->@location(0) vec4f{
+ let uv=input.uv;let seconds=settings.x;let amount=settings.y;
+ ${lines.join('\n')}
+ return vec4f(${output},1.);
+}`;
+}
+
+const glFunctions = `float hash(vec2 p){return fract(sin(dot(floor(p*50.),vec2(12.9898,78.233)))*43758.5453);}
+vec3 previewLight(vec2 p){
+ vec2 q=p*2.-1.;float r=dot(q,q);
+ vec3 n=vec3(q,sqrt(max(0.,1.-r)));
+ return vec3(r>1.?0.:.17+.83*max(dot(n,normalize(vec3(-.5,.7,.65))),0.));
+}
+`;
+
+const gpuFunctions = `fn hash(p:vec2f)->f32{return fract(sin(dot(floor(p*50.),vec2f(12.9898,78.233)))*43758.5453);}
 fn previewLight(p:vec2f)->vec3f{
  let q=p*2.-1.;let r=dot(q,q);
  let n=vec3f(q,sqrt(max(0.,1.-r)));
  return vec3f(select(.17+.83*max(dot(n,normalize(vec3f(-.5,.7,.65))),0.),0.,r>1.));
 }
-@fragment fn fs(input:Vertex)->@location(0) vec4f{
- let uv=input.uv;let seconds=settings.x;let amount=settings.y;
- ${lines.join('\n')}
- return vec4f(${output},1.);
-}`;
+`;
+
+/** Trusted mesh hooks execute before skinning and before physical shading.
+ * Vertex snippets receive pos and nor. Surface snippets receive base and interpolated mesh data. */
+export function meshShader(
+  gl: ShaderPair,
+  gpu: ShaderPair,
+  functions = { gl: '', gpu: '' },
+): import('./scene').MeshShader {
+  const parts = [gl.vertex, gl.fragment, gpu.vertex, gpu.fragment, functions.gl, functions.gpu];
+  if (parts.some((s) => typeof s !== 'string' || s.length > 65536)) throw RangeError('Invalid mesh shader');
+  const [gv, gf, wv, wf, g, w] = parts;
+  const patch = (vertex: string, surface: string, helpers: string) => {
+    let input: string, code: string;
+    return (source: string) => {
+      if (source !== input) {
+        input = source;
+        code = source
+          .replace('/*roarVertex*/', () => vertex)
+          .replace('/*roarFunctions*/', () => helpers)
+          .replace('/*roarSurface*/', () => surface);
+      }
+      return code;
+    };
+  };
+  return {
+    key: 'mesh' + JSON.stringify(parts),
+    vertex: patch(gv, '', ''),
+    fragment: patch('', gf, 'uniform float roarSeconds;\n' + g),
+    webgpu: patch(wv, wf, w),
+  };
+}
+
+/** Multiply the standard material colour by the graph result using the mesh UVs and renderer clock. */
+export function graphMaterial(graph: ShaderGraph, amount = 1) {
+  if (!Number.isFinite(amount) || Math.abs(amount) > 1e5) throw RangeError('Invalid parameter');
+  const gl = emit(graph, false),
+    gpu = emit(graph, true);
+  const parameter = amount.toFixed(7);
+  const lines = (src: string[]) =>
+    src
+      .join('\n')
+      .replace(/\bpicture\b/g, 'map')
+      .replace(/\bfiltering\b/g, 'mapSampler');
+  return meshShader(
+    {
+      vertex: '',
+      fragment: `{vec2 uv=vUv.xy;float seconds=roarSeconds;float amount=${parameter};
+ ${gl.lines.join('\n').replace(/\bpicture\b/g, 'uMap')}
+ base.rgb*=${gl.output};}`,
+    },
+    {
+      vertex: '',
+      fragment: `{let uv=o.uv.xy;let seconds=F.hemiGround.w;let amount=${parameter};
+ ${lines(gpu.lines)}
+ base=vec4f(base.rgb*${gpu.output},base.a);}`,
+    },
+    { gl: glFunctions, gpu: gpuFunctions },
+  );
 }

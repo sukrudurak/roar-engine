@@ -18,14 +18,16 @@ export function motionKernel(gravity = -9.81): Kernel {
 export async function computeKernel(
   kernel: Kernel,
   gpu: AdapterProvider | undefined = globalThis.navigator?.gpu,
+  sharedDevice?: object,
 ) {
   const sessions = new Set<() => void>();
   let device: GPUDevice | undefined,
     pipeline: GPUComputePipeline | undefined,
     disposed = false;
   try {
-    const adapter = gpu && (await (gpu as GPU).requestAdapter());
-    if (adapter) device = await adapter.requestDevice();
+    const adapter = !sharedDevice && gpu && (await (gpu as GPU).requestAdapter());
+    if (sharedDevice) device = sharedDevice as GPUDevice;
+    else if (adapter) device = await adapter.requestDevice();
   } catch {
     /* adapter access denied */
   }
@@ -53,7 +55,7 @@ fn run(v:vec4f,dt:f32,index:u32)->vec4f{${kernel.wgsl}}
         compute: { module, entryPoint: 'main' },
       });
     } catch (e) {
-      active.destroy();
+      if (!sharedDevice) active.destroy();
       throw e;
     }
   }
@@ -120,7 +122,7 @@ fn run(v:vec4f,dt:f32,index:u32)->vec4f{${kernel.wgsl}}
       }
       sessions.add(release);
       return {
-        get current() {
+        get current(): { device: object; buffer: object } | undefined {
           check();
           return d ? { device: d, buffer: buffers[index] } : undefined;
         },
@@ -211,7 +213,7 @@ fn run(v:vec4f,dt:f32,index:u32)->vec4f{${kernel.wgsl}}
     dispose() {
       disposed = true;
       for (const release of sessions) release();
-      device?.destroy();
+      if (!sharedDevice) device?.destroy();
       device = undefined;
       pipeline = undefined;
     },
@@ -320,6 +322,58 @@ export async function waveDeformer(g: Geometry, amplitude = 0.1, frequency = 3, 
     async sample(seconds: number) {
       const result = await kernel.step(records, seconds);
       return deform(g, (_, i) => ({ x: result[i * 4], y: result[i * 4 + 1], z: result[i * 4 + 2] }));
+    },
+  };
+}
+
+/** Run a float4 kernel directly on a standard mesh. XYZ are local positions and W is user state.
+ * Use a dedicated geometry for the CPU fallback. Restores the original pose on disposal. */
+export async function animateMesh(renderer: object, mesh: import('./scene').Mesh, kernel: Kernel) {
+  const r = renderer as { computeDevice?: GPUDevice; animatedPositions?: WeakMap<object, GPUBuffer> };
+  const g = mesh.geometry;
+  if (
+    !g ||
+    g.joints ||
+    mesh.material?.kind !== 'standard' ||
+    !Number.isInteger(g.vertexCount) ||
+    g.vertexCount < 1 ||
+    g.vertexCount > 1048576 ||
+    !g.position.every(Number.isFinite)
+  )
+    throw RangeError('Expected a finite rigid standard mesh');
+  const initial = new Float32Array(g.vertexCount * 4),
+    original = g.position.slice();
+  for (let i = 0; i < g.vertexCount; i++) initial.set(original.subarray(3 * i, 3 * i + 3), 4 * i);
+  const device = r.animatedPositions ? r.computeDevice : undefined;
+  const runner = await computeKernel(kernel, { requestAdapter: async () => null }, device);
+  const simulation = runner.simulation(initial);
+  let disposed = false;
+  const restore = () => {
+    g.position.set(original);
+    g.computeBounds();
+    g.version++;
+  };
+  return {
+    backend: runner.backend,
+    async advance(dt: number) {
+      if (disposed) throw Error('Animation disposed');
+      simulation.advance(dt);
+      const state = simulation.current;
+      if (state) r.animatedPositions!.set(mesh, state.buffer as GPUBuffer);
+      else {
+        const data = await simulation.snapshot();
+        if (disposed) return;
+        for (let i = 0; i < g.vertexCount; i++) g.position.set(data.subarray(4 * i, 4 * i + 3), 3 * i);
+        g.computeBounds();
+        g.version++;
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (device) r.animatedPositions!.delete(mesh);
+      else restore();
+      runner.dispose();
     },
   };
 }

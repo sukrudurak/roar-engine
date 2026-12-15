@@ -16,7 +16,7 @@ import {
 import { ORDER, GRADES, type PostOptions } from '../postinfo';
 import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
 
-const FRAME_SIZE = 880;
+const FRAME_SIZE = 880 + 32 * MAX_POINT;
 const DRAW_STRIDE = 256;
 const DRAW_SIZE = 256;
 const SAMPLES = 4;
@@ -83,6 +83,9 @@ export class GpuRenderer {
   private pipeLayout: GPUPipelineLayout;
   private pipelines = new Map<string, GPURenderPipeline>();
   private modules = new Map<string, GPUShaderModule>();
+  /** @internal Float4 positions from a compute kernel on this device. */
+  readonly animatedPositions = new WeakMap<Mesh, GPUBuffer>();
+  get computeDevice() { return this.device; }
   private geos = new WeakMap<object, GpuGeo>();
   private texs = new WeakMap<Texture, GpuTex>();
   private bones = new WeakMap<SkinnedMesh, GPUBuffer>();
@@ -90,6 +93,7 @@ export class GpuRenderer {
   private white: GpuTex;
   private samplers = new Map<string, GPUSampler>();
   private shadowTex?: GPUTexture;
+  private cascades = false;
   private shadowSize = 0;
   private dummyShadow: GPUTexture;
   private compareSampler: GPUSampler;
@@ -147,6 +151,7 @@ export class GpuRenderer {
         { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       ] }),
       mip: d.createBindGroupLayout({ entries: [
@@ -236,6 +241,7 @@ export class GpuRenderer {
     const shadowLight = this.shadows ? L.dirs.find((l) => l.castShadow) : undefined;
     const bulb = this.shadows ? L.pts.slice(0, MAX_POINT).find((l) => l.castShadow) : undefined;
     const bulbFar = bulb ? (bulb.range > 0 ? bulb.range : 50) : 1;
+    this.cascades = !!shadowLight?.shadow.cascades;
     const frame = this.frameData(scene, camera, L, shadowLight, env?.maxLod ?? 0, bulb, bulbFar);
     d.queue.writeBuffer(this.frameBuf, 0, frame);
 
@@ -260,12 +266,16 @@ export class GpuRenderer {
       // The frame group samples the shadow pictures, so shadow passes use one with stand-ins.
       const pass = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
       pass.setBindGroup(0, this.frameGroupFor(this.frameBuf, this.dummyShadow, envTex, this.dummyCube));
-      for (const m of L.meshes) {
-        if (!m.castShadow) continue;
-        const geo = this.gpuGeo(m.geometry, m instanceof InstancedMesh ? m : undefined);
-        pass.setPipeline(this.pipeline('depth', m, geo, true));
-        this.bindDraw(pass, m, slot.get(m)!);
-        this.drawGeo(pass, m, geo, false);
+      const tile = this.cascades ? this.shadowSize / 2 : this.shadowSize;
+      for (let level = 0; level < (this.cascades ? 4 : 1); level++) {
+        pass.setViewport((level % 2) * tile, (level >> 1) * tile, tile, tile, 0, 1);
+        for (const m of L.meshes) {
+          if (!m.castShadow) continue;
+          const geo = this.gpuGeo(m.geometry, m instanceof InstancedMesh ? m : undefined);
+          pass.setPipeline(this.pipeline('depth', m, geo, true, level));
+          this.bindDraw(pass, m, slot.get(m)!);
+          this.drawGeo(pass, m, geo, false);
+        }
       }
       pass.end();
     }
@@ -407,6 +417,11 @@ export class GpuRenderer {
     });
     o += MAX_SPOT * 12;
     fd.set([bulb ? pts.indexOf(bulb) : -1, bulbFar, bulb?.shadow.bias ?? 0.005, this.time * (scene.sky?.wind ?? 1)], o);
+    pts.forEach((light,i)=>{
+      const edges=light.panelEdges();
+      fd.set(edges.slice(0,3),o+4+i*8);
+      fd.set(edges.slice(3),o+8+i*8);
+    });
     return fd;
   }
 
@@ -450,7 +465,7 @@ export class GpuRenderer {
   }
 
   private bulbPipeline(m: Mesh, geo: GpuGeo): GPURenderPipeline {
-    const defs = new Set([...this.defines(m, geo)].filter((x) => x === 'SKINNED' || x === 'INSTANCED'));
+    const defs = new Set([...this.defines(m, geo)].filter((x) => x === 'COMPUTED' || x === 'SKINNED' || x === 'INSTANCED'));
     const layout = this.slots(defs, geo).map((x) => x.layout);
     const key = `bulb|${[...defs].sort()}|${layout.map((b) => (b.arrayStride === 0 ? 0 : 1)).join('')}|${geo.colorSize}`;
     let p = this.pipelines.get(key);
@@ -671,7 +686,7 @@ export class GpuRenderer {
       f.set([m.color[0], m.color[1], m.color[2], m.opacity], o + 32);
       f.set([m.metalness, m.roughness, m.alphaCutoff, n.receiveShadow ? 1 : 0], o + 36);
       f.set([m.emissive[0] * m.emissiveIntensity, m.emissive[1] * m.emissiveIntensity, m.emissive[2] * m.emissiveIntensity, m.sway], o + 40);
-      const rep = m.map?.repeat ?? m.thicknessMap?.repeat ?? m.normalMap?.repeat ?? [1, 1];
+      const rep = m.map?.repeat ?? m.ormMap?.repeat ?? m.thicknessMap?.repeat ?? m.normalMap?.repeat ?? [1, 1];
       f.set([rep[0], rep[1], m.wear, m.rust], o + 44);
       if (m.refractive) f.set(m.transmissionTint(), o + 60);
       if (m.finish || m.normalMap) {
@@ -953,7 +968,7 @@ export class GpuRenderer {
       const i = slot.get(m);
       if (i === undefined) continue;
       const geo = this.gpuGeo(m.geometry, m instanceof InstancedMesh ? m : undefined);
-      const defs = new Set([...this.defines(m, geo)].filter((x) => x === 'SKINNED' || x === 'INSTANCED' || x === 'SWAY'));
+      const defs = new Set([...this.defines(m, geo)].filter((x) => x === 'COMPUTED' || x === 'SKINNED' || x === 'INSTANCED' || x === 'SWAY'));
       const layout = this.slots(this.defines(m, geo), geo).map((x) => x.layout);
       const key = `mask|${[...defs].sort()}|${layout.map((x) => (x.arrayStride === 0 ? 0 : 1)).join('')}|${geo.colorSize}`;
       let p = this.pipelines.get(key);
@@ -1022,10 +1037,11 @@ export class GpuRenderer {
     const tex = m?.material.map ? this.texture(m.material.map) : smap ? this.texture(smap) : this.white;
     const bonesBuf = m instanceof SkinnedMesh && m.skeleton && m.geometry.joints ? this.boneBuffer(m) : this.defaults.bones;
     const normal = m?.material.normalMap?.source ? this.texture(m.material.normalMap) : this.white;
+    const orm = m?.material.ormMap?.source ? this.texture(m.material.ormMap) : this.white;
     const thickness = m?.material.thicknessMap?.source ? this.texture(m.material.thicknessMap) : this.white;
-    const wrap = (m?.material.map ?? m?.material.thicknessMap ?? m?.material.normalMap)?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
+    const wrap = (m?.material.map ?? m?.material.ormMap ?? m?.material.thicknessMap ?? m?.material.normalMap)?.wrap === 'clamp' ? 'clamp-to-edge' : 'repeat';
     const glass = this.refracting && m?.material.refractive;
-    const key = `${glass}|${(thickness as any).__id ??= Math.random()}|${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}|${(normal as any).__id ??= Math.random()}`;
+    const key = `${glass}|${(orm as any).__id ??= Math.random()}|${(thickness as any).__id ??= Math.random()}|${(tex as any).__id ??= Math.random()}|${(bonesBuf as any).__id ??= Math.random()}|${wrap}|${(normal as any).__id ??= Math.random()}`;
     let g = this.drawGroups.get(key);
     if (!g) {
       g = this.device.createBindGroup({ layout: this.layouts.draw, entries: [
@@ -1035,6 +1051,7 @@ export class GpuRenderer {
         { binding: 3, resource: { buffer: bonesBuf } },
         { binding: 4, resource: normal.view },
         { binding: 6, resource: thickness.view },
+        { binding: 7, resource: orm.view },
         { binding: 5, resource: glass ? this.backdrop!.createView() : this.white.view },
       ] });
       this.drawGroups.set(key, g);
@@ -1067,11 +1084,14 @@ export class GpuRenderer {
   private defines(m: Mesh, geo: GpuGeo): Set<string> {
     const s = new Set<string>();
     const mat = m.material;
+    if (this.cascades) s.add('CASCADES');
+    if (this.animatedPositions.has(m)) s.add('COMPUTED');
     if (m instanceof SkinnedMesh && m.skeleton && m.geometry.joints) s.add('SKINNED');
     if (m instanceof InstancedMesh) s.add('INSTANCED');
     if (mat.map) s.add('USE_MAP');
     if (mat.finish || mat.normalMap) s.add('PHYSICAL');
     if (m.geometry.normalUv) s.add('DUAL_UV');
+    if (mat.ormMap?.source) s.add('ORM');
     if (mat.normalMap?.source) s.add('NORMAL_MAP');
     if (this.refracting && mat.refractive) {
       s.add('REFRACT');
@@ -1103,7 +1123,7 @@ export class GpuRenderer {
     const D = this.defaults;
     const one = (buf: GPUBuffer | null, fallback: GPUBuffer, layout: GPUVertexBufferLayout) => ({ buffer: buf ?? fallback, layout: buf ? layout : { ...layout, arrayStride: 0 } });
     const out = [
-      { buffer: geo.buffers[0]!, layout: { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] } as GPUVertexBufferLayout },
+      { buffer: geo.buffers[0]!, layout: { arrayStride: defs.has('COMPUTED') ? 16 : 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] } as GPUVertexBufferLayout },
       one(geo.buffers[1], D.normal, { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }] }),
       one(geo.buffers[2], D.uv, defs.has('DUAL_UV') ? { arrayStride: 16, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x4' }] } : { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] }),
       one(geo.buffers[3], D.color, { arrayStride: geo.colorSize * 4, attributes: [{ shaderLocation: 3, offset: 0, format: geo.colorSize === 3 ? 'float32x3' : 'float32x4' }] }),
@@ -1119,29 +1139,30 @@ export class GpuRenderer {
     return out;
   }
 
-  private pipeline(kind: 'standard' | 'depth', m: Mesh, geo: GpuGeo, depthOnly: boolean): GPURenderPipeline {
+  private pipeline(kind: 'standard' | 'depth', m: Mesh, geo: GpuGeo, depthOnly: boolean, level = 0): GPURenderPipeline {
     const defs = this.defines(m, geo);
     const mat = m.material;
     const wire = !depthOnly && mat.wireframe;
     const layout = this.slots(defs, geo).map((x) => x.layout);
     const missing = layout.map((b) => (b.arrayStride === 0 ? 0 : 1)).join('');
     const key = depthOnly
-      ? `depth|${[...defs].filter((d) => d === 'SKINNED' || d === 'INSTANCED' || d === 'SWAY').sort()}|${missing}|${geo.colorSize}`
-      : `std|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.blended}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}|${this.samples}|${this.mirrored}`;
+      ? `depth|${level}|${[...defs].filter((d) => d === 'COMPUTED' || d === 'SKINNED' || d === 'INSTANCED' || d === 'SWAY').sort()}|${missing}|${geo.colorSize}`
+      : `std|${mat.meshShader?.key ?? ""}|${[...defs].sort()}|${missing}|${geo.colorSize}|${mat.blended}|${mat.depthWrite}|${mat.depthTest}|${mat.doubleSided}|${wire}|${this.out}|${this.samples}|${this.mirrored}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const d = this.device;
     if (depthOnly) {
-      const dd = new Set([...defs].filter((x) => x === 'SKINNED' || x === 'INSTANCED' || x === 'SWAY'));
+      const dd = new Set([...defs].filter((x) => x === 'COMPUTED' || x === 'SKINNED' || x === 'INSTANCED' || x === 'SWAY'));
       void 0;
       p = d.createRenderPipeline({
         layout: this.pipeLayout,
-        vertex: { module: this.module('depth', DEPTH, dd), entryPoint: 'vs', buffers: layout },
+        vertex: { module: this.module('depth', DEPTH, dd), entryPoint: 'vs', constants: { cascadeScale: 1 << level }, buffers: layout },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less-equal' },
       });
     } else {
-      const mod = this.module(kind, STANDARD, defs);
+      const hook = mat.meshShader;
+      const mod = this.module(hook?.key ?? kind, hook ? hook.webgpu(STANDARD) : STANDARD, defs);
       p = d.createRenderPipeline({
         layout: this.pipeLayout,
         vertex: { module: mod, entryPoint: 'vs', buffers: layout },
@@ -1164,7 +1185,8 @@ export class GpuRenderer {
   }
 
   private drawGeo(pass: GPURenderPassEncoder, m: Mesh, geo: GpuGeo, wire: boolean): void {
-    this.slots(this.defines(m, geo), geo).forEach((x, i) => pass.setVertexBuffer(i, x.buffer));
+    const animated = this.animatedPositions.get(m);
+    this.slots(this.defines(m, geo), geo).forEach((x, i) => pass.setVertexBuffer(i, i === 0 && animated ? animated : x.buffer));
     const instances = m instanceof InstancedMesh ? m.count : 1;
     if (wire) {
       if (!geo.edges) {

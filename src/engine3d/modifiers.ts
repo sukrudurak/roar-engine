@@ -450,3 +450,98 @@ export function cityBlocks(side: number, spacing = 5, seed = 1) {
     }
   return buildings;
 }
+
+/** Reorder opaque triangles for vertex reuse. Keep input order if simulated LRU misses increase. */
+export function optimiseMesh(g: Geometry, cacheSize = 16) {
+  if (!Number.isInteger(cacheSize) || cacheSize < 3 || cacheSize > 64) throw RangeError('Invalid cache size');
+  const { rows, ids } = read(g);
+  const links = rows.map(() => [] as number[]);
+  ids.forEach((v, i) => links[v].push(Math.floor(i / 3)));
+  const done = new Uint8Array(ids.length / 3),
+    ordered: number[] = [];
+  const cache: number[] = [];
+  function touch(v: number) {
+    const pos = cache.indexOf(v);
+    if (pos >= 0) cache.splice(pos, 1);
+    cache.unshift(v);
+    if (cache.length > cacheSize) cache.pop();
+    return Number(pos < 0);
+  }
+  let before = 0,
+    after = 0,
+    start = 0;
+  for (const v of ids) before += touch(v);
+  cache.length = 0;
+  while (ordered.length < ids.length) {
+    while (done[start]) start++;
+    let best = start,
+      score = -1;
+    for (const v of cache) {
+      const neighbours = links[v];
+      while (neighbours.length && done[neighbours[neighbours.length - 1]]) neighbours.pop();
+      if (!neighbours.length) continue;
+      const face = neighbours[neighbours.length - 1],
+        i = face * 3;
+      const reuse =
+        Number(cache.includes(ids[i])) +
+        Number(cache.includes(ids[i + 1])) +
+        Number(cache.includes(ids[i + 2]));
+      if (reuse > score) {
+        score = reuse;
+        best = face;
+        if (reuse === 3) break;
+      }
+    }
+    done[best] = 1;
+    for (let i = best * 3; i < best * 3 + 3; i++) {
+      ordered.push(ids[i]);
+      after += touch(ids[i]);
+    }
+  }
+  const compact: number[][] = [],
+    remap = new Map<number, number>();
+  const index = (after < before ? ordered : ids).map((v) => {
+    if (!remap.has(v)) remap.set(v, compact.push(rows[v]) - 1);
+    return remap.get(v)!;
+  });
+  return { geometry: write(g, compact, index), before, after: Math.min(before, after) };
+}
+
+/** Closest point on a triangle with barycentric coordinates. Handles collapsed faces. */
+export function closestTriangle(point: Point, a: Point, b: Point, c: Point) {
+  if (![...point, ...a, ...b, ...c].every(Number.isFinite)) throw RangeError('Invalid triangle query');
+  const corners = [a, b, c],
+    ab = sub(b, a),
+    ac = sub(c, a),
+    ap = sub(point, a),
+    n = cross(ab, ac),
+    area = dot(n, n);
+  let distance = Infinity,
+    weights: Point = [1, 0, 0],
+    position: Point = [...a];
+  function consider(w: Point) {
+    const p = a.map((_, i) => a[i] * w[0] + b[i] * w[1] + c[i] * w[2]) as Point;
+    const d = Math.hypot(...sub(point, p));
+    if (d < distance) {
+      distance = d;
+      position = p;
+      weights = w;
+    }
+  }
+  if (area > 0) {
+    const u = dot(cross(ap, ac), n) / area,
+      v = dot(cross(ab, ap), n) / area;
+    if (u >= 0 && v >= 0 && u + v <= 1) consider([1 - u - v, u, v]);
+  }
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3,
+      edge = sub(corners[j], corners[i]),
+      len = dot(edge, edge);
+    const t = len ? Math.max(0, Math.min(1, dot(sub(point, corners[i]), edge) / len)) : 0;
+    const w: Point = [0, 0, 0];
+    w[i] = 1 - t;
+    w[j] = t;
+    consider(w);
+  }
+  return { position, weights, distance };
+}

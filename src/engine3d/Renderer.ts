@@ -558,16 +558,25 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.CULL_FACE);
-    for (const m of meshes) {
-      if (!m.castShadow) continue;
-      const defs = this.meshDefines(m, false).filter((d) => d === 'SKINNED' || d === 'INSTANCED');
-      const p = this.program('depth', S.DEPTH_VS, S.DEPTH_FS, defs);
-      this.gl.useProgram(p.prog);
-      this.uMat4(p, 'uModel', m.worldMatrix);
-      this.uMat4(p, 'uLightViewProj', vp);
-      if (m instanceof SkinnedMesh && m.skeleton) this.bindBones(p, m, 1);
-      this.drawGeometry(m.geometry, m instanceof InstancedMesh ? m : undefined, false);
+    // Four nested light-space regions share one depth atlas.
+    const count = light.shadow.cascades ? 4 : 1;
+    for (let level = 0; level < count; level++) {
+      const tile = count === 4 ? size / 2 : size;
+      gl.viewport((level % 2) * tile, (level >> 1) * tile, tile, tile);
+      const matrix = vp.slice();
+      for (let i = 0; i < 16; i++) if (i % 4 < 2) matrix[i] *= 1 << level;
+      for (const m of meshes) {
+        if (!m.castShadow) continue;
+        const defs = this.meshDefines(m, false).filter((d) => d === 'SKINNED' || d === 'INSTANCED');
+        const p = this.program('depth', S.DEPTH_VS, S.DEPTH_FS, defs);
+        this.gl.useProgram(p.prog);
+        this.uMat4(p, 'uModel', m.worldMatrix);
+        this.uMat4(p, 'uLightViewProj', matrix);
+        if (m instanceof SkinnedMesh && m.skeleton) this.bindBones(p, m, 1);
+        this.drawGeometry(m.geometry, m instanceof InstancedMesh ? m : undefined, false);
+      }
     }
+    gl.viewport(0, 0, size, size);
   }
 
   // ---------- Meshes ----------
@@ -590,7 +599,7 @@ export class Renderer {
   private normalScratch = new Float32Array(9);
 
   /** The lights as the shader wants them, worked out once per pass (not once per object). */
-  private lightArrays(L: any): { dirDir: number[]; dirCol: number[]; shadowIndex: number; pp: number[]; pc: number[]; pr: number[]; sp: number[]; sd: number[]; sc: number[]; sr: number[]; scone: number[] } {
+  private lightArrays(L: any): { dirDir: number[]; dirCol: number[]; shadowIndex: number; pp: number[]; pc: number[]; pr: number[]; panels: number[]; sp: number[]; sd: number[]; sc: number[]; sr: number[]; scone: number[] } {
     if (L.__arrays && L.__pass === this.passId) return L.__arrays;
     const dirDir: number[] = [], dirCol: number[] = [];
     let shadowIndex = -1;
@@ -600,10 +609,10 @@ export class Renderer {
       dirCol.push(d.color[0] * d.intensity, d.color[1] * d.intensity, d.color[2] * d.intensity);
       if (d === L.shadowLight) shadowIndex = i;
     });
-    const pp: number[] = [], pc: number[] = [], pr: number[] = [];
+    const pp: number[] = [], pc: number[] = [], pr: number[] = [], panels: number[] = [];
     L.pts.slice(0, S.MAX_POINT).forEach((l: PointLight) => {
       const v = l.worldPosition(); pp.push(v.x, v.y, v.z);
-      pc.push(l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity); pr.push(l.range);
+      pc.push(l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity); pr.push(l.range); panels.push(...l.panelEdges());
     });
     const sp: number[] = [], sd: number[] = [], sc: number[] = [], sr: number[] = [], scone: number[] = [];
     L.spots.slice(0, S.MAX_SPOT).forEach((l: SpotLight) => {
@@ -613,7 +622,7 @@ export class Renderer {
       scone.push(Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)));
     });
     L.__pass = this.passId;
-    return (L.__arrays = { dirDir, dirCol, shadowIndex, pp, pc, pr, sp, sd, sc, sr, scone });
+    return (L.__arrays = { dirDir, dirCol, shadowIndex, pp, pc, pr, panels, sp, sd, sc, sr, scone });
   }
 
   private drawMesh(m: Mesh, scene: Scene, camera: Camera, camPos: Vec3, L: any, hdr: boolean): void {
@@ -622,6 +631,7 @@ export class Renderer {
     if (mat.kind === 'flame') { if (this.fx) this.drawFlame(m, camera, hdr); return; }
     if (mat.kind !== 'standard' && this.fx) return this.drawReflector(m, scene, camera, camPos, L, hdr);
     const defs = this.meshDefines(m, hdr);
+    if (L.shadowLight?.shadow.cascades) defs.push('CASCADES');
     if (scene.fog) defs.push('FOG');
     const env = this.frameEnv && scene.envStrength > 0 ? this.frameEnv : null;
     if (env) defs.push('ENV_MAP');
@@ -631,13 +641,16 @@ export class Renderer {
     if (mat.wear > 0 || mat.rust > 0) defs.push('WEATHER');
     if (mat.finish || mat.normalMap) defs.push('PHYSICAL');
     if (m.geometry.normalUv) defs.push('DUAL_UV');
+    if (mat.ormMap?.source) defs.push('ORM');
     if (mat.normalMap?.source) defs.push('NORMAL_MAP');
     if (mat.thicknessMap?.source && mat.refractive && this.backdrop) defs.push('THICKNESS_MAP');
     if (mat.refractive && this.backdrop) defs.push('REFRACT');
     const sky = scene.sky;
     const cloudShadow = sky && (sky.shadows ?? 0) > 0 && (sky.clouds > 0 || sky.storm > 0) && m.receiveShadow;
     if (cloudShadow) defs.push('CLOUD_SHADOW');
-    const p = this.program('standard', S.STANDARD_VS, S.STANDARD_FS, defs);
+    const hook = mat.meshShader;
+    const p = hook ? this.program(hook.key, hook.vertex(S.STANDARD_VS), hook.fragment(S.STANDARD_FS), defs)
+      : this.program('standard', S.STANDARD_VS, S.STANDARD_FS, defs);
     gl.useProgram(p.prog);
 
     // The same for every object in this pass: sent once per program per pass.
@@ -649,6 +662,7 @@ export class Renderer {
       this.uMat4(p, 'uProj', camera.projection);
       gl.uniform3f(this.loc(p, 'uCameraPos'), camPos.x, camPos.y, camPos.z);
       gl.uniform1f(this.loc(p, 'uExposure'), this.exposure);
+      if (hook) gl.uniform1f(this.loc(p, 'roarSeconds'), this.time);
       if (cloudShadow) {
         gl.uniform1f(this.loc(p, 'uCloudShadow'), sky!.shadows!);
         gl.uniform1f(this.loc(p, 'uCloudCover'), Math.min(1, sky!.clouds + sky!.storm * 0.85));
@@ -657,7 +671,7 @@ export class Renderer {
       gl.uniform1i(this.loc(p, 'uNumDir'), LA.dirDir.length / 3);
       if (LA.dirDir.length) { gl.uniform3fv(this.loc(p, 'uDirDir[0]'), LA.dirDir); gl.uniform3fv(this.loc(p, 'uDirColor[0]'), LA.dirCol); }
       gl.uniform1i(this.loc(p, 'uNumPoint'), LA.pr.length);
-      if (LA.pr.length) { gl.uniform3fv(this.loc(p, 'uPointPos[0]'), LA.pp); gl.uniform3fv(this.loc(p, 'uPointColor[0]'), LA.pc); gl.uniform1fv(this.loc(p, 'uPointRange[0]'), LA.pr); }
+      if (LA.pr.length) { gl.uniform3fv(this.loc(p, 'uPanels[0]'), LA.panels); gl.uniform3fv(this.loc(p, 'uPointPos[0]'), LA.pp); gl.uniform3fv(this.loc(p, 'uPointColor[0]'), LA.pc); gl.uniform1fv(this.loc(p, 'uPointRange[0]'), LA.pr); }
       gl.uniform1i(this.loc(p, 'uNumSpot'), LA.sr.length);
       if (LA.sr.length) {
         gl.uniform3fv(this.loc(p, 'uSpotPos[0]'), LA.sp); gl.uniform3fv(this.loc(p, 'uSpotDir[0]'), LA.sd);
@@ -681,7 +695,7 @@ export class Renderer {
     // This object
     this.uMat4(p, 'uModel', m.worldMatrix);
     gl.uniformMatrix3fv(this.loc(p, 'uNormalMat'), false, mat4.normalMatrix(this.normalScratch, m.worldMatrix));
-    const rep = mat.map?.repeat ?? mat.thicknessMap?.repeat ?? mat.normalMap?.repeat ?? [1, 1];
+    const rep = mat.map?.repeat ?? mat.ormMap?.repeat ??  mat.thicknessMap?.repeat ?? mat.normalMap?.repeat ?? [1, 1];
     gl.uniform2f(this.loc(p, 'uUvRepeat'), rep[0], rep[1]);
     if (mat.sway > 0) { gl.uniform1f(this.loc(p, 'uSway'), mat.sway); gl.uniform1f(this.loc(p, 'uSwayTime'), this.time); }
 
@@ -705,6 +719,11 @@ export class Renderer {
         gl.bindTexture(gl.TEXTURE_2D, this.texture(mat.normalMap));
         gl.uniform1i(this.loc(p,'uNormalMap'), 5);
       }
+    }
+    if (mat.ormMap?.source) {
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D, this.texture(mat.ormMap));
+      gl.uniform1i(this.loc(p,'uOrm'), 8);
     }
     gl.uniform1f(this.loc(p, 'uMetalness'), mat.metalness);
     gl.uniform1f(this.loc(p, 'uRoughness'), mat.roughness);

@@ -48,11 +48,25 @@ try {
           return [...out.slice(0, 3)];
         };
         const result = [g.rendererName];
+        const {gpuMotionPass}=await import('/dist/studio.js');
+        const motion=await gpuMotionPass(r,65,65);
+        if(motion.backend!==g.rendererName)throw Error('Unexpected motion backend');
+        const box=s.box(0,0,0,1),wall=s.box(0,0,-7,10);
+        s.camera.moveTo(0,0,5).lookAt(0,0,0);
+        const first=await motion.capture(s);
+        box.x=.25;box.y=.125;
+        const second=await motion.capture(s);
+        const k=32*65+32;
+        const dx=32.5*Math.sqrt(3)*.25/4.5;
+        if(Math.abs(first.depth[k]-4.5)>.001||Math.abs(first.velocity[2*k])>.001||
+          Math.abs(second.velocity[2*k]-dx)>.001||Math.abs(second.velocity[2*k+1]+dx/2)>.001||
+          Math.abs(second.velocity[2*(k-20)])>.001)throw Error('Motion mismatch '+[motion.backend,first.depth[k],first.velocity[2*k],second.velocity[2*k],second.velocity[2*k+1],second.velocity[2*(k-20)],dx]);
+        motion.dispose();box.destroy();wall.destroy();
         const probe = s.sphere(5, 0, 0, 0.5);
         probe.obj.geometry.normalUv = probe.obj.geometry.uv.map(x => 1 - x);
         probe.visible = false;
         s.camera.moveTo(0, 0, 4).lookAt(0, 0, 0);
-        const sun = s.sun(1, 2, 3, { shadowStrength: 0.45, area: 8 });
+        const sun = s.sun(1, 2, 3, { shadowStrength: 0.45, area: 8, cascades: true });
         if (sun.obj.shadow.strength !== 0.45) throw Error("Shadow setting lost");
         await s.reflections(0.6, Math.PI);
         if (s.world.reflectionTurns !== 0.5) throw Error("Reflection rotation lost");
@@ -76,6 +90,43 @@ try {
         ctx.fillRect(0, 0, 4, 4);
         const map = new Texture(c);
         map.srgb = false;
+        const panel=s.areaLight(0,0,3,2,2,{strength:12});
+        panel.rx=90;
+        const litPanel=await sample();
+        panel.rx=-90;
+        const darkPanel=await sample();
+        if(litPanel.reduce((s,x)=>s+x,0)<=darkPanel.reduce((s,x)=>s+x,0)+3)throw Error('Area direction failed '+[litPanel,darkPanel]);
+        panel.destroy();
+        const ormProbe = s.sphere(0, 0, 0, 1.1, { metal: 1, rough: 0.8 });
+        const unpacked = await sample();
+        ormProbe.obj.material.ormMap = map;
+        const packed = await sample();
+        result.push(unpacked, packed);
+        if (unpacked.join() === packed.join()) throw Error('Packed material had no effect');
+        const { animateMesh, graphMaterial, meshShader, starterGraph } = await import('/dist/studio.js');
+        const graph = starterGraph();
+        graph.output = 'base';
+        ormProbe.obj.material.meshShader = graphMaterial(graph);
+        const graphTint = await sample();
+        if (graphTint.join() === packed.join()) throw Error('Mesh graph did not change output');
+        ormProbe.obj.material.meshShader = meshShader(
+          { vertex: 'pos.x += 5.0;', fragment: 'base.rgb *= 0.0;' },
+          { vertex: 'pos.x += 5.0;', fragment: 'base = vec4f(0.,0.,0.,base.a);' }
+        );
+        const shifted = await sample();
+        ormProbe.obj.material.meshShader = undefined;
+        if ((await sample()).join() !== packed.join()) throw Error('Mesh program not restored');
+        const animation = await animateMesh(r, ormProbe.obj, {
+          wgsl: 'return vec4f(v.x+dt,v.yzw);', cpu(v,dt){ v[0] += dt; }
+        });
+        if (g.rendererName==='webgpu' && animation.backend!=='webgpu') throw Error('No GPU animation');
+        await animation.advance(5);
+        if ((await sample()).join() !== shifted.join()) throw Error('Computed positions not drawn');
+        animation.dispose();
+        if ((await sample()).join() !== packed.join()) throw Error('Mesh animation was not detached');
+        ormProbe.destroy();
+        if (shifted.join() !== (await sample()).join()) throw Error('Custom vertex did not move mesh');
+        result.push(graphTint, shifted);
         m.obj.material.normalMap = map;
         probe.obj.material.normalMap = map;
         // Round trip a real embedded PNG with distinct base and normal UVs.
@@ -268,7 +319,7 @@ try {
   const [[gl, ...a], [gpu, ...b]] = samples;
   assert.equal(gl, 'webgl');
   const distance = (x, y) => Math.max(...x.map((v, i) => Math.abs(v - y[i])));
-  for (const i of [1, 2, 3, 4, 6, 7])
+  for (const i of [1, 2, 3, 4, 7, 10, 11])
     assert.ok(distance(a[i], a[i - 1]) >= 3, 'Expected a visible change at sample ' + i);
   if (gpu === 'webgpu') {
     const delta = Math.max(...a.map((v, i) => distance(v, b[i])));

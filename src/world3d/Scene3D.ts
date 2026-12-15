@@ -42,6 +42,8 @@ const quietAudio = () => undefined;
 export interface Look extends Finish {
   /** Tangent-space normal texture URL. Uses the same UV scale as the colour map. */
   normalMap?: string;
+  /** Packed linear ambient occlusion, roughness and metalness on base UVs. */
+  ormMap?: string;
   /** Main colour, e.g. '#3ee6b0' or 0x3ee6b0. */
   color?: number | string;
   /** A picture to wrap on the shape (png/jpg URL). */
@@ -980,13 +982,14 @@ export class Scene3D {
   }
 
   /** Sunlight from a direction, with shadows. */
-  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number; softness?: number; shadowStrength?: number } = {}): Actor3D {
+  sun(x = 10, y = 20, z = 10, opts: { color?: number | string; strength?: number; shadows?: boolean; area?: number; softness?: number; shadowStrength?: number; cascades?: boolean } = {}): Actor3D {
     const light = new DirectionalLight(opts.color ?? '#ffffff', opts.strength ?? 2);
     light.position.set(x, y, z);
     if (opts.shadows !== false) {
       light.castShadow = true;
       const strength = opts.shadowStrength ?? 1;
       if (!Number.isFinite(strength) || strength < 0 || strength > 1) throw RangeError('Invalid shadow strength');
+      light.shadow.cascades = opts.cascades ?? false;
       light.shadow.strength = strength;
       light.shadow.area = opts.area ?? 25;
       if (opts.softness !== undefined) {
@@ -996,6 +999,15 @@ export class Scene3D {
     }
     this.world.add(light.target);
     return this.add(new Actor3D(light));
+  }
+
+  /** Rectangular emitter in the local XZ plane. Rotate the returned actor to aim it. */
+  areaLight(x:number,y:number,z:number,width:number,depth:number,opts:{color?:number|string;strength?:number;range?:number}={}):Actor3D {
+    if (![x,y,z,width,depth,opts.strength??1,opts.range??0].every(Number.isFinite) ||
+      width<=0 || depth<=0 || (opts.strength??1)<0 || (opts.range??0)<0) throw RangeError('Invalid area light');
+    const actor=this.bulb(x,y,z,{range:0,strength:1,...opts});
+    (actor.obj as PointLight).panel=[width,depth];
+    return actor;
   }
 
   /** A light bulb that shines in all directions. */
@@ -2045,6 +2057,7 @@ export class Scene3D {
     const m = new StandardMaterial();
     m.setColor(look.color ?? '#ffffff');
     m.finish = finish(look);
+    if (look.ormMap) m.ormMap = this.texture(look.ormMap, look.repeat ?? 1, false);
     if (look.normalMap) m.normalMap = this.texture(look.normalMap, look.repeat ?? 1, false);
     if (look.texture) m.map = this.texture(look.texture, look.repeat ?? 1);
     m.depthTest = look.depthTest ?? true;

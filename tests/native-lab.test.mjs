@@ -385,3 +385,98 @@ test('image passes preserve browser ImageData dimensions inherited from the prot
   assert.equal(result.width, 2);
   assert.equal(result.height, 2);
 });
+test('vertex cache ordering preserves oriented faces with fewer misses', () => {
+  const g = geo.mergeMeshes([
+    geo.subdivide(tri(), 2),
+    geo.subdivide(
+      geo.deform(tri(), (p) => ({ ...p, z: 1 })),
+      2,
+    ),
+  ]);
+  const orig = g.index.slice();
+  for (let i = 0; i < 32; i++)
+    g.index.set(orig.slice(((i % 2) * 16 + (i >> 1)) * 3, ((i % 2) * 16 + (i >> 1)) * 3 + 3), 3 * i);
+  const result = geo.optimiseMesh(g, 6);
+  const faces = (m) =>
+    Array.from({ length: m.index.length / 3 }, (_, i) =>
+      Array.from(m.index.slice(i * 3, i * 3 + 3), (v) => m.position.slice(3 * v, 3 * v + 3).join()).join('|'),
+    ).sort();
+  assert.deepEqual(faces(result.geometry), faces(g));
+  assert.ok(result.after < result.before);
+  assert.throws(() => geo.optimiseMesh(g, 2));
+});
+test('barycentric triangle projection handles face, edge and collapsed cases', () => {
+  const a = [0, 0, 0],
+    b = [1, 0, 0],
+    c = [0, 1, 0];
+  assert.deepEqual(geo.closestTriangle([0.25, 0.5, 2], a, b, c).weights, [0.25, 0.25, 0.5]);
+  assert.deepEqual(geo.closestTriangle([1, 1, 0], a, b, c).position, [0.5, 0.5, 0]);
+  assert.equal(geo.closestTriangle([0.5, 1, 0], a, b, b).distance, 1);
+  assert.equal(geo.closestTriangle([3, 4, 0], a, a, a).distance, 5);
+});
+test('probe follows moving emitters and excludes its owner', () => {
+  const s = new Scene3D(),
+    box = s.box(2, 0, 0, 2, { color: '#ff0000' }).glow('#ff0000', 2);
+  const read = () => studio.captureProbe(s.world, [0, 0, 0]);
+  const first = read();
+  assert.ok(studio.reflectionProbe(first)([1, 0, 0])[0] > 2);
+  assert.ok(studio.diffuseProbe(first)([1, 0, 0])[0] > 0);
+  assert.equal(studio.diffuseProbe(first)([-1, 0, 0])[0], 0);
+  box.x = -2;
+  assert.equal(studio.reflectionProbe(read())([1, 0, 0])[0], 0);
+  assert.ok(studio.captureProbe(s.world, [0, 0, 0], [0, 0, 0], 4, box.obj).rgb.every((v) => !v));
+});
+test('offline player reconstructs the original Draco decoder byte for byte', async () => {
+  const { playerWasmBytes } = await import('../scripts/wasm-bytes.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { createRequire } = await import('node:module');
+  const path = createRequire(import.meta.url).resolve('draco3d/draco_decoder.wasm');
+  let load;
+  playerWasmBytes.setup({
+    onLoad(_, callback) {
+      load = callback;
+    },
+  });
+  const { contents } = load({ path });
+  const { default: decoded } = await import(
+    'data:text/javascript;base64,' + Buffer.from(contents).toString('base64')
+  );
+  assert.deepEqual(Buffer.from(decoded), readFileSync(path));
+  assert.ok(WebAssembly.validate(decoded));
+});
+test('volume rays stop at surfaces and respond to time', () => {
+  const f = { width: 16, height: 16, data: new Uint8ClampedArray(1024) };
+  for (const kind of ['smoke', 'fire', 'cloud']) {
+    const d = new Float32Array(256).fill(0.5),
+      pass = studio.atmosphere(kind, d);
+    assert.deepEqual(pass(f, 0).data, f.data);
+    d.fill(10);
+    assert.notDeepEqual(pass(f, 0).data, pass(f, 1).data);
+  }
+});
+test('contact ray only darkens pixels behind a nearby blocker', () => {
+  const frame = { width: 16, height: 16, data: new Uint8ClampedArray(1024).fill(255) };
+  const d = new Float32Array(256).fill(1);
+  d[8] = 0.92;
+  const data = studio.contactShadows(d, [1, 0, 0], 60)(frame, 0).data;
+  assert.ok(data[7 * 4] < 255);
+  assert.equal(data[9 * 4], 255);
+  assert.equal(data[7 * 4 + 3], 255);
+});
+import { checkProject } from '../dist/index.js';
+test('project inspector can safely read shader graph outputs', () => {
+  const box = { id: 'b', kind: 'box', name: 'Mesh', x: 0, y: 0, z: 0, shaderGraph: studio.starterGraph() };
+  const project = {
+    format: 'roar-project',
+    version: 2,
+    name: 'Graph',
+    game: { mode: '3d', width: 800, height: 600, background: '#202030' },
+    variables: {},
+    assets: [],
+    startScene: 's',
+    scenes: [{ id: 's', name: 'Main', objects: [box] }],
+  };
+  assert.deepEqual(checkProject(project), []);
+  box.shaderGraph.nodes = [null];
+  assert.ok(checkProject(project).some((s) => s.includes('shader graph')));
+});

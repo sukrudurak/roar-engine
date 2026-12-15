@@ -178,6 +178,34 @@ try {
   await page.selectOption('#overlay', 'snow');
   await page.click('#keep');
   await page.waitForSelector('#reference:not([hidden])', { timeout: 30000 });
+  await page.selectOption('#volume', 'cloud');
+  await page.check('#contacts');
+  await page.fill('#toFrame', '2');
+  await page.selectOption('#movieWidth', '640');
+  const [encoded] = await Promise.all([
+    page.waitForEvent('download', { timeout: 60000 }),
+    page.click('#exportMovie', { timeout: 60000 }),
+  ]);
+  assert.equal(encoded.suggestedFilename(), 'roar-effects.webm');
+  const bytes = await (await import('node:fs/promises')).readFile(await encoded.path());
+  const info = await page.evaluate(async (data) => {
+    const video = document.createElement('video');
+    const url = URL.createObjectURL(
+      new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'video/webm' }),
+    );
+    try {
+      await new Promise((ok, fail) => {
+        video.onloadeddata = ok;
+        video.onerror = () => fail(Error('Decode failed'));
+        video.src = url;
+      });
+      return [video.videoWidth, video.videoHeight, Math.round(video.duration * 30)];
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, bytes.toString('base64'));
+  assert.deepEqual(info, [640, 360, 3]);
+  console.log('Decoded processed WebM', info);
   await page.click('#record');
   await page.waitForTimeout(850);
   const downloaded = page.waitForEvent('download', { timeout: 12000 });

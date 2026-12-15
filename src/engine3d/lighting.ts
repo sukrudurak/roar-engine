@@ -586,3 +586,81 @@ export function shadowCascades(g: Geometry, anchor: Triple, sun: Triple, ranges:
     return lit / n;
   };
 }
+
+/** Low-resolution equirectangular probe for small scenes. Samples opaque base colours and emission. */
+export function captureProbe(
+  root: Node3D,
+  centre: Triple,
+  sky: Triple = [0, 0, 0],
+  height = 16,
+  exclude?: Node3D,
+): Radiance {
+  if (
+    !Number.isInteger(height) ||
+    height < 2 ||
+    height > 128 ||
+    ![...centre, ...sky].every(Number.isFinite) ||
+    sky.some((v) => v < 0)
+  )
+    throw RangeError('Invalid probe settings');
+  root.updateWorldFromRoot();
+  const width = height * 2,
+    rgb = new Float32Array(width * height * 3),
+    origin = new Vec3(...centre);
+  for (let y = 0; y < height; y++) {
+    const theta = (Math.PI * (y + 0.5)) / height;
+    for (let x = 0; x < width; x++) {
+      const angle = 2 * Math.PI * ((x + 0.5) / width - 0.5);
+      const dir = new Vec3(
+        Math.cos(angle) * Math.sin(theta),
+        Math.cos(theta),
+        Math.sin(angle) * Math.sin(theta),
+      );
+      const hit = raycast(root, { origin, dir }).find(({ node }) => {
+        if (node.material.transparent || node.geometry.joints) return false;
+        for (let n: Node3D | null = node; n; n = n.parent) if (n === exclude) return false;
+        return true;
+      });
+      const m = hit?.node.material;
+      for (let k = 0; k < 3; k++)
+        rgb[3 * (y * width + x) + k] = m ? m.color[k] + m.emissive[k] * m.emissiveIntensity : sky[k];
+    }
+  }
+  return { width, height, rgb };
+}
+
+/** Cosine-weighted diffuse lighting from an environment. Returns irradiance divided by pi. */
+export function diffuseProbe(map: Radiance) {
+  check(map);
+  const samples: Array<[number, number, number, number, number, number]> = [];
+  const stride = Math.max(1, Math.ceil(Math.sqrt((map.width * map.height) / 4096)));
+  for (let y = 0; y < map.height; y += stride)
+    for (let x = 0; x < map.width; x += stride) {
+      const w = Math.min(stride, map.width - x),
+        h = Math.min(stride, map.height - y);
+      const t = (Math.PI * (y + h / 2)) / map.height,
+        a = 2 * Math.PI * ((x + w / 2) / map.width - 0.5),
+        s = Math.sin(t);
+      const i = 3 * ((y + Math.floor(h / 2)) * map.width + x + Math.floor(w / 2)),
+        area = w * h * s;
+      samples.push([
+        Math.cos(a) * s * area,
+        Math.cos(t) * area,
+        Math.sin(a) * s * area,
+        map.rgb[i],
+        map.rgb[i + 1],
+        map.rgb[i + 2],
+      ]);
+    }
+  return (normal: Triple): Triple => {
+    if (!normal.every(Number.isFinite) || !Math.hypot(...normal)) throw RangeError('Invalid normal');
+    let sum = 0;
+    const colour: Triple = [0, 0, 0];
+    for (const sample of samples) {
+      const d = Math.max(0, sample[0] * normal[0] + sample[1] * normal[1] + sample[2] * normal[2]);
+      sum += d;
+      for (let c = 0; c < 3; c++) colour[c] += sample[3 + c] * d;
+    }
+    return sum ? (colour.map((v) => v / sum) as Triple) : [map.rgb[0], map.rgb[1], map.rgb[2]];
+  };
+}

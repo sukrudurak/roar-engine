@@ -1,7 +1,17 @@
 import { Game3D, Scene3D } from 'roar-engine/3d';
+import { exportWebM } from '../src/engine3d/movie';
+import { gpuMotionPass } from '../src/engine3d/gpuMotion';
+import {
+  atmosphere,
+  contactShadows,
+  pipeline,
+  depthOcclusion,
+  velocityBlur,
+  type Pixels,
+} from '../src/engine3d/cinema';
 import { motionPass } from '../src/engine3d/motion';
 import { particleLayer, cameraTrack, recordCanvas, type ShotKey } from '../src/engine3d/cinema';
-import { panelLight } from '../src/engine3d/lighting';
+
 const el = (id: string) => document.getElementById(id)!;
 const field = (id: string) => el(id) as HTMLInputElement;
 const status = (msg: string) => (el('status').textContent = msg);
@@ -86,7 +96,7 @@ class SetScene extends Scene3D {
     this.sky('#172633');
     this.skyLight('#bfd2ff', '#574a70', 1);
     this.sun(-5, 8, 3, { strength: 1.9 });
-    panelLight(this, [3, 4, 3], 2, 2, 45, '#ffc896');
+    this.areaLight(3, 4, 3, 2, 2, { strength: 12, color: '#ffc896' });
     this.ground(60, { color: '#1d2b39', rough: 0.4 });
     this.cylinder(0, 0.35, 0, 1.6, 0.7, { color: '#384761', metal: 0.5, rough: 0.26 });
     this.cylinder(0, 0.71, 0, 1.58, 0.025, { color: '#f5b373' });
@@ -160,12 +170,106 @@ field('file').onchange = async () => {
     status(String(e));
   }
 };
+function needsDepth() {
+  return field('motion').checked || field('contacts').checked || field('volume').value;
+}
+function depthEffects(frame: Pixels, depth: Float32Array, velocity: Float32Array, seconds: number) {
+  const volume = field('volume').value as Parameters<typeof atmosphere>[0];
+  const passes = [];
+  if (field('motion').checked) passes.push(depthOcclusion(depth), velocityBlur(velocity));
+  if (field('contacts').checked) {
+    const view = active.camera.cam.view;
+    const direction = (i: number) => -5 * view[i] + 8 * view[4 + i] + 3 * view[8 + i];
+    passes.push(contactShadows(depth, [direction(0), direction(1), -direction(2)], active.camera.cam.fov));
+  }
+  if (volume) passes.push(atmosphere(volume, depth));
+  return pipeline(...passes)(frame, seconds);
+}
+let exporting: AbortController | undefined;
+el('exportMovie').onclick = async () => {
+  if (exporting) {
+    exporting.abort();
+    return;
+  }
+  if (session || !active) {
+    status('Wait for the stage or recording to finish.');
+    return;
+  }
+  const start = field('fromFrame').valueAsNumber,
+    end = field('toFrame').valueAsNumber;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > 240 || end < start) {
+    status('Choose an inclusive range between 0 and 240.');
+    return;
+  }
+  const before = time;
+  const controller = (exporting = new AbortController());
+  const controls = Array.from(
+    document.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>(
+      'button,input,select',
+    ),
+  ).filter((x) => x.id !== 'exportMovie' && !x.disabled);
+  controls.forEach((x) => (x.disabled = true));
+  el('exportMovie').textContent = 'Cancel export';
+  const canvas = document.createElement('canvas');
+  canvas.width = Number(field('movieWidth').value);
+  canvas.height = (canvas.width * 9) / 16;
+  const { width, height } = canvas;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const kind = field('overlay').value as Parameters<typeof particleLayer>[0];
+  const particles = kind ? particleLayer(kind) : undefined;
+  let motion: Awaited<ReturnType<typeof gpuMotionPass>> | undefined;
+  try {
+    if (needsDepth()) motion = await gpuMotionPass(game.renderer, width, height);
+    const blob = await exportWebM(
+      canvas,
+      end - start + 1,
+      30,
+      async (index) => {
+        const frame = start + index;
+        seek(frame);
+        status('Rendering frame ' + frame + ' of ' + end);
+        await new Promise<void>((resolve, reject) => {
+          const read = () => {
+            game.afterRender.delete(read);
+            try {
+              ctx.drawImage(game.canvas, 0, 0, width, height);
+              resolve();
+            } catch (e) {
+              reject(e);
+            }
+          };
+          game.afterRender.add(read);
+        });
+        let pixels: Pixels = ctx.getImageData(0, 0, width, height);
+        if (motion) {
+          if (keys.some((k) => k.frame === frame && k.cut)) motion.reset();
+          const { depth, velocity } = await motion.capture(active);
+          pixels = depthEffects(pixels, depth, velocity, frame / 30);
+        }
+        if (particles) pixels = particles(pixels, frame / 30);
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.data), width, height), 0, 0);
+      },
+      controller.signal,
+    );
+    download('roar-effects.webm', blob);
+    status('Exported ' + (end - start + 1) + ' frames at 30 fps.');
+  } catch (e) {
+    status(controller.signal.aborted ? 'Export cancelled' : String(e));
+  } finally {
+    motion?.dispose();
+    seek(before);
+    exporting = undefined;
+    controls.forEach((x) => (x.disabled = false));
+    el('exportMovie').textContent = 'Export with effects';
+  }
+};
+
 function snapshot(save: boolean) {
   const grab = () => {
     game.afterRender.delete(grab);
     let canvas = game.canvas;
     const effect = field('overlay').value as Parameters<typeof particleLayer>[0];
-    if (effect || field('motion').checked) {
+    if (effect || needsDepth()) {
       const { width, height } = canvas;
       const copy = document.createElement('canvas');
       copy.width = width;
@@ -173,7 +277,7 @@ function snapshot(save: boolean) {
       const ctx = copy.getContext('2d')!;
       ctx.drawImage(canvas, 0, 0);
       let frame: import('../src/engine3d/cinema').Pixels = ctx.getImageData(0, 0, width, height);
-      if (field('motion').checked) {
+      if (needsDepth()) {
         const pass = motionPass(width, height);
         const now = playing ? track(time) : edit();
         const previous = track(Math.max(0, time - 1));
@@ -191,7 +295,8 @@ function snapshot(save: boolean) {
               .lens(now.lens);
           }
         }
-        frame = pass.process(active, frame);
+        const { depth, velocity } = pass.capture(active);
+        frame = depthEffects(frame, depth, velocity, time / 30);
       }
       if (effect) frame = particleLayer(effect)(frame, time / 30);
       ctx.putImageData(new ImageData(new Uint8ClampedArray(frame.data), width, height), 0, 0);

@@ -1013,7 +1013,10 @@ const [x, y, z] = place();
 - `decal` clips faces into an oriented box. `overlaps` tests two such boxes. Supply orthonormal axes and half sizes. `pointOctree` builds a snapshot for spherical queries.
 - `isoSurface` samples a field on the cube from −1 to 1 using six tetrahedra per cell. `cityBlocks` returns seeded building transforms for `setInstance`.
 
-### 6A–6C · Lighting and surface preparation
+- `optimiseMesh(g, 16)` returns geometry and before/after simulated LRU vertex misses. Use opaque meshes because triangle order can change. A lower simulated count does not guarantee higher frame rates.
+- `closestTriangle(p,a,b,c)` gives the closest position, barycentric weights and distance, including collapsed triangles.
+
+### 6A–6F · Lighting and surface preparation
 
 ```ts
 import { readHDR, environment, panelLight } from 'roar-engine/studio';
@@ -1029,9 +1032,13 @@ const panel = panelLight(scene, [0, 4, 1], 3, 2, 45);
 - Use `lightGrid` for spatial queries. `probeGrid` interpolates supplied RGB samples. Rebuild both when the input lights move. They do not change the renderer's light limit.
 - `areaSamples(centre, u, v, radiance, steps)` supplies a one-sided rectangular emitter to `bakeLighting`. The full edge vectors define its area and the cross product gives the emitting direction. The default grid uses 16 shadow rays per vertex.
 - `bakeLighting` outputs linear vertex colours. Assign them to a mesh with vertex colours enabled. Supply `shadowVisibility(root)` for static triangle occlusion, using world coordinates for vertices and lights. Instanced meshes are excluded from ray picking.
-- `shadowCascades` rasterises static triangles into CPU depth maps around an anchor. Use the returned visibility sampler in a directional lighting bake. Rebuild it after moving the anchor or geometry. The real-time renderer retains its existing shadow pass.
+- `shadowCascades` rasterises static triangles into CPU depth maps around an anchor. Use the returned visibility sampler in a directional lighting bake. Rebuild it after moving the anchor or geometry. For real-time nested shadow maps on both GPU backends, pass `cascades: true` to `scene.sun`. Four orthographic regions share one atlas and centre on the light target. The outer region spans the specified area. This costs four caster draws per mesh and reduces outer resolution. The default remains one map.
 
-### 7A–7D · Shader Studio and compute
+- `scene.areaLight(0,4,0,3,2,{strength:4})` creates a rectangular light facing down local Y. Rotate the actor to aim it. One point slot supplies sixteen per-pixel lighting samples. No individual panel shadow rays are traced.
+- Set `ormMap` on a shape to a packed image URL. Linear R controls diffuse ambient occlusion, G scales roughness and B scales metalness on the base UVs. Set non-zero material multipliers. In the 3D inspector, select a project image under **ORM texture**.
+- `captureProbe(scene.world, [0,2,0], [0.3,0.4,0.6], 16, owner.obj)` samples rigid base colour plus emission and excludes the owner. Recapture after movement. Use `diffuseProbe(map)(normal)` for hemispherical diffuse light or `await environment(scene, map)` for reflections. This low-resolution CPU approximation excludes texture detail, skinning, instances and recursive light bounces.
+
+### 7A–7H · Shader Studio and compute
 
 ```ts
 import { shaderCanvas, shaderSource, starterGraph } from 'roar-engine/studio';
@@ -1045,7 +1052,11 @@ view.draw(0, 1);
 
 Drag node headers to arrange the graph. Change the input menus to connect nodes. Choose the final node in **Output**. Use sampleUV for transformed coordinates. Subtract, minimum, maximum, invert, saturate, absolute, fraction and luminance work on RGB vectors. Graph files store nodes and positions. Load the texture image separately. Custom GLSL edits affect the preview until the next graph edit. Only compile trusted shader code.
 
-`shaderSource` produces a full-screen GLSL pair. `shaderWGSL` generates a WebGPU module with entry points `vs` and `fs`. Group zero contains time and amount in a two-float uniform. Graphs with an image also use texture and sampler bindings 1 and 2. The preview uses a WebGL 2 canvas as a texture source. It does not override the main mesh vertex pipeline.
+`shaderSource` produces a full-screen GLSL pair. `shaderWGSL` generates a WebGPU module with entry points `vs` and `fs`. Group zero contains time and amount in a two-float uniform. Graphs with an image also use texture and sampler bindings 1 and 2. The preview uses a WebGL 2 canvas as a texture source. To shade standard meshes directly, assign `mesh.material.meshShader = graphMaterial(graph)`. This multiplies the base colour by the compiled graph before lighting on both backends. Image nodes sample the base texture. In the 3D inspector choose **Shader graph**, import a saved graph or use the starter and choose the output. Node wiring remains in Shader Studio. The project stores graph data and the offline player compiles it. Raw shader snippets stay in developer code.
+
+`meshShader(glsl, wgsl)` accepts matching trusted vertex and fragment snippets for each backend. Vertex snippets edit local pos and nor before skinning. Fragment snippets edit base before lighting. Custom displacement does not update picking, bounds or shadow silhouettes. Reuse a compiled hook across frames. Delete the material hook to restore default rendering.
+
+`await animateMesh(game.renderer, mesh, kernel)` creates a float4 simulation using XYZ for local position and W for user state. Await advance(dt) and dispose after use. WebGPU binds the simulation buffer directly. The CPU fallback updates a dedicated geometry. Use rigid meshes with conservative bounds and fixed normals. Recreate after device loss.
 
 ```ts
 import { computeKernel, motionKernel } from 'roar-engine/studio';
@@ -1079,6 +1090,10 @@ Use `recordCanvas` for real-time recording where supported. Actual frame deliver
 `pipeline` composes CPU image passes. `colourLUT` expects a red-fastest RGB cube. `volumeFog` and `depthOcclusion` require a linear depth array. `velocityBlur` and `temporalResolve` accept application-supplied pixel motion. Reset temporal history after a cut. `supersample` requires a callback that renders independent projection offsets. To generate both fields automatically, create `const pass = motionPass(width, height)` once. Call `pass.capture(scene)` once per frame for depth and velocity or use `pass.process(scene, pixels)` to apply both occlusion and motion blur. Call `pass.reset()` on a cut. This CPU pass uses perspective cameras, opaque rigid meshes and instances. It excludes skeletal and transparent meshes and ignores cutout masks, winding and vertex shader displacement. Use stable instance indices between frames.
 
 Shot Studio applies these effects to Keep frame and Save PNG. Motion uses the preceding camera track frame. The six deterministic `particleLayer` overlays use seconds and screen coordinates. Real-time recordings use the original canvas without these offline effects. Use `lightning` with `thickLine` for a seeded bolt.
+
+Use `await gpuMotionPass(game.renderer,width,height)` for hardware rasterisation on WebGPU or WebGL 2 with floating-point targets. Await capture(scene), reset on cuts and dispose after the last capture. Both return linear depth and pixel displacement. This independent pass reads pixels back for compositing. It has the same rigid mesh limitations as the CPU pass and uses a separate WebGL context.
+
+**Export with effects** renders an inclusive range of camera frames at 30 fps. Choose 360p, 720p or 1080p. Use the same button to cancel. It includes the selected particle overlay, contact shadows, occlusion, motion blur and camera-space smoke, fire or cloud volume. The first frame starts with zero velocity. Screen-space contacts cannot see off-screen geometry. The volume is bounded in camera space. Export uses WebCodecs VP8 in a secure context and creates silent WebM files up to 512 MiB of encoded data. Rendering can be slower than playback. Use PNG frames where the required encoder is unavailable.
 
 ### Verification
 

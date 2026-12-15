@@ -6,7 +6,7 @@
  */
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { wasmBytesEsbuild } from '../scripts/wasm-bytes.mjs';
+import { playerWasmBytes } from '../scripts/wasm-bytes.mjs';
 
 const out = new URL('./public/player/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -74,14 +74,14 @@ const compactShaders = {
 for (const [file, plugins, entry] of [
   ['roar-player.js', [noPhysics, loopGuardFromFile], 'player.ts'],
   ['roar-player-physics.js', [loopGuardFromFile], 'player.ts'],
-  ['roar-player-3d.js', [noPhysics3D, wasmBytesEsbuild, loopGuardFromFile], 'player3d.ts'],
-  ['roar-player-3d-physics.js', [wasmBytesEsbuild, loopGuardFromFile], 'player3d.ts'],
+  ['roar-player-3d.js', [noPhysics3D, playerWasmBytes, loopGuardFromFile], 'player3d.ts'],
+  ['roar-player-3d-physics.js', [playerWasmBytes, loopGuardFromFile], 'player3d.ts'],
   ['roar-loopguard.js', [], 'loopguard-entry.ts'],
   // The editor's Play preview (runs in a locked frame, see player/preview-core.ts).
   ['roar-preview.js', [noPhysics], 'preview.ts'],
   ['roar-preview-physics.js', [], 'preview.ts'],
-  ['roar-preview-3d.js', [noPhysics3D, wasmBytesEsbuild], 'preview3d.ts'],
-  ['roar-preview-3d-physics.js', [wasmBytesEsbuild], 'preview3d.ts'],
+  ['roar-preview-3d.js', [noPhysics3D, playerWasmBytes], 'preview3d.ts'],
+  ['roar-preview-3d-physics.js', [playerWasmBytes], 'preview3d.ts'],
 ]) {
   await build({
     entryPoints: [new URL(`./player/${entry}`, import.meta.url).pathname],

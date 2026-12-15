@@ -112,6 +112,14 @@ void main() {
     if (min(edge.x,edge.y)<=0.0) break;
     float gap = hit.z-linearDepth(uv);
     if (gap>0.0 && prev<0.0 && gap<0.03+uReach*t/16.0) {
+      // Binary refinement between the last free sample and the hit.
+      float lo = uReach * pow(float(i-1)/32.0,2.0), hi = dist;
+      for(int j=0;j<4;j++){
+        float mid=(lo+hi)*0.5;
+        vec3 probe=p+ray*mid;
+        vec2 q=(probe.xy*uLens/probe.z+1.0)*0.5;
+        if(probe.z>linearDepth(q)){hi=mid;uv=q;}else{lo=mid;}
+      }
       float fade = smoothstep(0.0,0.08,min(edge.x,edge.y))*(1.0-t*t);
       outColor.rgb = mix(outColor.rgb,textureLod(uTex,uv,0.0).rgb,uStrength*fade);
       break;
@@ -243,6 +251,7 @@ void main() {
   float lM = luma(rgbM);
   float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
   float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if(lMax-lMin<max(0.03125,lMax*0.125)){outColor=vec4(rgbM,1.0);return;}
   vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
   float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
   float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);

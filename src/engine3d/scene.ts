@@ -434,7 +434,14 @@ export class Texture {
 // Materials
 // =====================================================================
 
+export interface MeshShader {
+  readonly key: string;
+  vertex(source: string): string;
+  fragment(source: string): string;
+  webgpu(source: string): string;
+}
 export class StandardMaterial {
+  meshShader?: MeshShader;
   finish?: Required<Finish>;
   attenuationColor: [number,number,number] = [1,1,1];
   attenuationDistance = Infinity;
@@ -444,6 +451,8 @@ export class StandardMaterial {
   }
   /** Linear green channel scales volume thickness using the base UV layout. */
   thicknessMap: Texture | null = null;
+  /** Linear occlusion, roughness and metalness in RGB. */
+  ormMap: Texture | null = null;
   normalMap: Texture | null = null;
   get refractive(): boolean {
     return this.kind === 'standard' && !this.unlit && !!this.finish?.transmission && !!this.finish.thickness;
@@ -591,10 +600,16 @@ export class HemisphereLight extends Light {
 
 export class DirectionalLight extends Light {
   target = new Node3D();
-  shadow = { strength: 1, softness: 1, area: 25, mapSize: 2048, bias: -0.0005, normalBias: 0.02, near: 0.5, far: 200 };
+  shadow = { cascades: false, strength: 1, softness: 1, area: 25, mapSize: 2048, bias: -0.0005, normalBias: 0.02, near: 0.5, far: 200 };
 }
 
 export class PointLight extends Light {
+  /** Full local X and Z edge lengths of a downward rectangular emitter. */
+  panel?: [number,number];
+  panelEdges() {
+    const m=this.worldMatrix,[u,v]=this.panel??[0,0];
+    return [m[0]*u,m[1]*u,m[2]*u,m[8]*v,m[9]*v,m[10]*v];
+  }
   /** Shadows in every direction (one bulb at a time casts them). */
   shadow = { mapSize: 512, bias: 0.015, near: 0.1 };
   constructor(color: number | string, intensity: number, public range = 20) { super(color, intensity); }

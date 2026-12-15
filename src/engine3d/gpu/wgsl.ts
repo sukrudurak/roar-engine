@@ -42,7 +42,8 @@ struct Frame {
   spotPos: array<vec4f, ${MAX_SPOT}>,       // w: range
   spotDir: array<vec4f, ${MAX_SPOT}>,       // w: outer cone (cos)
   spotColor: array<vec4f, ${MAX_SPOT}>,     // w: inner cone (cos)
-  bulbShadow: vec4f,    // x which bulb (-1 none), y far, z bias, w cloud drift time
+  bulbShadow: vec4f,
+  panels: array<vec4f, ${MAX_POINT*2}>,    // x which bulb (-1 none), y far, z bias, w cloud drift time
 };
 struct Draw {
   model: mat4x4f,
@@ -68,6 +69,7 @@ struct Draw {
 @group(1) @binding(3) var<storage, read> bones: array<mat4x4f>;
 @group(1) @binding(4) var normalMap: texture_2d<f32>;
 @group(1) @binding(5) var backdrop: texture_2d<f32>;
+@group(1) @binding(7) var ormMap: texture_2d<f32>;
 @group(1) @binding(6) var thicknessMap: texture_2d<f32>;
 `;
 
@@ -95,6 +97,7 @@ struct Placed { world: vec4f, normal: vec3f, local: vec4f };
 fn place(v: VIn) -> Placed {
   var pos = vec4f(v.position, 1.0);
   var nor = v.normal;
+  /*roarVertex*/
 #if SKINNED
   let skin = v.weights.x * bones[v.joints.x] + v.weights.y * bones[v.joints.y]
            + v.weights.z * bones[v.joints.z] + v.weights.w * bones[v.joints.w];
@@ -131,6 +134,7 @@ fn inverse3(m: mat3x3f) -> mat3x3f {
 export const STANDARD = /* wgsl */ `
 ${FRAME}
 ${VERTEX_IN}
+/*roarFunctions*/
 const PI = 3.141592653589793;
 
 struct VOut {
@@ -190,10 +194,21 @@ fn distanceFade(d: f32, range: f32) -> f32 {
 fn shadowAmount(sp: vec4f) -> f32 {
   let p = sp.xyz / sp.w;
   let uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  var at=uv;
+  var lower=vec2f(0.);var upper=vec2f(1.);
+#if CASCADES
+  let centre=uv-vec2f(.5);
+  let r=max(abs(centre.x),abs(centre.y));
+  let level=select(select(select(0u,1u,r<.24),2u,r<.12),3u,r<.06);
+  let tile=vec2f(f32(level%2u),f32(level/2u))*.5;
+  let margin=vec2f(.5)/vec2f(textureDimensions(shadowMap));
+  lower=tile+margin;upper=tile+vec2f(.5)-margin;
+  at=tile+vec2f(.25)+centre*f32(1u<<level)*.5;
+#endif
   var lit = 0.0;
   for (var x = -1; x <= 1; x++) {
     for (var y = -1; y <= 1; y++) {
-      lit += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * F.shadowInfo.xx, p.z + F.fogRange.z);
+      lit += textureSampleCompareLevel(shadowMap, shadowSampler, clamp(at + vec2f(f32(x), f32(y)) * F.shadowInfo.xx,lower,upper), p.z + F.fogRange.z);
     }
   }
   let inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0 && p.z <= 1.0;
@@ -281,6 +296,7 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
 #if USE_MAP
   base *= textureSample(map, mapSampler, o.uv.xy);
 #endif
+  /*roarSurface*/
 #if PHYSICAL
   var px = dpdx(o.worldPos);
   var py = dpdy(o.worldPos);
@@ -318,8 +334,12 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   if (dot(T,T) > 1e-10) { T = normalize(T); }
 #endif
   let V = normalize(F.cameraPos.xyz - o.worldPos);
-  var rough = clamp(D.pbr.y, 0.04, 1.0);
-  var metal = D.pbr.x;
+  var orm = vec3f(1.);
+#if ORM
+  orm = textureSample(ormMap,mapSampler,o.uv.xy).rgb;
+#endif
+  var rough = clamp(D.pbr.y*orm.g, 0.04, 1.0);
+  var metal = D.pbr.x*orm.b;
 #if WEATHER
   let rustMask = smoothstep(1.0 - D.extra.w * 0.85, 1.15 - D.extra.w * 0.85, wFbm(o.worldPos * 1.7));
   let rustCol = mix(vec3f(0.18, 0.05, 0.02), vec3f(0.45, 0.16, 0.05), wFbm(o.worldPos * 9.0));
@@ -371,7 +391,19 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
   for (var i = 0; i < ${MAX_POINT}; i++) {
     if (i >= nPoint) { break; }
     let toL = F.pointPos[i].xyz - o.worldPos;
-    let d = length(toL);
+    let U=F.panels[i*2].xyz;
+    let W=F.panels[i*2+1].xyz;
+    let axis=cross(U,W);
+    if(dot(axis,axis)>0.0){
+      for(var j=0;j<16;j++){
+        let delta=toL+U*((f32(j%4)+0.5)*0.25-0.5)+W*((f32(j/4)+0.5)*0.25-0.5);
+        let d=max(length(delta),0.0001);
+        let weight=max(0.0,-dot(axis,delta)/d)*distanceFade(d,F.pointPos[i].w)/(16.0*max(d*d,0.0001));
+        color+=surfaceLight(N,V,delta/d,F.pointColor[i].rgb*weight,diffuse,f0,a,T);
+      }
+      continue;
+    }
+    let d = max(length(toL),0.0001);
     var rad = F.pointColor[i].rgb * distanceFade(d, F.pointPos[i].w) / max(d * d, 0.01);
     if (D.pbr.w > 0.5 && f32(i) == F.bulbShadow.x) { rad *= bulbShadowAt(o.worldPos, F.pointPos[i].xyz); }
     color += surfaceLight(N, V, toL / d, rad, diffuse, f0, a, T);
@@ -387,7 +419,7 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     color += surfaceLight(N, V, L, rad, diffuse, f0, a, T);
   }
   let irradiance = mix(F.hemiGround.rgb, F.hemiSky.rgb, N.y * 0.5 + 0.5) + F.ambient.rgb;
-  color += irradiance * diffuse / PI;
+  color += irradiance * diffuse * orm.r / PI;
   let envStrength = F.hemiSky.w;
   if (envStrength > 0.0) {
     let NoV = max(dot(N, V), 1e-4);
@@ -420,9 +452,9 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
     }
 #endif
 #endif
-    color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*D.surface.y + envDiffuse*diffuse*(1.0-coatF);
+    color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*D.surface.y + orm.r*envDiffuse*diffuse*(1.0-coatF);
 #else
-    color += env * (f0 * ab.x + ab.y) + envDiffuse * diffuse;
+    color += env * (f0 * ab.x + ab.y) + orm.r * envDiffuse * diffuse;
 #endif
   }
 #endif
@@ -463,13 +495,15 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
 
 /** Depth only, for the sun's shadow picture. */
 export const DEPTH = /* wgsl */ `
+override cascadeScale: f32 = 1.;
 ${FRAME}
 ${VERTEX_IN}
 @vertex fn vs(v: VIn) -> @builtin(position) vec4f {
 #if MASK
   return F.proj * F.view * place(v).world;
 #else
-  return F.lightVP * place(v).world;
+  let q=F.lightVP * place(v).world;
+  return vec4f(q.xy*cascadeScale,q.zw);
 #endif
 }
 #if MASK
