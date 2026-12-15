@@ -14,6 +14,10 @@ export interface RagdollPose extends RagdollSkeleton {
 export interface Ragdoll {
   readonly state: 'fallen' | 'recovering' | 'finished';
   readonly pose: RagdollPose;
+  /** Apply a velocity change to the torso or to the end segment of a limb (0 to 3). */
+  nudge(delta: Vec3Like, limb?: number): boolean;
+  /** Start recovery after a quiet interval. Zero disables it. */
+  autoRecover(quietSeconds: number, duration?: number): void;
   /** Try to stand on the ground below the hips. Returns false if there is no room. */
   recover(seconds?: number): boolean;
   /** Release all simulated bodies immediately before resetting the character. */
@@ -142,7 +146,26 @@ export function makeRagdoll(
     state = 'finished';
     finish();
   }
+  let quiet = 0, delay = 0, standTime = .65;
   const handle: Ragdoll = {
+    nudge(delta,limb) {
+      if (state !== 'fallen') return false;
+      const speed = Math.hypot(delta.x,delta.y,delta.z);
+      if (!Number.isFinite(speed) || speed > 30 ||
+          (limb !== undefined && (!Number.isInteger(limb) || limb < 0 || limb > 3)))
+        throw RangeError('Invalid ragdoll adjustment');
+      const part = limb === undefined ? torso : segments[limb].lower;
+      part.applyImpulse(new Vec3().copy(delta).scale(part.mass()),true);
+      quiet = 0;
+      return true;
+    },
+    autoRecover(seconds, duration = .65) {
+      if (!Number.isFinite(seconds+duration) || seconds < 0 || duration <= 0)
+        throw RangeError('Invalid automatic recovery time');
+      delay = seconds;
+      standTime = duration;
+      quiet = 0;
+    },
     get state() {
       return state;
     },
@@ -193,6 +216,11 @@ export function makeRagdoll(
       if (state === 'fallen') {
         pose = read();
         actor.moveTo(pose.hips.x, actor.y, pose.hips.z);
+        if (delay) {
+          const v = torso.linvel(), w = torso.angvel();
+          quiet = Math.hypot(v.x,v.y,v.z)<.25 && Math.hypot(w.x,w.y,w.z)<.6 ? quiet+dt : 0;
+          if (quiet >= delay) { quiet = 0; handle.recover(standTime); }
+        }
       } else if (state === 'recovering') {
         elapsed += dt;
         const t = Math.min(1, elapsed / duration);

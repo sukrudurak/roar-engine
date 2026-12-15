@@ -643,3 +643,98 @@ test('pressure gate rejects invalid panels and releases control on removal', asy
   other.remove();
   w.dispose();
 });
+
+test('sphere sweep catches a grazing wall and skips sensors and excluded actors',async()=>{
+  const {w,step,box}=await course(false);
+  const wall=box(0,1,4,2,2,.2);
+  w.add(ball(.3,1.15,1,1),{type:'static',sensor:true});
+  step();
+  const a={x:1.15,y:1,z:0},b={...a,z:8};
+  assert.equal(w.sweep(a,b,.1),null);
+  const hit=w.sweep(a,b,.25)!;
+  assert.equal(hit.actor,wall);
+  assert.ok(hit.distance>3.6 && hit.distance<4 && hit.centre.z===hit.distance);
+  assert.equal(w.sweep(a,b,.25,wall),null);
+  assert.throws(()=>w.sweep(a,a,.1));
+  w.dispose();
+});
+
+test('short jumps retain less height and terminal speed caps falls',async()=>{
+  async function trial(held:boolean){
+    const {w,actor,step}=await course();
+    const c=w.character(actor,{jumpRelease:.25,maxFallSpeed:2});
+    step(6); c.move({jump:true}); step();
+    c.move({jump:held});
+    let apex=0;
+    for(let i=0;i<100;i++){
+      const y=actor.y; step(); apex=Math.max(apex,actor.y);
+      assert.ok(y-actor.y<.035);
+    }
+    w.dispose();
+    return apex;
+  }
+  assert.ok(await trial(true)>await trial(false)+.5);
+});
+
+test('ragdoll limb response and automatic recovery after settling',async()=>{
+  const {w,actor,step}=await course();
+  w.character(actor);step(6);
+  const down=w.knockDown(actor,standingPose(),{x:0,y:0,z:1});
+  assert.throws(()=>down.nudge({x:1,y:0,z:0},4));
+  assert.ok(down.nudge({x:0,y:1,z:0},1));
+  down.autoRecover(.25,.3);
+  step(600);
+  assert.equal(down.state,'finished');
+  assert.equal(down.nudge({x:1,y:0,z:0}),false);
+  w.dispose();
+});
+
+test('water currents carry swimmers and floating solids with independent cancellation',async()=>{
+  const {w,actor,step}=await course();
+  const water={...zone,width:20,current:{x:.5,z:0}};
+  const c=w.character(actor,{traversal:{water:[water]}});
+  const buoy=ball(.16,-2,2,0);
+  w.add(buoy,{});
+  const old=w.float(buoy,water);
+  const stop=w.float(buoy,water,{draft:.5,drag:7});
+  old();step(240);
+  assert.equal(c.state,'swim');
+  assert.ok(actor.x>1.8 && buoy.x>-.5);
+  assert.ok(Math.abs(buoy.y-3)<.04,String(buoy.y));
+  stop();step(90);
+  assert.ok(buoy.y<.4);
+  assert.throws(()=>w.float(buoy,water,{draft:0}));
+  w.dispose();
+});
+
+test('release velocity detaches exactly once and resets the grip',async()=>{
+  const {w,actor,step}=await course();
+  w.character(actor);
+  const obj=ball(.18,0,.3,.62);
+  w.add(obj,{density:100});
+  step(5);
+  const grip=w.grab(actor,obj)!;
+  assert.throws(()=>grip.toss({x:NaN,y:0,z:0}));
+  assert.ok(grip.active && grip.toss({x:0,y:2,z:3}));
+  assert.equal(grip.toss({x:0,y:0,z:0}),false);
+  step(15);
+  assert.ok(obj.z>1.2);
+  w.dispose();
+});
+
+test('fixed step accounting, sleeping and invalid time handling',async()=>{
+  const {w,step}=await course();
+  const a=ball(.25,0,1,0);w.add(a,{bounce:0});
+  assert.throws(()=>w.step(NaN));
+  w.step(.5);
+  assert.equal(w.stats.steps,5);
+  assert.ok(w.stats.droppedSeconds>.41);
+  step(300);
+  assert.equal(w.stats.sleeping,1);
+  a.moveTo(2,3,0); a.vx=2; step(5);
+  assert.equal(w.stats.sleeping,0);
+  assert.ok(a.x>2 && a.y<3);
+  w.remove(a);
+  assert.equal(w.stats.bodies,0);
+  w.dispose();
+});

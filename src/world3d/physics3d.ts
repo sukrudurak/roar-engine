@@ -3,6 +3,7 @@
  * or actor.physics(), so only physics games pay for it. Units are metres (1 unit = 1 m), gravity −9.81.
  * @internal
  */
+import { validateTraversal } from './characterTraversal';
 import { makePressureGate } from './pressureGate';
 import { makeGrip } from './physicalGrip';
 import { makeRagdoll, type Ragdoll, type RagdollSkeleton } from './ragdoll';
@@ -57,6 +58,8 @@ export interface PhysicalGrip {
   readonly active: boolean;
   readonly mass: number;
   readonly speedScale: number;
+  /** Release the grip with a world-space velocity in metres per second. */
+  toss(velocity: Vec3Like): boolean;
   release(): void;
 }
 
@@ -76,6 +79,8 @@ export interface TraversalZone {
   depth: number;
   bottom: number;
   top: number;
+  /** Horizontal water velocity in metres per second. */
+  current?: {x:number; z:number};
 }
 export interface CharacterTraversal {
   water?: readonly TraversalZone[];
@@ -110,6 +115,10 @@ export interface CharacterOptions {
   speed?: number;
   sprintSpeed?: number;
   jumpHeight?: number;
+  /** Upward speed retained when jump is released, from zero to one. */
+  jumpRelease?: number;
+  /** Terminal falling speed in metres per second. */
+  maxFallSpeed?: number;
   stepHeight?: number;
   snap?: number;
   slope?: number;
@@ -214,7 +223,28 @@ export interface Body3D {
 }
 
 /** The physics world of a scene. */
+export interface PhysicsLinkGroup {
+  readonly active: boolean;
+  readonly count: number;
+  /** Cut one link by its zero-based index. */
+  cut(index: number): boolean;
+  remove(): void;
+}
+export interface FloatOptions {
+  /** Submerged fraction at rest, default 0.5. */
+  draft?: number;
+  drag?: number;
+  /** Height of the floating volume centred on the body. */
+  height?: number;
+}
 export interface PhysicsWorld3D {
+  /** Sweep a sphere along a segment. Returns its centre at first solid contact. */
+  sweep(from: Vec3Like, to: Vec3Like, radius: number, ignore?: Actor3D): {actor: Actor3D|null; centre: Vec3Like; distance:number} | null;
+  chain(parts: readonly Actor3D[], length: number): PhysicsLinkGroup;
+  /** Join prepared fragments until a contact exceeds the force threshold in newtons. */
+  breakable(parts: readonly Actor3D[], force: number): PhysicsLinkGroup;
+  float(actor: Actor3D, water: TraversalZone, options?: FloatOptions): () => void;
+  readonly stats: { bodies: number; sleeping: number; steps: number; droppedSeconds: number };
   /** Connect a floor plate to a vertical kinematic box gate. */
   pressureGate(panel: Actor3D, options: PressureGateOptions): PressureGate;
   /** Replace the standing capsule with a jointed skeleton until recovery. */
@@ -232,6 +262,7 @@ export interface PhysicsWorld3D {
 }
 
 interface Entry {
+  slept?: boolean;
   actor: Actor3D;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -319,6 +350,99 @@ export class World3D implements PhysicsWorld3D {
     this.grips.set(actor, hold);
     this.grips.set(object, hold);
     return hold.handle;
+  }
+
+  private readonly floating = new Map<Actor3D, () => void>();
+  private readonly links = new Map<Actor3D, PhysicsLinkGroup>();
+  private readonly fragile = new Map<number, { group: PhysicsLinkGroup; force: number }>();
+  private steps = 0;
+  private dropped = 0;
+  get stats() {
+    let sleeping = 0;
+    for (const e of this.entries.values()) if (e.type === 'dynamic' && e.body.isSleeping()) sleeping++;
+    return { bodies:this.entries.size, sleeping, steps:this.steps, droppedSeconds:this.dropped };
+  }
+
+  sweep(from: Vec3Like, to: Vec3Like, radius: number, ignore?: Actor3D) {
+    const delta = new Vec3(to.x-from.x,to.y-from.y,to.z-from.z);
+    const distance = delta.length();
+    if (!(distance > 0 && radius > 0 && Number.isFinite(distance+radius))) throw RangeError('Invalid sweep');
+    const hit = this.world.castShape(from, {x:0,y:0,z:0,w:1}, delta, new RAPIER.Ball(radius), 0, 1, true,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined,
+      ignore && (this.entries.get(ignore)?.collider ?? this.characters.get(ignore)?.collider));
+    if (!hit) return null;
+    return { actor:this.byCollider.get(hit.collider.handle) ?? null,
+      centre:new Vec3().copy(from).add(delta.scale(hit.time_of_impact)), distance:distance*hit.time_of_impact };
+  }
+
+  float(actor: Actor3D, water: TraversalZone, options: FloatOptions = {}) {
+    validateTraversal({water:[water]});
+    const e = this.entries.get(actor);
+    if (!e || e.type !== 'dynamic' || e.collider.isSensor() || !actor.alive) throw Error('Expected dynamic solid');
+    const bounds = worldBox(actor.obj);
+    const {draft=.5, drag=4, height=bounds ? bounds.max.y-bounds.min.y : 1} = options;
+    if (!(draft > 0 && draft <= 1 && drag >= 0 && height > 0 && Number.isFinite(height+drag)))
+      throw RangeError('Invalid float settings');
+    const {x,z,width,depth,bottom,top,current} = water;
+    const cx = current?.x ?? 0, cz = current?.z ?? 0;
+    const tick = () => {
+      const body = e.body, p = body.translation();
+      if (Math.abs(p.x-x)>width/2 || Math.abs(p.z-z)>depth/2) return;
+      const fraction = Math.max(0, Math.min(top,p.y+height/2)-Math.max(bottom,p.y-height/2))/height;
+      if (!fraction) return;
+      const v = body.linvel(), k = 1-Math.exp(-drag*fraction*STEP);
+      const lift = this.gravity*body.gravityScale()*fraction/draft*STEP;
+      body.setLinvel({x:v.x+(cx-v.x)*k, y:v.y*(1-k)+lift, z:v.z+(cz-v.z)*k},true);
+    };
+    this.floating.set(actor,tick);
+    return () => { if (this.floating.get(actor) === tick) this.floating.delete(actor); };
+  }
+
+  chain(parts: readonly Actor3D[], length: number) { return this.connect(parts, 'rope', length); }
+  breakable(parts: readonly Actor3D[], force: number) { return this.connect(parts, 'glue', force); }
+  private connect(parts: readonly Actor3D[], kind:'rope'|'glue', value:number): PhysicsLinkGroup {
+    if (parts.length < 2 || new Set(parts).size !== parts.length || !(value > 0 && Number.isFinite(value)))
+      throw RangeError('Invalid link group');
+    const entries = parts.map((actor,i) => {
+      const e = this.entries.get(actor);
+      if (!actor.alive || !e || e.collider.isSensor() || (i && e.type !== 'dynamic') || this.links.has(actor))
+        throw Error('Use unlinked solids with a dynamic body after the first anchor');
+      return e;
+    });
+    const joints = new Map<number,Joint3D>();
+    const group: PhysicsLinkGroup = {
+      get active(){ return joints.size > 0; },
+      get count(){ return joints.size; },
+      cut(index) {
+        const j = joints.get(index);
+        if (!j) return false;
+        j.remove();
+        joints.delete(index);
+        if (!joints.size) group.remove();
+        return true;
+      },
+      remove: () => {
+        for (const joint of joints.values()) joint.remove();
+        joints.clear();
+        for (const e of entries) if (this.links.get(e.actor) === group) {
+          this.links.delete(e.actor);
+          if (this.fragile.delete(e.collider.handle)) e.collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+          e.body.wakeUp();
+        }
+      }
+    };
+    try {
+      for (let i=1;i<entries.length;i++)
+        joints.set(i-1,this.join(entries[i-1].actor,entries[i].actor,kind,{length:value}));
+      for (const e of entries) {
+        this.links.set(e.actor,group);
+        if (kind === 'glue') {
+          this.fragile.set(e.collider.handle,{group,force:value});
+          e.collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS | RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS);
+        }
+      }
+    } catch (err) { group.remove(); throw err; }
+    return group;
   }
 
   private events = new RAPIER.EventQueue(true);
@@ -494,6 +618,8 @@ export class World3D implements PhysicsWorld3D {
   }
 
   remove(actor: Actor3D): void {
+    this.links.get(actor)?.remove();
+    this.floating.delete(actor);
     this.gates.get(actor)?.handle.remove();
     this.falls.get(actor)?.handle.cancel();
     this.grips.get(actor)?.handle.release();
@@ -512,8 +638,10 @@ export class World3D implements PhysicsWorld3D {
   }
 
   step(dt: number): void {
+    if (!Number.isFinite(dt) || dt < 0) throw RangeError('Invalid simulation time');
+    this.steps = 0;
     if (this.paused) return;
-    for (const e of [...this.entries.values()]) {
+    for (const e of this.entries.values()) {
       const a = e.actor;
       if (!a.alive) { this.remove(a); continue; }
       if (e.type === 'kinematic') {
@@ -531,17 +659,31 @@ export class World3D implements PhysicsWorld3D {
         e.body.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true);
       }
     }
+    this.dropped += Math.max(0,this.acc+dt-STEP*5);
     this.acc = Math.min(this.acc + dt, STEP * 5);
-    this.vehicles = this.vehicles.filter((v) => {
+    if (this.vehicles.length) this.vehicles = this.vehicles.filter((v) => {
       if (!v.dead()) return true;
       try { this.world.removeVehicleController(v.ctrl); } catch { /* already gone */ }
       return false;
     });
     while (this.acc >= STEP) {
+      this.steps++;
+      for (const tick of this.floating.values()) tick();
       for (const v of this.vehicles) v.ctrl.updateVehicle(STEP);
       for (const [owner, grip] of this.grips) if (owner === grip.actor) grip.tick(STEP, this.gravity);
       for (const gate of this.gates.values()) gate.tick(STEP);
       this.world.step(this.events);
+      if (this.fragile.size) {
+        const broken = new Set<PhysicsLinkGroup>();
+        this.events.drainContactForceEvents(event => {
+          const a = this.fragile.get(event.collider1()), b = this.fragile.get(event.collider2());
+          if (a?.group === b?.group) return;
+          const force = event.totalForceMagnitude();
+          if (a && force >= a.force) broken.add(a.group);
+          if (b && force >= b.force) broken.add(b.group);
+        });
+        for (const group of broken) group.remove();
+      }
       for (const [actor, character] of this.characters) {
         if (!actor.alive) this.remove(actor);
         else {
@@ -560,6 +702,9 @@ export class World3D implements PhysicsWorld3D {
     }
     for (const e of this.entries.values()) {
       if (e.type === 'kinematic') continue;
+      const sleeping = e.type === "dynamic" && e.body.isSleeping();
+      if (sleeping && e.slept) continue;
+      e.slept = sleeping;
       const p = e.body.translation(), v = e.body.linvel(), r = e.body.rotation();
       const a = e.actor;
       a.obj.position.set(p.x, p.y, p.z);
@@ -567,7 +712,9 @@ export class World3D implements PhysicsWorld3D {
       a.obj.quaternion[0] = r.x; a.obj.quaternion[1] = r.y; a.obj.quaternion[2] = r.z; a.obj.quaternion[3] = r.w;
       a.obj.useQuaternion = true;
       quat.toEuler(a.obj.quaternion, a.obj.rotation);
-      e.last = this.snapshot(a);
+      const l = e.last;
+      l.x=a.x; l.y=a.y; l.z=a.z; l.vx=a.vx; l.vy=a.vy; l.vz=a.vz;
+      l.rx=a.rx; l.ry=a.ry; l.rz=a.rz;
     }
     for (const v of this.vehicles) v.sync();
     if (this.debugLine) {
@@ -577,6 +724,8 @@ export class World3D implements PhysicsWorld3D {
   }
 
   dispose(): void {
+    for (const group of this.links.values()) group.remove();
+    this.floating.clear();
     for (const gate of this.gates.values()) gate.handle.remove();
     for (const actor of this.characters.keys()) this.remove(actor);
     this.debug(false);

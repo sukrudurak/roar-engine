@@ -44,6 +44,14 @@ export function makeGrip(
     },
     mass,
     speedScale: 1 / (1 + (1.6 * mass) / capacity),
+    toss(velocity) {
+      if (!active || !object.alive || !body.isValid()) return false;
+      const speed = Math.hypot(velocity.x,velocity.y,velocity.z);
+      if (!Number.isFinite(speed) || speed > 30) throw RangeError('Invalid release velocity');
+      handle.release();
+      body.setLinvel(velocity,true);
+      return true;
+    },
     release() {
       if (!active) return;
       active = false;
