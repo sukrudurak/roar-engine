@@ -888,3 +888,35 @@ and the pose layer before moving the character to its new spawn point.
 The course updates its status text and meter only when the displayed values change.
 The traversal layer skips foot position queries during ordinary standing, walking
 and sprinting. Crouching and landing still sample the feet before lowering the hips.
+
+### Phase 4 — Highland Lake
+
+Open [Highland Lake](demo/landscape.html) in the demo build. Select Lake, Shore or
+Above to change the view. Change the weather while watching the buoys. The depth
+reading is taken at the closest buoy in Lake view. Use the detail menu to compare
+the number of trees and grass blades submitted for drawing.
+
+```ts
+import { Game3D, Scene3D } from 'roar-engine/3d';
+import { createLandscape, type Landscape } from 'roar-engine/landscape';
+
+class Valley extends Scene3D {
+  land?: Landscape;
+  async create() {
+    this.camera.moveTo(5, 5, 24).lookAt(0, 2, -10);
+    this.land = await createLandscape(this, {
+      seed: 41, size: 96, detail: 144, relief: 18,
+      trees: 740, grass: 48000, quality: 'auto',
+      where: (x, z) => Math.abs(x - 12) > 1,
+    });
+    this.land.climate.set('rain', 4);
+  }
+  update(dt: number) { this.land?.update(dt); }
+}
+new Game3D({ renderer: 'webgl' }).start(Valley);
+```
+
+- **4A · Terrain.** Install once in a fresh scene. The field provides the ground height for actors and physics. Use `field.heightAt(x, z)` in metres and `field.slopeAt(x, z)` in degrees. Supply a custom height function to replace the valley generator. Queries clamp at the edges of the square. The maximum grid resolution is 256 cells per side.
+- **4B · Vegetation.** The seed controls tree positions, grass, scale and colour. The optional `where` filter reserves space for paths. Counts are upper limits. Placement skips unsuitable elevations and slopes. Vegetation is decorative and has no individual collision bodies.
+- **4C · Water and weather.** Transition to clear, mist, rain or storm over a duration in seconds. Changing the target mid-transition starts from the current conditions. Sample `waterAt(x, z)` for surface height and `depthAt(x, z)` for non-negative water depth inside the field. The wave formula follows the WebGL shader before mesh interpolation. This is a visual surface model with no fluid forces.
+- **4D · Rendering.** Call `quality.set('low')`, `'medium'`, `'high'` or `'auto'`. Automatic mode steps down after two consecutive slow windows below 38 frames per second and steps up after four above 54. It samples the supplied update interval. Distance reduces grass counts in 16 patches. Tree instances share three batches. No terrain or collision data changes when adjusting detail. Lower detail reduces drawing work while keeping the original buffers allocated.

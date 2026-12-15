@@ -57,3 +57,90 @@ test('grass blades stand on the ground and leaves land on it', () => {
   for (let i = 0; i < 40; i++) { assert.ok(lm[i * 16 + 13] >= 0.01, 'never below ground'); if (lm[i * 16 + 13] < 0.05) landed++; }
   assert.ok(landed > 5, `some leaves rest on the ground (${landed})`);
 });
+
+import { TerrainField, Climate, LandscapeDetail, waveHeight, createLandscape } from '../src/landscape';
+import { randomSource } from '../src/landscape/terrain';
+import { treeSites } from '../src/landscape/vegetation';
+import type { InstancedMesh } from '../src/engine3d/scene';
+
+test('terrain interpolation follows both triangles and clamps at the field edge', () => {
+  const field = new TerrainField({ size: 2, detail: 2, height: (x,z) => x*z });
+  assert.equal(field.heightAt(0.2, 0.3), 0);
+  assert.ok(Math.abs(field.heightAt(0.8, 0.9) - 0.7) < 1e-6);
+  assert.equal(field.heightAt(50, 90), 1);
+  assert.equal(field.heightAt(-1, 1), -1);
+  const ramp = new TerrainField({ height: x => x });
+  assert.ok(Math.abs(ramp.slopeAt(0, 0) - 45) < 0.001);
+});
+
+test('terrain and tree cover repeat by seed and respect elevation, slopes and paths', () => {
+  const field = new TerrainField({ seed: 77 });
+  const duplicate = new TerrainField({ seed: 77 });
+  const another = new TerrainField({ seed: 78 });
+  assert.notEqual(field.heightAt(1, 4), another.heightAt(1, 4));
+  const sites = treeSites(field, 160, 0, 9, x => x > 2);
+  assert.deepEqual(sites, treeSites(duplicate, 160, 0, 9, x => x > 2));
+  assert.ok(sites.length > 50);
+  for (const p of sites) {
+    assert.equal(p.y, field.heightAt(p.x,p.z));
+    assert.ok(p.x > 2 && p.y >= 0.48 && p.y <= 8.3 && field.slopeAt(p.x,p.z) <= 37);
+  }
+  assert.equal(treeSites(field, 40, 0, 9, () => false).length, 0);
+});
+
+test('grass placement is reproducible including rotation, scale and colour', () => {
+  const grass = () => makeGrass(fake(0), { random: randomSource(12), count: 30 }, () => {}).obj as InstancedMesh;
+  const a = grass(), b = grass();
+  assert.deepEqual(a.instanceMatrix,b.instanceMatrix);
+  assert.deepEqual(a.instanceColor,b.instanceColor);
+});
+
+test('weather blends smoothly, handles interruptions and ends exactly at the preset', () => {
+  const climate = new Climate();
+  climate.set('storm', 2);
+  climate.advance(1);
+  assert.equal(climate.rain, 0.5);
+  const wind = climate.wind;
+  climate.set('mist', 1);
+  assert.equal(climate.wind, wind);
+  climate.advance(1.5);
+  assert.equal(climate.rain, 0);
+  assert.equal(climate.weather, 'mist');
+  climate.set('rain', 0);
+  assert.ok(climate.rain > 0 && climate.rain < 1);
+  assert.throws(() => climate.set('clear', -1), RangeError);
+  assert.throws(() => climate.advance(NaN), RangeError);
+});
+
+test('water waves move, scale linearly and remain bounded', () => {
+  assert.equal(waveHeight(0,0,0,1),0);
+  assert.equal(waveHeight(2,3,1,0),0);
+  const h=waveHeight(2,3,1,1);
+  assert.equal(waveHeight(2,3,1,2), 2*h);
+  assert.notEqual(h,waveHeight(2,3,2,1));
+  for(let i=0;i<100;i++)assert.ok(Math.abs(waveHeight(i,-i,1.5,1))<=0.112);
+});
+
+test('adaptive rendering ignores pauses, throttles slowly and respects manual overrides', () => {
+  const quality=new LandscapeDetail();
+  const frames=(count:number,dt:number)=>{for(let i=0;i<count;i++)quality.sample(dt)};
+  frames(10,1);
+  frames(20,0.05);
+  assert.equal(quality.current,'high');
+  frames(20,0.05);
+  assert.equal(quality.current,'medium');
+  frames(40,0.05);
+  assert.equal(quality.current,'low');
+  frames(180,1/60);
+  assert.equal(quality.current,'low');
+  frames(70,1/60);
+  assert.equal(quality.current,'medium');
+  quality.set('high');
+  frames(300,0.05);
+  assert.equal(quality.current,'high');
+});
+
+test('landscape rejects invalid settings before changing the scene', async () => {
+  for(const options of [{detail:257},{size:-1},{seed:Infinity},{height:()=>NaN},{grass:200001},{trees:-1},{snowLine:NaN}])
+    await assert.rejects(createLandscape(fake(null),options), RangeError);
+});

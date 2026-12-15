@@ -65,6 +65,16 @@
         "default": "./dist/animation.cjs"
       }
     },
+    "./landscape": {
+      "import": {
+        "types": "./dist/landscape.d.ts",
+        "default": "./dist/landscape.js"
+      },
+      "require": {
+        "types": "./dist/landscape.d.cts",
+        "default": "./dist/landscape.cjs"
+      }
+    },
     "./motion": {
       "import": {
         "types": "./dist/motion.d.ts",

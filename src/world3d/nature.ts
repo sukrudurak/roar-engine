@@ -11,6 +11,8 @@ import type { Scene3D } from './Scene3D';
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export interface GrassOptions {
+  /** Optional generator returning numbers in [0, 1) for repeatable placement. */
+  random?: () => number;
   /** Middle of the grass patch (default 0, 0). */
   centre?: { x: number; z: number };
   /** Size of the patch in metres: one number (square) or width and depth (default 40). */
@@ -47,6 +49,8 @@ function bladeGeometry(root: [number, number, number], tip: [number, number, num
 }
 
 export function makeGrass(scene: Scene3D, o: GrassOptions, own: (g: Geometry) => void): Actor3D {
+  const random = o.random ?? Math.random;
+  const rnd = (a: number, b: number) => a + random() * (b - a);
   const count = o.count ?? 20000;
   const area = typeof o.area === 'object' ? o.area : { x: o.area ?? 40, z: o.area ?? 40 };
   const c = o.centre ?? { x: 0, z: 0 };
@@ -60,10 +64,10 @@ export function makeGrass(scene: Scene3D, o: GrassOptions, own: (g: Geometry) =>
   mat.sway = 0.22 * (o.wind ?? 1);
   const placed: number[] = [];
   for (let tries = 0; placed.length < count * 5 && tries < count * 4; tries++) {
-    const x = c.x + (Math.random() - 0.5) * area.x, z = c.z + (Math.random() - 0.5) * area.z;
+    const x = c.x + (random() - 0.5) * area.x, z = c.z + (random() - 0.5) * area.z;
     if (o.where && !o.where(x, z)) continue;
     const y = scene.groundAt(x, z) ?? 0;
-    placed.push(x, y, z, rnd(0.6, 1.4) * h, Math.random() * Math.PI * 2);
+    placed.push(x, y, z, rnd(0.6, 1.4) * h, random() * Math.PI * 2);
   }
   const n = placed.length / 5;
   const mesh = new InstancedMesh(geo, mat, n);
