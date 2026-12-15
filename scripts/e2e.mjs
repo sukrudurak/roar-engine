@@ -577,6 +577,22 @@ async function run(name, launcher, contextOpts, base) {
       await sendTouch('touchCancel');
       await page.waitForFunction(() => window.roarGame.scene.motor.state === 'idle');
       check(await page.locator('#controls .held').count() === 0, 'touch movement and sprint release on cancellation');
+      await sendTouch('touchStart', moveTouch);
+      await page.waitForFunction(() => window.roarGame.scene.motor.state === 'walk');
+      await page.evaluate(() => document.querySelector('#reset').click());
+      await page.waitForFunction(() => {
+        const s = window.roarGame.scene;
+        return s.motor.grounded && s.motor.state === 'idle' && s.hero.z > 4.9;
+      });
+      await sendTouch('touchEnd');
+      check(true, 'reset releases the touch stick while a finger is down');
+      await page.click('#fall');
+      await page.waitForFunction(() => window.roarGame.scene.motor.ragdoll?.state === 'fallen');
+      await visitProp('-10', 'Pick up');
+      check(await page.evaluate(() => {
+        const s = window.roarGame.scene;
+        return !s.motor.ragdoll && !s.actions.current && s.hero.x < -9.9;
+      }), 'switching station during a fall restores the character');
       await touchSession.detach();
       await page.setViewportSize(originalSize);
 

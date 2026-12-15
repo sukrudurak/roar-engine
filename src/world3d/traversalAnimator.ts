@@ -184,9 +184,11 @@ export class TraversalAnimator {
     const forward = new Vec3(Math.sin(yaw), 0, Math.cos(yaw));
     const right = new Vec3(forward.z, 0, -forward.x);
     const point = (side: number, y: number, z: number) =>
-      new Vec3(pos.x, pos.y + y * h, pos.z)
-        .add(right.clone().scale(side * h))
-        .add(forward.clone().scale(z * h));
+      new Vec3(
+        pos.x + (right.x * side + forward.x * z) * h,
+        pos.y + y * h,
+        pos.z + (right.z * side + forward.z * z) * h,
+      );
     const reach = (chain: JointChain, target: Vec3Like, pole: Vec3Like, w = 1) =>
       this.rig.reach(...chain, target, { pole, weight: w });
     const wet = state === 'swim' || state === 'dive';
@@ -194,7 +196,9 @@ export class TraversalAnimator {
     const low = state === 'crouch' || state === 'slide' || state === 'roll';
     const running = state === 'sprint' || state === 'walk';
     try {
-      const feet = legs.map((chain) => this.rig.position(chain[2]));
+      // Read foot transforms before shifting the pelvis only for poses that plant the feet.
+      const planted = state === 'crouch' || this.compression > 0.001;
+      const feet = planted ? legs.map((chain) => this.rig.position(chain[2])) : undefined;
       const tuck = Math.sin(Math.PI * rollPhase);
       const drop =
         state === 'roll'
@@ -207,10 +211,11 @@ export class TraversalAnimator {
                 ? 0.09
                 : this.compression * 0.095;
       // Convert metres to the joint parent's local units, including imported centimetre rigs.
+      if (!feet && (drop || interaction?.kind === 'seat')) this.rig.position(hips);
       const m = body.parent?.worldMatrix;
       const unit = m ? Math.hypot(m[4], m[5], m[6]) : 1;
-      if (unit < 1e-7) throw RangeError('Invalid pelvis transform');
-      body.position.y -= (drop * h) / unit;
+      if ((drop || interaction?.kind === 'seat') && unit < 1e-7) throw RangeError('Invalid pelvis transform');
+      if (drop) body.position.y -= (drop * h) / unit;
       if (wet) {
         this.swim = (this.swim + dt * strokeRate) % 1;
         rotate(body, (state === 'dive' ? 104 : 72) * DEG, 0, 0);
@@ -233,57 +238,59 @@ export class TraversalAnimator {
                     : 7
                   : 0;
       rotate(this.node(spine), (bend + 14 * this.compression) * DEG, 0, running ? -this.lean * 0.07 : 0);
-      for (const i of [0, 1] as const) {
-        const side = i === 0 ? 1 : -1;
-        const arm = arms[i],
-          leg = legs[i];
-        const pole = point(side * 0.38, 0.55, -0.22);
-        const knee = point(side * 0.1, 0.36, 0.48);
-        if (wet) {
-          const t = 2 * Math.PI * this.swim + i * Math.PI;
-          reach(
-            arm,
-            point(
-              side * (0.17 + 0.07 * Math.sin(t)),
-              (state === 'swim' ? 0.72 : 0.49) + 0.22 * Math.sin(t),
-              0.28 + 0.32 * Math.cos(t),
-            ),
-            pole,
-          );
-          reach(
-            leg,
-            point(side * 0.065, (state === 'swim' ? 0.5 : 0.61) + 0.09 * side * Math.sin(4 * t), -0.45),
-            point(side * 0.1, 0, -0.3),
-          );
-        } else if (state === 'ladder' && ladder) {
-          const { first, spacing, count } = ladder;
-          // A planted limb keeps the same rung for half a stride. The other swings to the next one.
-          const rung = (lift: number, offset: number, width: number) => {
-            const cycle = ((pos.y - first.y + h * lift) / spacing - offset) / 2;
-            const base = Math.floor(cycle),
-              t = clamp((cycle - base - 0.5) * 2);
-            const index = clamp(2 * (base + smooth(t)) + offset, 0, count - 1);
-            const p = new Vec3().copy(first).add(right.clone().scale(side * width * h));
-            p.y += index * spacing;
-            return p.sub(forward.clone().scale(0.08 * h * Math.sin(Math.PI * t)));
-          };
-          reach(arm, rung(1.06, i, 0.14), pole);
-          reach(leg, rung(0.32, 1 - i, 0.08), knee);
-        } else if (ledge) {
-          if (grip) {
-            const hand = new Vec3().copy(grip).add(right.clone().scale(side * h * 0.14));
-            const distance = new Vec3().copy(this.rig.position(arm[0])).distanceTo(hand);
-            reach(arm, hand, pole, clamp((0.55 - distance / h) * 6));
+      if (wet || ledge || low || feet || (state === 'ladder' && ladder)) {
+        for (const i of [0, 1] as const) {
+          const side = i === 0 ? 1 : -1;
+          const arm = arms[i],
+            leg = legs[i];
+          const pole = point(side * 0.38, 0.55, -0.22);
+          const knee = point(side * 0.1, 0.36, 0.48);
+          if (wet) {
+            const t = 2 * Math.PI * this.swim + i * Math.PI;
+            reach(
+              arm,
+              point(
+                side * (0.17 + 0.07 * Math.sin(t)),
+                (state === 'swim' ? 0.72 : 0.49) + 0.22 * Math.sin(t),
+                0.28 + 0.32 * Math.cos(t),
+              ),
+              pole,
+            );
+            reach(
+              leg,
+              point(side * 0.065, (state === 'swim' ? 0.5 : 0.61) + 0.09 * side * Math.sin(4 * t), -0.45),
+              point(side * 0.1, 0, -0.3),
+            );
+          } else if (state === 'ladder' && ladder) {
+            const { first, spacing, count } = ladder;
+            // A planted limb keeps the same rung for half a stride. The other swings to the next one.
+            const rung = (lift: number, offset: number, width: number) => {
+              const cycle = ((pos.y - first.y + h * lift) / spacing - offset) / 2;
+              const base = Math.floor(cycle),
+                t = clamp((cycle - base - 0.5) * 2);
+              const index = clamp(2 * (base + smooth(t)) + offset, 0, count - 1);
+              const p = new Vec3().copy(first).add(right.clone().scale(side * width * h));
+              p.y += index * spacing;
+              return p.sub(forward.clone().scale(0.08 * h * Math.sin(Math.PI * t)));
+            };
+            reach(arm, rung(1.06, i, 0.14), pole);
+            reach(leg, rung(0.32, 1 - i, 0.08), knee);
+          } else if (ledge) {
+            if (grip) {
+              const hand = new Vec3().copy(grip).add(right.clone().scale(side * h * 0.14));
+              const distance = new Vec3().copy(this.rig.position(arm[0])).distanceTo(hand);
+              reach(arm, hand, pole, clamp((0.55 - distance / h) * 6));
+            }
+            reach(leg, point(side * 0.08, i ? 0.08 : 0.26, i ? -0.06 : 0.13), knee);
+          } else if (state === 'roll') {
+            rotate(this.node(leg[0]), -1.8, 0, 0);
+            rotate(this.node(leg[1]), 2.35, 0, 0);
+            rotate(this.node(arm[0]), -1, 0, side * 0.4);
+          } else if (state === 'slide') {
+            reach(leg, point(side * 0.08, 0.07, i ? 0.14 : 0.39), knee);
+          } else if (feet) {
+            reach(leg, feet[i], knee);
           }
-          reach(leg, point(side * 0.08, i ? 0.08 : 0.26, i ? -0.06 : 0.13), knee);
-        } else if (state === 'roll') {
-          rotate(this.node(leg[0]), -1.8, 0, 0);
-          rotate(this.node(leg[1]), 2.35, 0, 0);
-          rotate(this.node(arm[0]), -1, 0, side * 0.4);
-        } else if (state === 'slide') {
-          reach(leg, point(side * 0.08, 0.07, i ? 0.14 : 0.39), knee);
-        } else if (low || this.compression > 0.001) {
-          reach(leg, feet[i], knee);
         }
       }
       const stumble = 1 - (motion.balance ?? 1);

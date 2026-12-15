@@ -181,6 +181,9 @@ class Course extends Scene3D {
     };
     const station = el('station') as HTMLSelectElement;
     const rungs = { first: { x: 16, y: 0.2, z: 0.06 }, spacing: 0.3, count: 8 };
+    const shot = el('shot');
+    const state = el('state');
+    const energy = el('energy') as HTMLMeterElement;
     hero.onUpdate = (dt) => {
       if (gate.pressed !== lit) {
         lit = gate.pressed;
@@ -189,8 +192,8 @@ class Course extends Scene3D {
       }
       this.poses.update(dt, motor, rungs, actions.update(dt));
       const prompt = actions.current || motor.grounded ? actions.prompt : '';
-      interact.hidden = !prompt;
-      interact.disabled = prompt === 'Step clear';
+      if (interact.hidden !== !prompt) interact.hidden = !prompt;
+      if (interact.disabled !== (prompt === 'Step clear')) interact.disabled = prompt === 'Step clear';
       if (prompt && interact.textContent !== 'H · ' + prompt) interact.textContent = 'H · ' + prompt;
       if (this.first) {
         motor.view(this.camera, 'first', this.yaw);
@@ -199,22 +202,24 @@ class Course extends Scene3D {
         this.chase.update(dt, this.yaw);
         hero.visible = this.chase.distance > 0.55;
       }
-      el('shot').textContent = this.first
+      const cameraText = this.first
         ? 'First person'
         : [
             this.locked ? 'Platform lock' : 'Free',
             this.shoulder > 0 ? 'right' : 'left',
             this.chase.blocked ? 'obstructed' : this.zoom + ' m',
           ].join(' · ');
+      if (shot.textContent !== cameraText) shot.textContent = cameraText;
       const label = motor.ragdoll ? 'K · Stand' : 'K · Fall';
       if (fall.textContent !== label) fall.textContent = label;
-      el('state').textContent =
+      const status =
         (motor.ragdoll?.state ?? motor.state) +
-        (motor.balance < 0.85 ? ' · stumbling' : '') +
+        (!motor.ragdoll && motor.balance < 0.85 ? ' · stumbling' : '') +
         (station.value === '6.5' ? (gate.pressed ? ' · plate on' : gate.blocked ? ' · gate held' : '') : '') +
         (motor.wall ? ' · wall' : '') +
         (motor.ceiling ? ' · ceiling' : '');
-      (el('energy') as HTMLMeterElement).value = motor.stamina;
+      if (state.textContent !== status) state.textContent = status;
+      if (energy.value !== motor.stamina) energy.value = motor.stamina;
     };
     el('view').onclick = () => {
       if (this.locked) this.yaw = this.chase.yaw;
@@ -252,7 +257,10 @@ class Course extends Scene3D {
     const reset = () => {
       el('guide').textContent = (mobile.matches ? touchGuides : guides)[station.selectedIndex];
       station.blur();
+      this.controls.resetTouch();
       motor.ragdoll?.cancel();
+      motor.move({});
+      el('impact').textContent = 'Ready';
       actions.reset();
       parcel.moveTo(-10, 0.19, 4.4).ry = 0;
       cart.moveTo(station.value === '6.5' ? 6.5 : -15, 0.69, 4.2);

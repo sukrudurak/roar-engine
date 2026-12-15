@@ -877,3 +877,14 @@ Read `gate.pressed`, `gate.progress` and `gate.blocked` for visual feedback. Aft
 the delay in seconds, an occupied opening holds the gate up or reverses its descent.
 Walking up to a closed panel alone cannot open it. The physics world updates the panel
 at its fixed timestep. Call `gate.remove()` to stop movement at the current height.
+
+### Phase 3Z — character integration
+
+Call `controls.resetTouch()` when respawning a player or changing stations. This
+releases the on-screen stick and buttons without disconnecting a gamepad. Cancel
+an active ragdoll, clear movement with `motor.move({})` and reset interactions
+and the pose layer before moving the character to its new spawn point.
+
+The course updates its status text and meter only when the displayed values change.
+The traversal layer skips foot position queries during ordinary standing, walking
+and sprinting. Crouching and landing still sample the feet before lowering the hips.
