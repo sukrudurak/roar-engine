@@ -43,9 +43,14 @@ try {
           return [...out.slice(0, 3)];
         };
         const result = [g.rendererName];
+        const probe = s.sphere(5, 0, 0, 0.5);
+        probe.obj.geometry.normalUv = probe.obj.geometry.uv.slice();
+        probe.visible = false;
         s.camera.moveTo(0, 0, 4).lookAt(0, 0, 0);
-        s.sun(1, 2, 3, { shadows: false });
-        await s.reflections(0.6);
+        const sun = s.sun(1, 2, 3, { shadowStrength: 0.45, area: 8 });
+        if (sun.obj.shadow.strength !== 0.45) throw Error("Shadow setting lost");
+        await s.reflections(0.6, Math.PI);
+        if (s.world.reflectionTurns !== 0.5) throw Error("Reflection rotation lost");
         const m = s.sphere(0, 0, 0, 1, { color: '#a1401d', rough: 0.45 });
         result.push(await sample());
         for (const setting of [
@@ -67,6 +72,11 @@ try {
         const map = new Texture(c);
         map.srgb = false;
         m.obj.material.normalMap = map;
+        probe.obj.material.normalMap = map;
+        probe.x = 1;
+        probe.visible = true;
+        await sample();
+        probe.visible = false;
         result.push(await sample());
         s.world.skyPicture = map;
         s.world.skyBackground = false;
@@ -103,6 +113,10 @@ try {
         const original = await pixels();
         m.finish({ thickness: 1 });
         const bent = await pixels();
+        m.obj.material.attenuationDistance = 1;
+        m.obj.material.attenuationColor = [0.02, 1, 1];
+        if (changed(bent, await pixels()) < 100) throw Error("Glass did not absorb red light");
+        m.obj.material.attenuationDistance = Infinity;
         m.finish({ thickness: 0 });
         const restored = await pixels();
         const metrics = [changed(original, bent), changed(original, restored)];

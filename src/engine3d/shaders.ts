@@ -33,7 +33,7 @@ vec3 toneMap(vec3 color, float exposure) {
 export const STANDARD_VS = /* glsl */ `
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aUv;
+layout(location = 2) in vec4 aUv;
 layout(location = 3) in vec4 aColor;
 layout(location = 4) in vec4 aJoints;
 layout(location = 5) in vec4 aWeights;
@@ -62,7 +62,7 @@ mat4 boneMatrix(float i) {
 
 out vec3 vWorldPos;
 out vec3 vNormal;
-out vec2 vUv;
+out vec4 vUv;
 out vec4 vColor;
 out vec4 vShadowPos;
 out float vViewDepth;
@@ -93,7 +93,10 @@ void main() {
 #endif
   vWorldPos = world.xyz;
   vNormal = normalize(normalMat * nor);
-  vUv = aUv * uUvRepeat;
+  vUv = aUv * uUvRepeat.xyxy;
+#ifndef DUAL_UV
+  vUv.zw = vUv.xy;
+#endif
   vColor = vec4(1.0);
 #ifdef VERTEX_COLORS
   vColor = aColor;
@@ -114,7 +117,7 @@ precision highp sampler2DShadow;
 ${COMMON}
 in vec3 vWorldPos;
 in vec3 vNormal;
-in vec2 vUv;
+in vec4 vUv;
 in vec4 vColor;
 in vec4 vShadowPos;
 in float vViewDepth;
@@ -128,6 +131,7 @@ uniform float uRoughness;
 uniform vec4 uCoat;
 uniform vec4 uFilm;
 uniform vec4 uSurface;
+uniform vec3 uTint;
 #ifdef REFRACT
 uniform mat4 uView, uProj;
 uniform highp sampler2D uBackdrop;
@@ -162,7 +166,8 @@ uniform float uEnvStrength;
 #ifdef ENV_MAP
 uniform sampler2D uEnvMap;     // 360° sky picture (realSky or skybox)
 uniform float uEnvMaxLod;
-vec2 equirectUv(vec3 d) { return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
+uniform float uTurns;
+vec2 equirectUv(vec3 d) { return vec2(fract(atan(d.z, d.x) / (2.0 * PI) + 0.5 + uTurns), asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
 #endif
 #ifdef POINT_SHADOW
 precision highp samplerCubeShadow;
@@ -218,7 +223,7 @@ float wFbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += 
 uniform int uShadowLight;
 uniform sampler2DShadow uShadowMap;
 uniform vec2 uShadowTexel;
-uniform float uShadowBias;
+uniform float uShadowBias, uShadowStrength;
 
 uniform vec3 uFogColor;
 uniform vec2 uFogRange;
@@ -236,7 +241,7 @@ float shadowAmount() {
   for (int x = -1; x <= 1; x++)
     for (int y = -1; y <= 1; y++)
       lit += texture(uShadowMap, vec3(p.xy + vec2(x, y) * uShadowTexel, p.z + uShadowBias));
-  return lit / 9.0;
+  return mix(1.0,lit / 9.0,uShadowStrength);
 }
 
 // Light that bounces off the surface (microfacet model).
@@ -284,15 +289,15 @@ vec3 surfaceLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 diffuse, vec3 f0, 
 void main() {
   vec4 base = vec4(uColor, uOpacity) * vColor;
 #ifdef USE_MAP
-  base *= texture(uMap, vUv);
+  base *= texture(uMap, vUv.xy);
 #endif
 #ifdef PHYSICAL
   vec3 px = dFdx(vWorldPos);
   vec3 py = dFdy(vWorldPos);
-  vec2 tx = dFdx(vUv);
-  vec2 ty = dFdy(vUv);
+  vec2 tx = dFdx(vUv.zw);
+  vec2 ty = dFdy(vUv.zw);
 #ifdef NORMAL_MAP
-  vec3 detail = texture(uNormalMap, vUv).rgb * 2.0 - 1.0;
+  vec3 detail = texture(uNormalMap, vUv.zw).rgb * 2.0 - 1.0;
 #endif
 #endif
   if (base.a < uAlphaCutoff) discard;
@@ -449,7 +454,7 @@ void main() {
   base.a *= 1.0-through*(1.0-visible);
   transmitted *= visible;
 #endif
-  color += base.rgb * through * transmitted;
+  color += base.rgb * through * transmitted * uTint;
 #endif
   color += uEmissive;
 

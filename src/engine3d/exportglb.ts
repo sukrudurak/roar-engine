@@ -62,8 +62,9 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
     return textures.length - 1;
   };
 
-  const materialIndex = new Map<StandardMaterial, number>();
-  const addMaterial = async (m: StandardMaterial): Promise<number> => {
+  const indices = [new Map<StandardMaterial, number>(), new Map<StandardMaterial, number>()];
+  const addMaterial = async (m: StandardMaterial, second: boolean): Promise<number> => {
+    const materialIndex = indices[second ? 1 : 0];
     if (materialIndex.has(m)) return materialIndex.get(m)!;
     const pbr: Json = {
       baseColorFactor: [m.color[0], m.color[1], m.color[2], m.opacity],
@@ -81,7 +82,7 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
     const v = m.finish;
     if (m.normalMap) {
       const index = await addTexture(m.normalMap);
-      if (index !== undefined) out.normalTexture = { index, scale: v?.normalScale ?? 1 };
+      if (index !== undefined) out.normalTexture = { index, texCoord: second ? 1 : 0, scale: v?.normalScale ?? 1 };
     }
     if (v && !m.unlit) {
       const put = (suffix: string, values: Json) => {
@@ -91,7 +92,7 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
       };
       if (v.ior !== 1.5) put('ior', { ior: v.ior });
       if (v.transmission) put('transmission', { transmissionFactor: v.transmission });
-      if (v.transmission && v.thickness) put('volume', { thicknessFactor: v.thickness });
+      if (v.transmission && v.thickness) put('volume', { thicknessFactor: v.thickness, attenuationColor: m.attenuationColor, attenuationDistance: Number.isFinite(m.attenuationDistance) ? m.attenuationDistance : undefined });
       if (v.clearcoat) put('clearcoat', { clearcoatFactor: v.clearcoat, clearcoatRoughnessFactor: v.coatRoughness });
       if (v.iridescence) put('iridescence', { iridescenceFactor: v.iridescence, iridescenceThicknessMinimum: v.filmThickness, iridescenceThicknessMaximum: v.filmThickness });
       if (v.anisotropy) put('anisotropy', { anisotropyStrength: v.anisotropy, anisotropyRotation: v.anisotropyRotation });
@@ -119,7 +120,11 @@ export async function exportGLB(root: Node3D): Promise<Blob> {
       attributes.TEXCOORD_0 = addAccessor(uv, 'VEC2');
     }
     if (g.color && g.colorSize === 3) attributes.COLOR_0 = addAccessor(g.color, 'VEC3');
-    const prim: Json = { attributes, material: await addMaterial(m.material), mode: 4 };
+    if (g.normalUv) {
+      const uv = m.material.normalMap?.flipY ? g.normalUv.map((v,i) => i%2 ? 1-v : v) : g.normalUv;
+      attributes.TEXCOORD_1 = addAccessor(uv, 'VEC2');
+    }
+    const prim: Json = { attributes, material: await addMaterial(m.material, !!g.normalUv), mode: 4 };
     if (g.index) prim.indices = addAccessor(g.index, 'SCALAR', false, 34963);
     json.meshes.push({ primitives: [prim] });
     meshIndex.set(m, json.meshes.length - 1);

@@ -117,6 +117,19 @@ export class Geometry {
   position: Float32Array;
   normal?: Float32Array;
   uv?: Float32Array;
+  normalUv?: Float32Array;
+  /** Keep the common single UV layout compact. */
+  textureCoordinates() {
+    if (!this.normalUv) return this.uv;
+    const data = new Float32Array(this.normalUv.length * 2);
+    for (let i = 0; i < this.normalUv.length; i += 2) {
+      data[2*i] = this.uv?.[i] ?? 0;
+      data[2*i+1] = this.uv?.[i+1] ?? 0;
+      data[2*i+2] = this.normalUv[i];
+      data[2*i+3] = this.normalUv[i+1];
+    }
+    return data;
+  }
   color?: Float32Array;
   colorSize: 3 | 4 = 3;
   joints?: Uint16Array;
@@ -423,6 +436,12 @@ export class Texture {
 
 export class StandardMaterial {
   finish?: Required<Finish>;
+  attenuationColor: [number,number,number] = [1,1,1];
+  attenuationDistance = Infinity;
+  transmissionTint() {
+    const power = (this.finish?.thickness ?? 0) / this.attenuationDistance;
+    return this.attenuationColor.map(c => c ** power);
+  }
   normalMap: Texture | null = null;
   get refractive(): boolean {
     return this.kind === 'standard' && !this.unlit && !!this.finish?.transmission && !!this.finish.thickness;
@@ -570,7 +589,7 @@ export class HemisphereLight extends Light {
 
 export class DirectionalLight extends Light {
   target = new Node3D();
-  shadow = { softness: 1, area: 25, mapSize: 2048, bias: -0.0005, normalBias: 0.02, near: 0.5, far: 200 };
+  shadow = { strength: 1, softness: 1, area: 25, mapSize: 2048, bias: -0.0005, normalBias: 0.02, near: 0.5, far: 200 };
 }
 
 export class PointLight extends Light {
@@ -621,6 +640,7 @@ export class Scene extends Node3D {
   background: [number, number, number] | null = null;
   fog: { color: [number, number, number]; near: number; far: number } | null = null;
   /** Soft "room" reflections strength (0 = off). */
+  reflectionTurns = 0;
   envStrength = 0;
   /** A painted sky (sun, haze, clouds); the renderer bakes it into a 360° picture. */
   sky: SkySettings | null = null;

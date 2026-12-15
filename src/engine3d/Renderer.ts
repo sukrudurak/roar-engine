@@ -630,6 +630,7 @@ export class Renderer {
     if (psIndex >= 0) defs.push('POINT_SHADOW');
     if (mat.wear > 0 || mat.rust > 0) defs.push('WEATHER');
     if (mat.finish || mat.normalMap) defs.push('PHYSICAL');
+    if (m.geometry.normalUv) defs.push('DUAL_UV');
     if (mat.normalMap?.source) defs.push('NORMAL_MAP');
     if (mat.refractive && this.backdrop) defs.push('REFRACT');
     const sky = scene.sky;
@@ -665,6 +666,7 @@ export class Renderer {
       gl.uniform3fv(this.loc(p, 'uHemiSky'), L.hemi.sky);
       gl.uniform3fv(this.loc(p, 'uHemiGround'), L.hemi.ground);
       gl.uniform3fv(this.loc(p, 'uAmbient'), L.ambient);
+      gl.uniform1f(this.loc(p, 'uTurns'), scene.reflectionTurns);
       gl.uniform1f(this.loc(p, 'uEnvStrength'), scene.envStrength);
       gl.uniform1i(this.loc(p, 'uMap'), 0);
       gl.uniform1i(this.loc(p, 'uShadowMap'), 2);
@@ -689,6 +691,7 @@ export class Renderer {
       const v = mat.finish ?? baseFinish;
       gl.uniform4f(this.loc(p,'uCoat'), v.clearcoat, v.coatRoughness, v.ior, v.transmission);
       gl.uniform4f(this.loc(p,'uFilm'), v.iridescence, v.filmThickness, v.anisotropy, v.anisotropyRotation);
+      if (mat.refractive) gl.uniform3fv(this.loc(p,'uTint'),mat.transmissionTint());
       gl.uniform4f(this.loc(p,'uSurface'), v.scatter, v.reflection, v.normalScale, v.thickness);
       if (mat.refractive && this.backdrop) this.bindTex(p, 'uBackdrop', this.backdrop, 6);
       if (mat.normalMap?.source) {
@@ -714,6 +717,7 @@ export class Renderer {
       const sl = L.shadowLight as DirectionalLight;
       this.uMat4(p, 'uShadowMat', this.shadowMat);
       gl.uniform2f(this.loc(p, 'uShadowTexel'), sl.shadow.softness / this.shadowSize, sl.shadow.softness / this.shadowSize);
+      gl.uniform1f(this.loc(p, 'uShadowStrength'), sl.shadow.strength);
       gl.uniform1f(this.loc(p, 'uShadowBias'), sl.shadow.bias);
       gl.uniform1f(this.loc(p, 'uShadowNormalBias'), sl.shadow.normalBias);
     }
@@ -1117,7 +1121,7 @@ export class Renderer {
     };
     attr(0, geo.position, 3);
     attr(1, geo.normal, 3);
-    attr(2, geo.uv, 2);
+    attr(2, geo.textureCoordinates(), geo.normalUv ? 4 : 2);
     attr(3, geo.color, geo.colorSize);
     attr(4, geo.joints, 4, gl.UNSIGNED_SHORT);
     attr(5, geo.weights, 4);

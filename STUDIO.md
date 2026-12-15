@@ -951,3 +951,11 @@ class Workshop extends Scene3D {
 - Use `bezier`, `spline` or `nurbsCurve` for paths. Sample a weighted patch with `nurbsSurface` and pass the sampler to `this.surface`. Use `deform` to make a modified copy of a static triangle mesh.
 - Give `this.shape` a fresh geometry. Destroying the actor releases its geometry. Use `pointCloud` for markers and `thickLine` for a round line with a width in world units.
 - Use `setInstance` to replace a local transform in a batch made with `this.many`. Rotations use degrees. Call `bounds(actor)` for current world bounds. The helper draws a snapshot so destroy and recreate it after moving the actor.
+
+## Materials and lighting
+
+Use `scene.sun(1, 2, 3, { shadowStrength: 0.45 })` to soften the darkness of a directional shadow. Zero removes the darkening and one keeps full contrast. The existing `softness` option controls the edge.
+
+Use `await scene.reflections(0.6, Math.PI)` to rotate the environment lighting by half a turn. The second argument is in radians. The visible sky stays in place.
+
+Imported glTF normal maps can use a separate texture coordinate set. GLB export writes this set as TEXCOORD_1. Glass uses the volume attenuation colour and distance with the material's constant thickness. This approximates the light path without tracing the back surface. Thickness textures are not sampled.
