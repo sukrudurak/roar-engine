@@ -11,6 +11,11 @@ export interface ProceduralRig {
   spine?: string;
   head?: string;
   eyes?: readonly string[];
+  lids?: readonly string[];
+  jaw?: string;
+  fingers?: readonly string[];
+  /** Legs whose knees bend away from positive Z, such as front legs of a quadruped. */
+  reverseKnees?: readonly number[];
   legs?: readonly JointChain[];
   arms?: readonly JointChain[];
   /** Height of the ankle above the sole in world units. */
@@ -35,6 +40,9 @@ export interface ProceduralFrame {
   hands?: readonly (Vec3Like | null)[];
   /** Breathing cycles per minute. Zero disables breathing. */
   breaths?: number;
+  blink?: number;
+  jawOpen?: number;
+  grip?: number;
   /** Optional secondary motion input in degrees. */
   impulse?: number;
 }
@@ -70,11 +78,19 @@ export class ProceduralAnimator {
   private readonly rig: CharacterRig;
   private readonly nodes = new Map<string, Node3D>();
   private readonly base = new Map<Node3D, { q: Quat; use: boolean; position: Vec3 }>();
+  private active = false;
   private phase = 0;
   private locks = new Map<number, Vec3>();
   /** Forget planted feet after teleporting or switching platforms. */
   releaseFeet() {
     this.locks.clear();
+  }
+  /** Reset the gait clock and secondary motion after a teleport or actor reuse. */
+  reset() {
+    this.restore();
+    this.releaseFeet();
+    this.phase = this.breath = 0;
+    for (const s of this.springs) s.angle = s.velocity = 0;
   }
   private breath = 0;
   private readonly springs: {
@@ -96,7 +112,7 @@ export class ProceduralAnimator {
       if (!bones.has(name)) throw RangeError('Unknown procedural bone: ' + name);
       this.nodes.set(name, uniqueJoint(actor.obj, name));
     };
-    for (const name of [config.hips, config.spine, config.head, ...(config.eyes ?? [])])
+    for (const name of [config.hips, config.spine, config.head, config.jaw, ...(config.lids ?? []), ...(config.fingers ?? []), ...(config.eyes ?? [])])
       if (name !== undefined) add(name);
     for (const chain of [...(config.legs ?? []), ...(config.arms ?? [])]) {
       chain.forEach(add);
@@ -127,12 +143,13 @@ export class ProceduralAnimator {
   }
   /** Remove this frame's offsets before the clip player writes its next pose. */
   restore() {
+    if (!this.active) return;
     for (const [node, state] of this.base) {
       node.position.copy(state.position);
       node.quaternion.set(state.q);
       node.useQuaternion = state.use;
     }
-    this.base.clear();
+    this.active = false;
   }
   /** Move a ground-level, non-physics actor. Missing terrain or an excessive step cancels the move. */
   move(dx: number, dz: number, probe: GroundProbe, maxStep = 0.3) {
@@ -162,6 +179,10 @@ export class ProceduralAnimator {
     const { speed = 0, weight = 1, breaths = 14, impulse = 0, ground, lookAt, hands = [] } = frame;
     finite(dt, speed, breaths, impulse);
     checkWeight(weight);
+    const {blink=0, jawOpen=0, grip=0} = frame;
+    checkWeight(blink);
+    checkWeight(jawOpen);
+    checkWeight(grip);
     if (dt < 0 || dt > 1 || breaths < 0 || breaths > 240 || Math.abs(speed) > 100)
       throw RangeError('Invalid motion time, speed or breathing rate');
     if (lookAt) point(lookAt);
@@ -179,8 +200,15 @@ export class ProceduralAnimator {
     if (!frame.footLock || frame.airborne || !weight) this.releaseFeet();
     const { hips, spine, head, eyes = [], legs = [], arms = [], ankle = 0, limits = {} } = this.config;
     if (!weight) return legs.map(() => false);
-    for (const n of this.nodes.values())
-      this.base.set(n, { use: n.useQuaternion, q: n.currentQuat().slice(), position: n.position.clone() });
+    for (const n of this.nodes.values()) {
+      const saved = this.base.get(n);
+      if (saved) {
+        saved.use = n.useQuaternion;
+        saved.q.set(n.currentQuat());
+        saved.position.copy(n.position);
+      } else this.base.set(n, { use: n.useQuaternion, q: n.currentQuat().slice(), position: n.position.clone() });
+    }
+    this.active = true;
     const oldPhase = this.phase,
       oldBreath = this.breath;
     try {
@@ -236,7 +264,7 @@ export class ProceduralAnimator {
         const groundY = ground ? heightAt(ground, target.x, target.z) : this.actor.y;
         if (groundY === null) return false;
         target.y = groundY + ankle + pace * (0.11 + 0.12 * run) * Math.sin(Math.PI * swing);
-        const pole = root.clone().add(forward);
+        const pole = root.clone().add(forward.clone().scale(this.config.reverseKnees?.includes(i) ? -1 : 1));
         // Leave the sole facing the same way while the IK solver bends the leg.
         const ankleNode = this.node(c),
           before = ankleNode.worldMatrix.slice();
@@ -271,6 +299,9 @@ export class ProceduralAnimator {
           this.rig.reach(a, b, c, hand, { pole });
         }
       }
+      if (blink) for (const key of this.config.lids ?? []) rotate(this.node(key), blink * .85, 0, 0);
+      if (jawOpen && this.config.jaw) rotate(this.node(this.config.jaw), jawOpen * .5, 0, 0);
+      if (grip) for (const key of this.config.fingers ?? []) rotate(this.node(key), -grip * .85, 0, 0);
       if (lookAt) {
         if (head) this.gaze(head, lookAt, Math.PI / 3);
         for (const eye of eyes) this.gaze(eye, lookAt, Math.PI / 6);

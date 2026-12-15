@@ -1912,3 +1912,114 @@ test('Phase 5 instance bounds include ancestor transforms and live instance edit
   mesh.count = 0;
   assert.equal(modelling.bounds(actor), null);
 });
+
+import { CharacterMotion, rigProfile, transferMotion } from '../src/animation';
+
+test('automatic profiles, slope contacts and motion crossfade on exported humanoids', async () => {
+  const actors: Actor3D[] = [];
+  for (const stance of ['t-pose','a-pose']) {
+    const bytes = readFileSync('demo/public/models/rig/'+stance+'-hero-rigged.glb');
+    const {scene,clips} = await parseGLTF(Uint8Array.from(bytes).buffer);
+    const actor = new Actor3D(scene, clips);
+    const profile = rigProfile(actor);
+    assert.equal(profile.legs!.length, 2);
+    assert.equal(profile.arms!.length, 2);
+    assert.ok(profile.ankle! > 0);
+    const motion = new CharacterMotion(actor, profile);
+    const rig = new CharacterRig(actor);
+    let planted = 0;
+    actor.play('Idle');
+    for (let i=0; i<100; i++) {
+      motion.restore();
+      if (i === 25) actor.play('Walk', {fade:.25});
+      actor.step(1/60,0,null);
+      const root = rig.position(profile.arms![0][0]);
+      const target = {x:root.x,y:root.y-.3,z:root.z+.16};
+      const contacts = motion.update(1/60,{speed:i<25?0:1,ground:x=>.03*x,footLock:true,hands:[target],breaths:15});
+      planted += contacts!.filter(Boolean).length;
+      assert.ok(new Vec3().copy(rig.position(profile.arms![0][2])).distanceTo(target)<.001);
+    }
+    assert.ok(planted>0);
+    motion.reset();
+    actors.push(actor);
+  }
+  const dest = new CharacterRig(actors[1]);
+  assert.equal(transferMotion(new CharacterRig(actors[0]),dest,'Idle','Transferred'), 'Transferred');
+});
+
+test('facial controls, grip, timed blinks and breathing layer without cumulative drift', () => {
+  const {actor, upper, mid, hand} = limb();
+  const motion = new CharacterMotion(actor,{lids:['upper'],jaw:'mid',fingers:['hand']});
+  motion.update(.09,{grip:1,jawOpen:1,halfLife:.09});
+  assert.ok(upper.currentQuat()[0]>.4 && mid.currentQuat()[0]>.12 && hand.currentQuat()[0]<-.2);
+  motion.restore();
+  assert.equal(upper.currentQuat()[0],0);
+  for (let i=0; i<100; i++) motion.update(.01,{blink:1,grip:1,jawOpen:1,halfLife:0});
+  assert.ok(Math.abs(upper.currentQuat()[0]-Math.sin(.425))<1e-5);
+  motion.reset();
+  assert.equal(hand.currentQuat()[0],0);
+  assert.throws(()=>motion.update(.01,{blink:1.5}));
+  assert.throws(()=>motion.update(.01,{halfLife:-1}));
+  assert.throws(()=>motion.update(.01,{},-1));
+});
+
+test('rate-limited animation holds its last pose and resumes without losing elapsed time', () => {
+  const a=limb(), b=limb();
+  const fast=new CharacterMotion(a.actor,{spine:'upper'}), slow=new CharacterMotion(b.actor,{spine:'upper'});
+  let updates=0;
+  for(let i=0;i<60;i++) {
+    fast.update(1/60);
+    if(slow.update(1/60,{},15)) updates++;
+  }
+  assert.equal(updates,15);
+  assert.ok(Math.abs(a.upper.currentQuat()[0]-b.upper.currentQuat()[0])<1e-5);
+});
+
+test('automatic retargeting resolves namespaces, rejects ambiguous roles and scales hip keys', () => {
+  const a=limb(), b=limb();
+  for (const [model, prefix, size] of [[a,'mixamorig:',1],[b,'',2]] as const) {
+    model.upper.name=prefix+'LeftUpLeg'; model.mid.name=prefix+'LeftLeg'; model.hand.name=prefix+'LeftFoot';
+    model.mid.position.x=model.hand.position.x=size;
+    const hips=new Node3D(); hips.name=prefix+'Hips';
+    model.parent.add(hips);
+    model.mesh.skeleton = new Skeleton([model.upper,model.mid,model.hand,hips],Array.from({length:4},()=>mat4.create()));
+    if(model===a) model.actor.clips.push(new Clip('Step',[{node:hips,path:'translation',interpolation:'LINEAR',
+      times:new Float32Array([0,1]),values:new Float32Array([0,0,0,1,0,0])}]));
+  }
+  transferMotion(new CharacterRig(a.actor),new CharacterRig(b.actor),'Step','Stride',true);
+  assert.equal(b.actor.clips[0].tracks[0].values[3],2);
+  b.hand.name='left_leg';
+  assert.throws(()=>rigProfile(b.actor),/Ambiguous/);
+});
+
+test('quadruped auto profile pairs diagonal paws and idles on uneven terrain', () => {
+  const root = new Node3D(), joints: Node3D[]=[];
+  function add(parent:Node3D, name:string, x:number,y:number,z:number) {
+    const n=new Node3D();
+    n.name='mixamorig:'+name;
+    n.position.set(x,y,z);
+    parent.add(n); joints.push(n);
+    return n;
+  }
+  const hips=add(root,'Hips',0,.7,-.5), spine=add(hips,'Spine',0,0,.5);
+  for (const side of ['Left','Right']) for (const pair of ['Front','Hind']) {
+    const front=pair==='Front', id=side+pair;
+    const a=add(front?spine:hips,id+'Upper',side === 'Left' ? .2 : -.2,0,front ? .5 : 0);
+    const b=add(a,id+'Lower',0,-.3,front?-.08:.08);
+    add(b,id+'Paw',0,-.3,front ? .08 : -.08);
+  }
+  const mesh=new SkinnedMesh(shapes.box(),new StandardMaterial());
+  mesh.skeleton=new Skeleton(joints,joints.map(()=>mat4.create()));
+  root.add(mesh);
+  const actor=new Actor3D(root), profile=rigProfile(actor);
+  assert.deepEqual(profile.legs!.map(c=>c[2].split(':')[1]),
+    ['LeftFrontPaw','RightFrontPaw','RightHindPaw','LeftHindPaw']);
+  const motion=new CharacterMotion(actor,profile);
+  assert.deepEqual(motion.update(.016,{ground:x=>x*.02,footLock:true}),[true,true,true,true]);
+  const rig=new CharacterRig(actor);
+  for (const chain of profile.legs!) {
+    const pos=rig.position(chain[2]);
+    assert.ok(Math.abs(pos.y-(.1+pos.x*.02))<1e-4);
+  }
+  assert.deepEqual(motion.update(.016,{airborne:true}),[false,false,false,false]);
+});

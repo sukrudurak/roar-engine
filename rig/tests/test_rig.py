@@ -90,6 +90,28 @@ def main():
         subprocess.run([sys.executable, os.path.join(HERE, 'make_characters.py'), MODELS], check=True, capture_output=True)
     fails = 0
     with tempfile.TemporaryDirectory() as out:
+        pet = os.path.join(out, 'pet.glb')
+        subprocess.run([sys.executable, os.path.join(HERE, 'make_pet.py'), pet], check=True, capture_output=True)
+        edits = os.path.join(out, 'edits.json')
+        with open(edits, 'w') as stream:
+            json.dump({'left_elbow':[.49,0,1.36]}, stream)
+        for label, src, flags in [('open hands', os.path.join(MODELS, 't-pose-hero.glb'), ['--fingers','--landmarks',edits]),
+                                  ('animal', pet, ['--type', 'quadruped'])]:
+            dst = os.path.join(out, label+'.glb')
+            subprocess.run([sys.executable, RIG, 'auto', src, '-o', dst, '--report', dst+'.json', *flags],
+                           check=True, capture_output=True)
+            doc, report = glb_json(dst), read_json(dst+'.json')
+            assert report['ok'] and all(v['finite'] for v in report['bend_test'].values())
+            names = {doc['nodes'][j]['name'].split(':')[-1] for skin in doc['skins'] for j in skin['joints']}
+            if label == 'animal':
+                assert {'LeftFrontPaw','RightFrontPaw','LeftHindPaw','RightHindPaw'} <= names
+                assert {'Idle','Trot'} == {a['name'] for a in doc['animations']}
+            else:
+                assert report['joints']['left_elbow'] == [.49,0,1.36]
+                assert 'grip' in report['bend_test']
+                assert all(side+'Hand'+digit+str(i) in names for side in ('Left','Right')
+                           for digit in ('Thumb','Index','Middle','Ring','Pinky') for i in (1,2,3))
+            print('ok   ', label, 'exported joints and weights')
         for name, exp in EXPECT.items():
             rep = os.path.join(out, name + '.json')
             subprocess.run([sys.executable, RIG, 'auto', os.path.join(MODELS, name + '.glb'), '-o', os.path.join(out, name + '.glb'), '--report', rep], check=True, capture_output=True)
