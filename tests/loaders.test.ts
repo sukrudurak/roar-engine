@@ -67,3 +67,20 @@ test('glass absorption survives a GLB round trip and respects optical distance',
   scene.traverse(n => { if (n instanceof Mesh) results.push(n.material.transmissionTint()); });
   assert.deepEqual(results, [[1,0.25,0.0625]]);
 });
+
+test('required material extensions accept scalar values and reject unsupported textures', async () => {
+  const load = (name: string, values: object) => parseGLTF(new TextEncoder().encode(JSON.stringify({
+    asset: { version: '2.0' }, scenes: [{ nodes: [] }], nodes: [],
+    extensionsUsed: [name], extensionsRequired: [name],
+    materials: [{}, { extensions: { [name]: values } }],
+  })).buffer);
+  await load('KHR_materials_volume', { thicknessFactor: 0.3 });
+  await load('KHR_materials_transmission', { transmissionFactor: 0.6 });
+  await load('KHR_materials_ior', { ior: 1.45 });
+  await load('KHR_materials_anisotropy', { anisotropyStrength: 0.5 });
+  await load('KHR_materials_clearcoat', { clearcoatFactor: 1 });
+  await assert.rejects(load('KHR_materials_volume', { thicknessTexture: {index: 0} }), /thicknessTexture/);
+  await assert.rejects(load('KHR_materials_clearcoat', { clearcoatNormalTexture: {index: 0} }), /clearcoatNormalTexture/);
+  await assert.rejects(load('KHR_materials_ior', {ior: 11}), /limits/);
+  await assert.rejects(load('KHR_materials_unknown', {}), /cannot open/);
+});

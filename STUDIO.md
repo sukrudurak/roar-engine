@@ -959,3 +959,5 @@ Use `scene.sun(1, 2, 3, { shadowStrength: 0.45 })` to soften the darkness of a d
 Use `await scene.reflections(0.6, Math.PI)` to rotate the environment lighting by half a turn. The second argument is in radians. The visible sky stays in place.
 
 Imported glTF normal maps can use a separate texture coordinate set. GLB export writes this set as TEXCOORD_1. Glass uses the volume attenuation colour and distance with the material's constant thickness. This approximates the light path without tracing the back surface. Thickness textures are not sampled.
+
+The glTF loader accepts required scalar settings for volume, transmission, index of refraction, clearcoat and anisotropy within the renderer's limits. It reports unsupported required texture slots before loading buffers. Optional extensions still use their scalar fallback. Colour and normal maps can select independent UV sets in either order.

@@ -44,7 +44,7 @@ try {
         };
         const result = [g.rendererName];
         const probe = s.sphere(5, 0, 0, 0.5);
-        probe.obj.geometry.normalUv = probe.obj.geometry.uv.slice();
+        probe.obj.geometry.normalUv = probe.obj.geometry.uv.map(x => 1 - x);
         probe.visible = false;
         s.camera.moveTo(0, 0, 4).lookAt(0, 0, 0);
         const sun = s.sun(1, 2, 3, { shadowStrength: 0.45, area: 8 });
@@ -73,8 +73,40 @@ try {
         map.srgb = false;
         m.obj.material.normalMap = map;
         probe.obj.material.normalMap = map;
-        probe.x = 1;
+        // Round trip a real embedded PNG with distinct base and normal UVs.
+        const { parseGLTF } = await s.tool('roar');
+        map.flipY = false;
+        probe.obj.material.map = map;
         probe.visible = true;
+        const bytes = await (await s.exportModel()).arrayBuffer();
+        const checkUVs = async (reverse) => {
+          const model = await parseGLTF(bytes);
+          let matched = false;
+          model.scene.traverse(n => {
+            if (!n.material?.map || !n.material.normalMap) return;
+            const src = probe.obj.geometry;
+            const expected = reverse ? [src.normalUv, src.uv] : [src.uv, src.normalUv];
+            for (const [i, uv] of [n.geometry.uv, n.geometry.normalUv].entries()) {
+              if (uv?.length !== expected[i].length || uv.some((x,j) => x !== expected[i][j]))
+                throw Error('UV set changed during GLB round trip');
+            }
+            matched = true;
+          });
+          if (!matched) throw Error('Missing embedded colour or normal map');
+        };
+        await checkUVs(false);
+        // Swap the indices in place so the binary chunk offsets stay valid.
+        const json = new Uint8Array(bytes, 20, new DataView(bytes).getUint32(12, true));
+        const doc = JSON.parse(new TextDecoder().decode(json));
+        const mat = doc.materials.find(m => m.normalTexture?.texCoord === 1);
+        mat.pbrMetallicRoughness.baseColorTexture.texCoord = 1;
+        delete mat.normalTexture.texCoord;
+        json.fill(32);
+        json.set(new TextEncoder().encode(JSON.stringify(doc)));
+        await checkUVs(true);
+        probe.obj.material.map = null;
+        map.flipY = true;
+        probe.x = 1;
         await sample();
         probe.visible = false;
         result.push(await sample());
