@@ -5,6 +5,7 @@ Every release of `roar-engine` on npm. Full notes: [docs/RELEASE-*.md](docs/). T
 
 ## Next
 
+- Water gets fine ripples that bend its reflection, in both renderers. Give water(size, { depth }) a depth function for a shoreline: clear turquoise shallows, a foam line that laps at the edge and a soft fade onto land. Highland Lake uses it, with darker wet ground at the waterline.
 - Add roar-engine/geometry and Geometry Lab for polygons with holes, bevelled extrusions, hollow sweeps, weighted surfaces and scene helpers. Fix instance bounds, closed tube frames and duplicate geometry disposal.
 - Add roar-engine/landscape with seeded terrain, grass and forests, weather transitions, water sampling and adaptive vegetation detail. Try Highland Lake.
 - Reduce redundant character pose calculations and interface updates. Reset touch movement when changing stations.

@@ -482,6 +482,7 @@ export class Renderer {
   private drawReflector(m: Mesh, scene: Scene, camera: Camera, camPos: Vec3, L: any, hdr: boolean): void {
     const gl = this.gl, fx = this.fx!, mat = m.material;
     const defs = [mat.kind === 'water' ? 'WATER' : 'MIRROR'];
+    if (mat.kind === 'water' && mat.vertexColors && m.geometry.color) defs.push('SHORE');
     if (hdr) defs.push('HDR_OUTPUT');
     if (scene.fog) defs.push('FOG');
     const p = this.program('reflect', fx.REFLECT_VS, fx.REFLECT_FS, defs);

@@ -36,7 +36,12 @@ export async function createLandscape(scene: Scene3D, options: LandscapeOptions 
   scene.skyLight('#dcefff', '#879470', 1.25);
   const light = sun.obj as DirectionalLight,
     daylight = light.intensity;
-  const water = await scene.water(field.size, { y: waterLevel, color: '#126478', waves: climate.waves });
+  const water = await scene.water(field.size, {
+    y: waterLevel,
+    color: '#126478',
+    waves: climate.waves,
+    depth: (x, z) => waterLevel - field.heightAt(x, z),
+  });
   const { forest, patches, treeCount } = await plant(scene, field, waterLevel, snowLine, options);
   const velocity = { x: 0, y: -19, z: 0 };
   const rain = scene.particles({

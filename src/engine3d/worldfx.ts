@@ -288,6 +288,10 @@ out vec3 vWorldPos;
 out vec3 vNormal;
 out vec3 vFlatPos;
 out float vViewDepth;
+#ifdef SHORE
+layout(location = 3) in vec4 aColor;   // red: depth below the resting surface, in metres
+out float vDepth;
+#endif
 
 // Height of the water at a point (local plane coordinates): a few rolling waves.
 float wave(vec2 p, vec2 dir, float freq, float speed) { return sin(dot(p, dir) * freq + uTime * speed); }
@@ -308,6 +312,9 @@ void main() {
   float hy = height(pos.xy + vec2(0.0, e)) - h;
   nor = normalize(vec3(-hx / e, -hy / e, 1.0));
   pos.z += h;
+#endif
+#ifdef SHORE
+  vDepth = aColor.r + h;
 #endif
   vec4 world = uModel * vec4(pos, 1.0);
   vWorldPos = world.xyz;
@@ -337,10 +344,32 @@ uniform vec3 uSunColor;
 uniform vec3 uSkyColor;       // used when there is no reflection picture
 uniform vec3 uFogColor;
 uniform vec2 uFogRange;
+#ifdef WATER
+uniform float uTime;
+uniform float uWaves;
+#endif
+#ifdef SHORE
+in float vDepth;
+#endif
 out vec4 outColor;
+#ifdef WATER
+// Slope of one small ripple (direction d, frequency f, speed s, height a).
+vec2 rip(vec2 p, vec2 d, float f, float s, float a) { return d * (a * f * cos(dot(p, d) * f + uTime * s)); }
+// Fine ripples on top of the rolling waves: their slope, so they only bend the light.
+vec2 ripples(vec2 p) {
+  return rip(p, vec2(0.80, 0.60), 6.1, 1.7, 0.012) + rip(p, vec2(-0.55, 0.83), 8.3, 2.3, 0.009)
+       + rip(p, vec2(0.17, -0.98), 11.7, 2.9, 0.006) + rip(p, vec2(-0.93, -0.37), 15.9, 3.6, 0.004)
+       + rip(p, vec2(0.62, -0.78), 21.3, 4.4, 0.003) + rip(p, vec2(-0.29, 0.96), 27.7, 5.1, 0.002);
+}
+#endif
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCameraPos - vWorldPos);
+#ifdef WATER
+  // Ripples fade out with distance, where they would only shimmer.
+  vec2 g = ripples(vFlatPos.xz) * clamp(0.35 + 0.65 * uWaves, 0.0, 2.0) * (1.0 - smoothstep(7.0, 30.0, vViewDepth));
+  N = normalize(N + vec3(-g.x, 0.0, -g.y));
+#endif
   vec4 rp = uReflMatrix * vec4(vFlatPos, 1.0);
   vec2 uv = rp.xy / rp.w;
 #ifdef WATER
@@ -355,6 +384,20 @@ void main() {
   vec3 H = normalize(uSunDir + V);
   color += uSunColor * pow(max(dot(N, H), 0.0), 220.0) * 2.5;      // sparkle of the sun
   float alpha = clamp(uOpacity + fresnel, 0.0, 1.0);
+#ifdef SHORE
+  // Shallow water is clearer and turquoise; a foam line laps at the shore; the very edge fades out.
+  float d = vDepth;
+  float sunUp = max(uSunDir.y, 0.0);
+  float shallow = (1.0 - smoothstep(0.05, 2.4, d)) * (1.0 - fresnel);
+  vec3 shoal = mix(uColor, vec3(0.30, 0.62, 0.52), 0.6) * (0.35 + 0.45 * sunUp);
+  color = mix(color, shoal, shallow * 0.7);
+  alpha = mix(alpha, alpha * 0.45, shallow);
+  float wobble = 0.5 * sin(vFlatPos.x * 2.3 + uTime * 0.7) + 0.5 * sin(vFlatPos.z * 3.1 - uTime * 0.9);
+  float foam = (1.0 - smoothstep(0.0, 0.22 + 0.06 * wobble, d)) * (0.6 + 0.4 * sin(d * 36.0 - uTime * 2.2 + wobble * 3.0));
+  foam = clamp(foam * clamp(0.5 + uWaves * 0.6, 0.0, 1.0), 0.0, 1.0);
+  color = mix(color, vec3(0.92, 0.95, 0.95) * (0.75 + 0.5 * sunUp), foam * 0.8);
+  alpha = max(alpha, foam * 0.85) * smoothstep(0.0, 0.04, d);
+#endif
 #else
   vec3 color = refl * uColor;
   float alpha = 1.0;

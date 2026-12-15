@@ -152,6 +152,7 @@ export const FEATURES: Record<string, Build> = {
   cinematic: async (s) => { base(s); s.sun(4, 8, 3); s.ground(20, { color: '#777' }); s.box(0, 1, 0, 1); await s.cinematic(); },
   sky: async (s) => { s.camera.moveTo(0, 2, 7).lookAt(0, 3, 0); await s.realSky({ time: 'sunset' as any, clouds: 0.5 }); s.ground(40, { color: '#354' }); },
   water: async (s) => { base(s); s.sun(4, 8, 3); await s.water(40, { color: '#2a6f97' }); s.box(0, 0.5, 0, 1); },
+  shoreline: async (s) => { base(s); s.sun(4, 8, 3); const beach = (x: number) => (x - 1) * 0.3; s.terrain(40, (x) => beach(x), { color: '#c8b48a' }); await s.water(40, { color: '#2a6f97', depth: (x) => -beach(x) }); s.box(-2, 0.5, 0, 1); },
   gizmos: async (s) => { base(s); s.sun(4, 8, 3); const b = s.box(0, 1, 0, 1); await s.gizmo(b, 'move'); },
   'debug drawing': async (s) => { base(s); s.sun(4, 8, 3); s.box(0, 1, 0, 1); await s.debug({ grid: true, axes: true }); },
 };

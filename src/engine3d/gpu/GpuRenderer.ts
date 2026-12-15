@@ -540,15 +540,21 @@ export class GpuRenderer {
     u.set([mat.waves, r.ok ? 1 : 0, 0, 0], 52);
     u.set([...(scene.background ?? this.clearColor), 1], 56);
     d.queue.writeBuffer(r.uni, 0, u);
-    const key = `refl|${water}|${mat.transparent}|${this.out}|${this.samples}`;
+    const geo = this.gpuGeo(m.geometry);
+    const shore = water && mat.vertexColors && !!geo.buffers[3];
+    const key = `refl|${water}|${shore}|${geo.colorSize}|${mat.transparent}|${this.out}|${this.samples}`;
     let p = this.pipelines.get(key);
     if (!p) {
       const defs = new Set<string>(water ? ['WATER'] : []);
+      if (shore) defs.add('SHORE');
       if (this.hdr) defs.add('HDR');
       const mod = this.module('refl', REFLECT, defs);
       p = d.createRenderPipeline({
         layout: d.createPipelineLayout({ bindGroupLayouts: [this.layouts.frame, this.layouts.refl] }),
-        vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+        vertex: { module: mod, entryPoint: 'vs', buffers: [
+          { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
+          ...(shore ? [{ arrayStride: geo.colorSize * 4, attributes: [{ shaderLocation: 3, offset: 0, format: (geo.colorSize === 3 ? 'float32x3' : 'float32x4') as GPUVertexFormat }] }] : []),
+        ] },
         fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.out, blend: mat.transparent ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: !mat.transparent, depthCompare: 'less-equal' },
@@ -562,8 +568,8 @@ export class GpuRenderer {
       { binding: 1, resource: r.tex.createView() },
       { binding: 2, resource: this.sampler('clamp-to-edge') },
     ] }));
-    const geo = this.gpuGeo(m.geometry);
     pass.setVertexBuffer(0, geo.buffers[0]!);
+    if (shore) pass.setVertexBuffer(1, geo.buffers[3]!);
     if (geo.index) { pass.setIndexBuffer(geo.index, geo.indexFormat); pass.drawIndexed(geo.count); } else pass.draw(geo.count);
     this.info.drawCalls++;
   }
