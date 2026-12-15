@@ -174,7 +174,16 @@ export interface ClothOptions {
 }
 
 /** A cloth: points joined by sticks, moved with Verlet steps. */
-export class Cloth {
+/** Live controls for a cloth made with scene.cloth(): its solver settings and its pinned points. */
+export interface ClothControls {
+  /** Constraint passes (1 to 12) and velocity lost per 1/120 second (0 to 1). */
+  configure(iterations: number, damping: number): void;
+  /** Pin or free one grid point (column and row from the top-left corner). */
+  pin(column: number, row: number, held?: boolean): void;
+}
+
+/** @internal */
+export class Cloth implements ClothControls {
   wind: number;
   windDir = new Vec3(1, 0, 0.35).normalize();
   private iterations = 4;
