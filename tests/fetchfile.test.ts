@@ -21,3 +21,19 @@ test('downloads bigger than the limit are refused, and can be stopped', async ()
   stop.abort();
   await assert.rejects(fetchBytes(big, { signal: stop.signal }));
 });
+
+test('a base address the URL parser refuses still joins by its folder', () => {
+  assert.equal(resolveUrl('tex.png', 'http://[broken/models/car.gltf'), 'http://[broken/models/tex.png');
+});
+
+test('a download without a readable stream is still size-checked', async () => {
+  const real = globalThis.fetch;
+  const bytes = new Uint8Array(3000).buffer;
+  globalThis.fetch = (async () => ({ ok: true, status: 200, headers: new Headers(), body: null, arrayBuffer: async () => bytes })) as unknown as typeof fetch;
+  try {
+    assert.equal((await fetchBytes('https://a.com/m.glb')).byteLength, 3000);
+    await assert.rejects(fetchBytes('https://a.com/m.glb', { maxBytes: 1000 }), /bigger than/);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

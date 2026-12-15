@@ -118,3 +118,27 @@ test('rack focus glides to the distance, and to an actor', () => {
   near(c.focusNow, 10, 0.01);
 });
 
+
+import { mat4, quat, Vec3 } from '../src/engine3d/math';
+
+test('matrix maths used by sun shadows: ortho, lookAt and the normal matrix', () => {
+  const o = mat4.ortho(mat4.create(), -2, 2, -1, 1, 0.5, 10.5);
+  near(o[0], 0.5); near(o[5], 1); near(o[10], -0.2); near(o[12], 0); near(o[13], 0); near(o[14], -1.1); near(o[15], 1);
+  const v = mat4.lookAt(mat4.create(), new Vec3(0, 0, 5), new Vec3(0, 0, 0));
+  near(v[0], 1); near(v[5], 1); near(v[10], 1); near(v[14], -5);
+  const same = mat4.lookAt(mat4.create(), new Vec3(1, 2, 3), new Vec3(1, 2, 3));
+  near(same[10], 1);                                  // eye on the target: looks down -z instead of breaking
+  const down = mat4.lookAt(mat4.create(), new Vec3(0, 5, 0), new Vec3(0, 0, 0));
+  near(down[0], 1); near(down[6], 1); near(down[9], -1); // looking straight down: "up" is replaced
+  const n = mat4.normalMatrix(new Float32Array(9), mat4.compose(mat4.create(), new Vec3(1, 2, 3), quat.create(), new Vec3(2, 4, 8)));
+  near(n[0], 0.5); near(n[4], 0.25); near(n[8], 0.125);
+  const flat = mat4.normalMatrix(new Float32Array(9), new Float32Array(16));
+  near(flat[0], 1); near(flat[4], 1); near(flat[8], 1); // a squashed matrix falls back to no change
+});
+
+test('half turns about y and z become the right quaternions', () => {
+  const y = quat.fromRotMat3(quat.create(), new Float32Array([-1, 0, 0, 0, 1, 0, 0, 0, -1]));
+  near(Math.abs(y[1]), 1); near(y[3], 0);
+  const z = quat.fromRotMat3(quat.create(), new Float32Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]));
+  near(Math.abs(z[2]), 1); near(z[3], 0);
+});
