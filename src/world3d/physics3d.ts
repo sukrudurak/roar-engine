@@ -82,6 +82,12 @@ export interface CharacterTraversal {
   ladders?: readonly TraversalZone[];
   /** Maximum climb in metres. Defaults to 1.5. */
   maxClimb?: number;
+  /**
+   * How far below the water surface a swimmer's feet float, as a share of the character's height.
+   * Defaults to 0.72, which suits human proportions. Use a smaller value for a character whose face sits lower,
+   * such as a cartoon animal with a big head.
+   */
+  floatDepth?: number;
 }
 export interface CharacterInput {
   /** World direction. Magnitudes above one are normalised. */

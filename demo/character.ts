@@ -81,7 +81,8 @@ class Course extends Scene3D {
       { x: pool.width, y: pool.top, z: pool.depth },
       { color: '#42c3fb', opacity: 0.35 },
     );
-    const hero = (this.hero = await this.model('./models/rig/t-pose-hero-rigged.glb', 0, 0.02, 5));
+    // Aslan, the ClassRoar mascot, is 0.97 m tall in his file: scale him to the 1.72 m capsule the course is built for.
+    const hero = (this.hero = await this.model('./models/aslan/aslan.glb', 0, 0.02, 5, { scale: 1.78 }));
     const parcel = this.box(-10, 0.19, 4.4, { x: 0.42, y: 0.38, z: 0.32 }, { color: '#ffac59' });
     const cart = this.box(-15, 0.69, 4.2, { x: 0.96, y: 1.38, z: 0.7 }, { color: '#48b7ab' });
     const parcelBody = await parcel.physics({ density: 80, fixedRotation: true, bounce: 0, damping: 1 });
@@ -134,11 +135,12 @@ class Course extends Scene3D {
     const clips = new AnimationController(hero, {
       Idle: { clip: 'Idle' },
       Walk: { clip: 'Walk' },
-      Run: { clip: 'Walk', speed: 1.7 },
+      Run: { clip: 'Run' },
     });
     clips.play('Idle');
     const motor = (this.motor = world.character(hero, {
-      traversal: { water: [pool], ladders: [ladder] },
+      // Aslan's face sits lower on his body than a human's, so he floats a little higher in the pool.
+      traversal: { water: [pool], ladders: [ladder], floatDepth: 0.55 },
       height: 1.72,
       crouchHeight: 1.17,
       onLand: (s) => {
