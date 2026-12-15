@@ -115,10 +115,6 @@
     "sbom.cdx.json",
     "STUDIO.md"
   ],
-  "sideEffects": [
-    "./graphics/core/**",
-    "./graphics/addons/**"
-  ],
   "scripts": {
     "build": "npm run bundle --workspace scripts/compiler && node scripts/trim-maps.mjs",
     "dev": "vite demo",

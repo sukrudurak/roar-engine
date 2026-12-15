@@ -1,4 +1,4 @@
-// Build a separately downloadable static pack. Run after preparing both optional sources.
+// Build a separately downloadable static pack. Run after preparing the lessons.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, cpSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -6,12 +6,11 @@ import { build } from 'esbuild';
 import { zipSync, strToU8 } from 'fflate';
 import assert from 'node:assert/strict';
 
-for (const path of ['atlas/index.html','atlas/assets/curriculum.js','graphics/core/Three.js',
-  'graphics/addons/Addons.js','graphics/tools.js','graphics/LICENSE','dist/kinetic.js','dist/3d.js']) {
+for (const path of ['atlas/index.html','atlas/assets/curriculum.js','dist/kinetic.js','dist/3d.js']) {
   assert.ok(existsSync(path), 'Missing prepared asset: ' + path);
 }
 const files = {};
-for (const dir of ['graphics','atlas','dist']) {
+for (const dir of ['atlas','dist']) {
   for (const entry of readdirSync(dir,{recursive:true,withFileTypes:true})) {
     if (!entry.isFile() || (dir === 'dist' && !entry.name.endsWith('.js'))) continue;
     const path = join(entry.parentPath,entry.name).split(sep).join('/');

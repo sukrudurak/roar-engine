@@ -9,20 +9,8 @@ export interface StageRenderer {
   setPixelRatio(ratio: number): void;
   getPixelRatio(): number;
 }
-export interface CompatibilityNode {
-  position: { x: number; y: number; z: number; set(x: number, y: number, z: number): unknown };
-  rotation: { x: number; y: number; z: number };
-}
-export interface CompatibilityStage
-  extends Omit<Stage, 'world' | 'camera' | 'light' | 'mesh' | 'box' | 'sphere' | 'effects'> {
-  world: CompatibilityNode;
-  camera: CompatibilityNode & { fov: number; lookAt(x: number, y: number, z: number): void };
-  light(x?: number, y?: number, z?: number, color?: string | number, strength?: number): CompatibilityNode;
-  mesh(geometry: unknown, x?: number, y?: number, z?: number, look?: object): CompatibilityNode;
-  box(x?: number, y?: number, z?: number, size?: number, look?: Look): CompatibilityNode;
-  sphere(x?: number, y?: number, z?: number, radius?: number, look?: Look): CompatibilityNode;
-  effects(...passes: unknown[]): Promise<{ render(dt?: number): void }>;
-}
+/** Legacy spelling for the native stage. */
+export type CompatibilityStage = Stage;
 export interface Stage {
   world: Scene;
   camera: Camera;
@@ -63,27 +51,6 @@ export interface StageOptions {
   background?: string | number;
   gpu?: boolean;
 }
-interface Adapter {
-  stage(
-    owner: Scene3D,
-    x: number,
-    y: number,
-    z: number,
-    options: StageOptions,
-  ): Promise<Actor3D & { stage: CompatibilityStage }>;
-  tool(name: string): Promise<Record<string, unknown>>;
-  adopt(owner: Scene3D, object: unknown, clips?: unknown[]): Promise<Actor3D>;
-  advancedSolid(
-    owner: Scene3D,
-    kind: string,
-    x: number,
-    y: number,
-    z: number,
-    args: unknown[],
-    look: Look,
-  ): Promise<Actor3D>;
-  artwork(owner: Scene3D, url: string, x: number, y: number, z: number, look: Look): Promise<Actor3D>;
-}
 interface Lab {
   experiment(
     scene: Scene3D,
@@ -115,18 +82,6 @@ const load = (path: string) => {
   const file = extras ? new URL(path, extras).href : '../' + path;
   return import(/* @vite-ignore */ file);
 };
-export async function graphics(): Promise<Adapter> {
-  try {
-    return await load('graphics/bridge.js');
-  } catch (cause) {
-    throw Object.assign(
-      new Error(
-        'Cannot load optional graphics. Install the Roar extras pack and set useRoarExtras() as described in STUDIO.md.',
-      ),
-      { cause },
-    );
-  }
-}
 export async function lab(): Promise<Lab> {
   try {
     return await load('atlas/player.js');

@@ -1,7 +1,7 @@
 import { validateReflection } from '../engine3d/postinfo';
 import { finish, type Finish } from '../engine3d/finish';
 import * as native from '../engine3d/procedural';
-import { graphics, lab, type StageOptions, type CompatibilityStage, type Stage, type Experiment } from './extensions';
+import { lab, type StageOptions, type CompatibilityStage, type Stage, type Experiment } from './extensions';
 import { copyTriangles, type TriangleBuffer } from '../engine3d/buffer';
 import { Vec3, DEG, mat4, quat, colorToLinear } from '../engine3d/math';
 import {
@@ -745,7 +745,6 @@ export class Scene3D {
     z = 0,
     options: StageOptions = {},
   ): Promise<Actor3D & { stage: Stage | CompatibilityStage }> {
-    if (options.backend === 'compatibility') return (await graphics()).stage(this, x, y, z, options);
     return (await import('../engine3d/stage')).stage(this, x, y, z, options);
   }
 
@@ -753,9 +752,10 @@ export class Scene3D {
   tool(name: 'roar'): Promise<typeof import('../engine3d/index')>;
   tool(name: string): Promise<Record<string, unknown>>;
   async tool(name: string): Promise<Record<string, unknown>> {
+    name = name.replace(/^compatibility\//, '');
     if (name === 'postprocessing/FilmPass') return { FilmPass: (await import('../engine3d/stage')).FilmPass };
     if (name === 'roar') return import('../engine3d/index');
-    return (await graphics()).tool(name.replace(/^compatibility\//, ''));
+    throw new RangeError("Unknown Roar tool: " + name);
   }
 
   /** Load native Bézier, Catmull–Rom and NURBS tools only when needed. */
@@ -823,8 +823,7 @@ export class Scene3D {
     args: unknown[] = [],
     look: Look = {},
   ): Promise<Actor3D> {
-    if (kind.startsWith('compatibility/'))
-      return (await graphics()).advancedSolid(this, kind.slice(14), x, y, z, args, look);
+    if (kind.startsWith('compatibility/')) kind = kind.slice(14);
     if (kind === 'convex' && Array.isArray(args[0])) return this.hull(args[0], look).moveTo(x, y, z);
     if (kind === 'lathe' && Array.isArray(args[0]) && args.length <= 2) {
       const profile: [number, number][] = args[0].map((p) => [p.x ?? p[0], p.y ?? p[1]]);
@@ -880,7 +879,7 @@ export class Scene3D {
     const geometry = (await import('../engine3d/sections')).section(kind, args);
     this.signal.throwIfAborted();
     if (geometry) return this.shape(geometry, x, y, z, look);
-    return (await graphics()).advancedSolid(this, kind, x, y, z, args, look);
+    throw new RangeError("Unsupported Roar solid: " + kind);
   }
 
   async adopt(object: unknown, clips?: unknown[]): Promise<Actor3D> {
@@ -895,10 +894,10 @@ export class Scene3D {
     this.signal.throwIfAborted();
     const model = convertObject(object, clips);
     if (model) return this.add(new Actor3D(model.scene, model.clips)).shadows(true, true);
-    return (await graphics()).adopt(this, object, clips);
+    throw new TypeError("Unsupported scene tree");
   }
 
-  /** Native formats use Roar's own loader. Only use optional loaders for trusted files. */
+  /** Native formats use Roar's own loader. Legacy mode names also use the native reader. */
   async artwork(
     url: string,
     x = 0,
@@ -911,18 +910,17 @@ export class Scene3D {
       return this.model(url, x, y, z, { look });
     const ext = url.split(/[?#]/)[0].split('.').pop()!.toLowerCase();
     if (
-      mode === 'native' &&
       ['3ds', 'md2', 'vtk', 'dae', '3mf', 'amf', 'kmz', 'wrl', 'vrml', 'usd', 'usda', 'usdz'].includes(ext)
     ) {
       const { parseArtwork } = await import('../engine3d/artwork');
       const data = await fetchBytes(url, { signal: this.signal, maxBytes: 64 * 1024 * 1024 });
       if (ext === 'usd' && new TextDecoder().decode(data.slice(0, 8)) === 'PXR-USDC')
-        return (await graphics()).artwork(this, url, x, y, z, look);
+        throw new RangeError("Unsupported Roar artwork: " + ext);
       const geo = await parseArtwork(ext, data);
       this.signal.throwIfAborted();
       return this.shape(geo, x, y, z, look);
     }
-    return (await graphics()).artwork(this, url, x, y, z, look);
+    throw new RangeError("Unsupported Roar artwork: " + ext);
   }
 
   /** Adopt triangle geometry as a native actor, with a fresh Roar material. */

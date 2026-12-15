@@ -123,31 +123,13 @@ jobs:
           repository: gokayfem/kinetic-atlas
           ref: 19dc3916e71f0243de419728b0842aaaf1839829
           path: .upstream/atlas
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: mrdoob/three.js
-          ref: 6574ba78797f754e9527e05b3dbe8e20a6e63edd
-          path: .upstream/graphics
-          sparse-checkout: |
-            src
-            examples/jsm
-            examples/models/md2/ogro
-            examples/models/vrml
-            examples/models/usdz
-            examples/models/collada/test
-            examples/models/kmz
-            examples/models/3mf
-            examples/models/amf
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm ci --prefix scripts/optional --legacy-peer-deps --ignore-scripts
       - run: npm run build
       - run: node scripts/prepare-atlas.mjs
-      - run: node scripts/optional/prepare.mjs
       - run: npm run test:studio
       - run: node scripts/check-native.mjs
       - run: npx playwright install --with-deps chromium

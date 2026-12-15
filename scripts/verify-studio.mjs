@@ -134,20 +134,15 @@ try {
     requests.filter((s) => s.includes('/graphics/')),
     [],
   );
-  if (!process.argv.includes('--native') && !process.env.NATIVE_ONLY) {
+  {
     const result = await page.evaluate(async () => {
       const { Scene3D, Actor3D, AnimationController } = await import('/dist/3d.js');
-      const { Group, Mesh, BoxGeometry, MeshStandardMaterial, AnimationClip, VectorKeyframeTrack } = await import(
-        '/graphics/index.js'
-      );
-      const s = new Scene3D(),
-        root = new Group();
-      const cube = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
-      cube.name = 'Block';
-      root.add(cube);
-      const motion = new AnimationClip('Rise', 1, [
-        new VectorKeyframeTrack('Block.position', [0, 1], [0, 0, 0, 0, 1, 0]),
-      ]);
+      const s = new Scene3D();
+      const xyz = [[0,0,0],[1,0,0],[0,1,0]];
+      const root = {children:[{name:'Block',geometry:{attributes:{position:{
+        count:3, itemSize:3, getX:i=>xyz[i][0], getY:i=>xyz[i][1], getZ:i=>xyz[i][2]
+      }}}}]};
+      const motion = {name:'Rise',tracks:[{name:'Block.position',times:[0,1],values:[0,0,0,0,1,0]}]};
       const actor = await s.adopt(root, [motion]);
       actor.play('Rise');
       actor.step(0.25, 0, null);

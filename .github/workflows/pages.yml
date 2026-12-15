@@ -45,33 +45,15 @@ jobs:
           repository: gokayfem/kinetic-atlas
           ref: 19dc3916e71f0243de419728b0842aaaf1839829
           path: .upstream/atlas
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: mrdoob/three.js
-          ref: 6574ba78797f754e9527e05b3dbe8e20a6e63edd
-          path: .upstream/graphics
-          sparse-checkout: |
-            src
-            examples/jsm
-            examples/models/md2/ogro
-            examples/models/vrml
-            examples/models/usdz
-            examples/models/collada/test
-            examples/models/kmz
-            examples/models/3mf
-            examples/models/amf
       - name: Type check (engine and editor)
         run: npm run check
       - name: Unit tests
         run: npm test
       - run: npm run build
       - run: npm run demo:build
-      - name: Build optional lesson site and self-hosted graphics download
+      - name: Build optional lesson site and native lesson archive
         run: |
-          npm ci --prefix scripts/optional --legacy-peer-deps --ignore-scripts
           node scripts/prepare-atlas.mjs
-          node scripts/optional/prepare.mjs
           node scripts/optional/pack.mjs
           node scripts/optional/verify-pack.mjs
       - name: Browser smoke test (pages open, 2D and 3D games play in the locked frame)

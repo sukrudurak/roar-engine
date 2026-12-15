@@ -10,7 +10,7 @@ const checks={
   glass:[['verify-materials','--bench']],
   core:[['verify-studio','--native'],['verify-materials']],
   lab:[['verify-atlas'],['verify-studio','--native']],
-  full:[['verify-atlas'],['verify-studio'],['verify-tools'],['check-assets'],['verify-materials']]
+  full:[['verify-atlas'],['verify-studio'],['check-assets'],['verify-materials']]
 };
 if(!Object.hasOwn(checks,mode))throw Error('Choose core, glass, lab, pages or full');
 const root=mode==='pages'?resolve('demo-dist'):process.cwd();
@@ -19,8 +19,7 @@ const server=createServer(async(req,res)=>{
   try{
     const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
     const file=resolve(root,'.'+path+(path.endsWith('/')?'index.html':''));
-    if(!file.startsWith(root+sep)||!/^\/(?:studio\.html$|(?:atlas|graphics|dist|fixtures)\/)/.test(path))throw Error();
-    if(mode!=='full'&&path.startsWith('/graphics/'))throw Error();
+    if(!file.startsWith(root+sep)||!/^\/(?:studio\.html$|(?:atlas|dist|fixtures)\/)/.test(path))throw Error();
     const bytes=await readFile(file);
     res.writeHead(200,{'Content-Type':types[extname(file)]??'application/octet-stream'});
     res.end(bytes);
