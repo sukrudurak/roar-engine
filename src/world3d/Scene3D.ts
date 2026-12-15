@@ -1351,17 +1351,36 @@ export class Scene3D {
   /**
    * A lake or sea with moving waves. It reflects the world and the sky, sparkles in the sun and
    * you can see a little into it. `waves`: 0 (flat) to 3 (rough); `y`: height of the surface.
+   * `depth(x, z)`: how deep the water is at a world point, in metres (negative on dry land). Give it for a
+   * shoreline: shallow water turns clear and turquoise, foam laps at the edge and the water fades out on land.
    */
-  async water(size = 100, opts: { color?: number | string; y?: number; waves?: number } = {}): Promise<Actor3D> {
+  async water(
+    size = 100,
+    opts: { color?: number | string; y?: number; waves?: number; depth?: (x: number, z: number) => number } = {},
+  ): Promise<Actor3D> {
     await this.worldFx();
     const seg = Math.min(200, Math.max(32, Math.round(size * 1.5)));
-    const w = this.shape(shapes.plane(size, size, seg, seg), 0, opts.y ?? 0, 0, { color: opts.color ?? '#0b3d5c', opacity: 0.55 });
+    const geometry = shapes.plane(size, size, seg, seg);
+    if (opts.depth) {
+      // The plane lies in local x/y and is turned to face up, so local (x, y) is world (x, -z).
+      const p = geometry.position;
+      const depth = new Float32Array(p.length);
+      for (let i = 0; i < p.length; i += 3) {
+        const d = opts.depth(p[i], -p[i + 1]);
+        if (!Number.isFinite(d)) throw RangeError('Water depth must be a finite number of metres');
+        depth[i] = d;
+      }
+      geometry.color = depth;
+      geometry.colorSize = 3;
+    }
+    const w = this.shape(geometry, 0, opts.y ?? 0, 0, { color: opts.color ?? '#0b3d5c', opacity: 0.55 });
     w.rx = -90;
     w.shadows(false, false);
     const mat = (w.obj as Mesh).material;
     mat.kind = 'water';
     mat.waves = opts.waves ?? 1;
     mat.transparent = true;
+    if (opts.depth) mat.vertexColors = true;
     return w;
   }
 

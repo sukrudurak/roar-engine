@@ -132,7 +132,9 @@ export class TerrainField {
       const y = geo.position[i + 1] - waterLevel;
       const gravel = smooth(Math.max(0, Math.min(1, (y + 0.95) / 1.1)));
       const meadow = smooth(Math.max(0, Math.min(1, (y - 0.12) / 0.64)));
-      for (let k = 0; k < 3; k++) colors[i + k] = mix(mix(bed[k], sand[k], gravel), colors[i + k], meadow);
+      // Wet ground just above the waterline is darker, as at a real lake shore.
+      const wet = y >= 0 ? 1 - 0.3 * (1 - smooth(Math.min(1, y / 0.45))) : 1;
+      for (let k = 0; k < 3; k++) colors[i + k] = mix(mix(bed[k], sand[k], gravel), colors[i + k], meadow) * wet;
     }
     return terrain;
   }
