@@ -22,6 +22,7 @@ export function deform(source: Geometry, transform: (point: Vec3Like, index: num
   if (!positions.every(Number.isFinite)) throw RangeError('Invalid transformed vertex');
   const copy = new Geometry(positions, { index: source.index?.slice(), uv: source.uv?.slice() });
   if (!copy.index) copy.computeNormals();
+  copy.normalUv = source.normalUv?.slice();
   copy.color = source.color?.slice();
   copy.colorSize = source.colorSize;
   return copy;
@@ -99,3 +100,4 @@ export function setInstance(actor: Actor3D, index: number, transform: InstanceTr
   mesh.setMatrixAt(index, matrix);
   actor.invalidateBounds();
 }
+export * from './engine3d/modifiers';

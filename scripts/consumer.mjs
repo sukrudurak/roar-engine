@@ -77,6 +77,8 @@ for (const format of ['module', 'commonjs']) {
   const modelling = tryRun('node', ['--input-type=' + format, '-e', `
     const { Scene3D } = ${loadModule}('roar-engine/3d');
     const { extrude, bounds, setInstance } = ${loadModule}('roar-engine/geometry');
+    const { shaderSource, starterGraph } = ${loadModule}('roar-engine/studio');
+    if (!shaderSource(starterGraph()).fragment.includes('previewLight')) throw Error('Studio entry failed');
     const scene = new Scene3D();
     const plate = scene.shape(extrude({ outer: [[0,0],[2,0],[2,2],[0,2]] }, 1), 3);
     const batch = scene.many('box', 1, () => ({ x: 0, y: 0, z: 0 }));
@@ -89,6 +91,8 @@ for (const format of ['module', 'commonjs']) {
 console.log('TypeScript');
 const code = `import { Game, Scene, validateProject, explainExpr, type Issue } from 'roar-engine';
 import { extrude, bounds, type Profile } from 'roar-engine/geometry';
+import { computeKernel, motionKernel } from 'roar-engine/studio';
+export const initialiseKernel = () => computeKernel(motionKernel());
 import { createLandscape, TerrainField, type LandscapeQuality } from 'roar-engine/landscape';
 import { CharacterControls, TraversalAnimator, type TraversalRig, readAnimationProject, saveAnimationProject, prepareAnimationProject } from 'roar-engine/animation';
 import { useRoarExtras, AnimationController, type Ragdoll, type GripOptions, type PhysicalGrip, type AnimationMarker, type PhysicsCharacter, type CharacterCamera, CharacterRig, Game3D, Scene3D, type Finish, type LoadBudget } from 'roar-engine/3d';

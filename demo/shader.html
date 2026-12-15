@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Roar · Shader Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #101318;
+        color: #eef2f6;
+        font: 14px system-ui;
+      }
+      header,
+      .tools {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+        padding: 14px 18px;
+        border-bottom: 1px solid #303540;
+      }
+      header b {
+        color: #ff915e;
+        letter-spacing: 2px;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      header span {
+        margin-right: auto;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        background: #282f3a;
+        border: 1px solid #404958;
+        border-radius: 7px;
+        padding: 7px;
+        max-width: 100%;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #ff9766;
+      }
+      button.primary {
+        background: #ff9567;
+        color: #161918;
+        font-weight: 650;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 330px;
+        height: calc(100dvh - 66px);
+      }
+      section {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      aside {
+        padding: 20px;
+        background: #191e26;
+        border-left: 1px solid #323947;
+        overflow: auto;
+      }
+      h2 {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 1.6px;
+        color: #c1cad7;
+        margin: 0 0 14px;
+      }
+      canvas {
+        width: 100%;
+        border-radius: 12px;
+        background: black;
+      }
+      label {
+        display: block;
+        color: #bec9d9;
+        font-size: 12px;
+        margin: 10px 0 4px;
+      }
+      aside input:not([type='checkbox']),
+      aside select {
+        width: 100%;
+      }
+      #scroll {
+        overflow: auto;
+        flex: 1;
+        background: radial-gradient(#343b46 1px, transparent 1px) 0 0/20px 20px;
+      }
+      #board {
+        position: relative;
+        width: 1680px;
+        height: 1300px;
+      }
+      article {
+        position: absolute;
+        width: 146px;
+        border-radius: 10px;
+        background: #212835;
+        border: 1px solid #496173;
+        box-shadow: 0 7px 15px #0004;
+      }
+      article strong {
+        display: block;
+        padding: 9px;
+        background: #334654;
+        cursor: move;
+        touch-action: none;
+        border-radius: 9px 9px 0 0;
+      }
+      article strong:after {
+        content: '●';
+        float: right;
+        color: #91e4c4;
+      }
+      article div {
+        padding: 7px;
+      }
+      article select {
+        display: block;
+        width: 100%;
+        margin: 2px 0;
+        font-size: 12px;
+      }
+      article input {
+        width: 100%;
+        padding: 1px;
+      }
+      article.output {
+        border-color: #ff9766;
+      }
+      article button {
+        padding: 0 4px;
+        float: right;
+      }
+      svg {
+        position: absolute;
+        pointer-events: none;
+      }
+      #status {
+        font: 12px monospace;
+        color: #98e1bc;
+        overflow-wrap: anywhere;
+      }
+      #status.error {
+        color: #ffab91;
+      }
+      small {
+        color: #acb7c7;
+      }
+      textarea {
+        width: 100%;
+        height: 180px;
+        color: white;
+        background: #101318;
+      }
+      details {
+        margin-top: 15px;
+      }
+      @media (max-width: 780px) {
+        main {
+          display: flex;
+          flex-direction: column;
+          height: auto;
+        }
+        section {
+          height: 58vh;
+        }
+        aside {
+          overflow: visible;
+        }
+        canvas {
+          max-width: 330px;
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="./index.html"><b>ROAR</b></a
+      ><span>Shader Studio</span><button id="reset">Reset</button><button id="open">Open graph</button
+      ><input id="file" hidden type="file" accept=".json" /><button class="primary" id="save">Save graph</button>
+    </header>
+    <main>
+      <section>
+        <div class="tools">
+          <select id="kind" aria-label="Node type"></select
+          ><button id="add">+ Add node</button><small>Drag headers to arrange. Choose inputs to connect.</small>
+        </div>
+        <div id="scroll"><div id="board"></div></div>
+      </section>
+      <aside>
+        <h2>Material preview</h2>
+        <canvas id="preview" width="512" height="512"></canvas>
+        <p id="status" role="status"></p>
+        <label for="output">Output node</label
+        ><select id="output"></select>
+        <label for="amount">Parameter</label
+        ><input id="amount" type="range" min="0" max="2" step=".01" value="1" />
+        <label for="image">Texture image</label><input id="image" type="file" accept="image/*" />
+        <label for="frame">Frame at 30 fps</label><input type="range" id="frame" min="0" max="179" value="0" />
+        <button id="pause">Pause</button> <button id="still">Save PNG</button>
+        <button id="record">Record video</button>
+        <p>
+          <label for="resolution">Output size</label
+          ><select id="resolution">
+            <option>512</option>
+            <option>1024</option>
+            <option>2048</option>
+          </select>
+        </p>
+        <button id="capture">Keep reference</button> <button id="clear">Clear</button
+        ><img hidden id="reference" alt="Reference frame" style="width: 100%; margin-top: 10px" />
+        <details>
+          <summary>Custom GLSL</summary>
+          <label for="vertex">Vertex</label><textarea id="vertex"></textarea><label for="fragment">Fragment</label
+          ><textarea id="fragment"></textarea><button id="compile">Compile preview</button>
+          <p>Graph edits rebuild the source. Save graph stores nodes only.</p>
+        </details>
+      </aside>
+    </main>
+    <script type="module" src="./shader.ts"></script>
+  </body>
+</html>

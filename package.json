@@ -85,6 +85,16 @@
         "default": "./dist/geometry.cjs"
       }
     },
+    "./studio": {
+      "import": {
+        "types": "./dist/studio.d.ts",
+        "default": "./dist/studio.js"
+      },
+      "require": {
+        "types": "./dist/studio.d.cts",
+        "default": "./dist/studio.cjs"
+      }
+    },
     "./motion": {
       "import": {
         "types": "./dist/motion.d.ts",
@@ -144,10 +154,11 @@
     "e2e:editor": "node scripts/e2e-editor.mjs",
     "ui:audit": "node scripts/ui-audit.mjs",
     "featherfall": "node scripts/featherfall.mjs",
-    "test:studio": "node --test tests/native.test.mjs tests/independence.test.mjs tests/standalone.test.mjs tests/studio.test.mjs && node scripts/check-graphics.mjs",
+    "test:studio": "node --test tests/native-lab.test.mjs tests/native.test.mjs tests/independence.test.mjs tests/standalone.test.mjs tests/studio.test.mjs && node scripts/check-graphics.mjs",
     "test:studio:browser": "node scripts/test-browser.mjs full",
+    "test:shader": "node scripts/verify-shader.mjs",
     "check:native": "node scripts/check-native.mjs && npm run test:native",
-    "test:native": "node --test tests/native.test.mjs tests/independence.test.mjs tests/standalone.test.mjs",
+    "test:native": "node --test tests/native-lab.test.mjs tests/native.test.mjs tests/independence.test.mjs tests/standalone.test.mjs",
     "test:native:browser": "node scripts/test-browser.mjs core"
   },
   "devDependencies": {
@@ -179,6 +190,7 @@
         "./dist/3d.d.ts"
       ],
       "geometry": ["./dist/geometry.d.ts"],
+      "studio": ["./dist/studio.d.ts"],
       "motion": [
         "./dist/motion.d.ts"
       ]

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Roar · Shot editor</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0d1014;
+        color: #eee;
+        font: 14px system-ui;
+      }
+      header,
+      footer,
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      header {
+        padding: 14px 3%;
+        border-bottom: 1px solid #323942;
+      }
+      a {
+        color: #ff976b;
+        text-decoration: none;
+        font-weight: bold;
+        letter-spacing: 2px;
+      }
+      header span {
+        margin-right: auto;
+      }
+      main {
+        max-width: 1320px;
+        margin: auto;
+        padding: 2vw;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        gap: 20px;
+      }
+      aside,
+      footer {
+        padding: 18px;
+        background: #1b2029;
+        border-radius: 12px;
+      }
+      footer {
+        margin-top: 16px;
+      }
+      h2 {
+        font-size: 13px;
+        letter-spacing: 1.2px;
+        color: #9ed9cb;
+        margin: 0 0 12px;
+      }
+      #stage {
+        aspect-ratio: 16/9;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border-radius: 12px;
+        background: black;
+      }
+      input,
+      button,
+      select {
+        font: inherit;
+        accent-color: #ff976b;
+      }
+      input[type='number'],
+      button,
+      select {
+        border: 1px solid #414953;
+        background: #2c333d;
+        border-radius: 6px;
+        padding: 7px;
+        color: inherit;
+      }
+      input[type='number'] {
+        width: 30%;
+      }
+      input[type='range'] {
+        width: 100%;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #ff976b;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      #play {
+        background: #ff976b;
+        color: #101317;
+        font-weight: bold;
+      }
+      output {
+        font-family: monospace;
+        color: #9ed9cb;
+        margin-left: auto;
+      }
+      fieldset {
+        display: flex;
+        gap: 6px;
+        border: none;
+        padding: 0;
+        margin: 14px 0;
+      }
+      legend,
+      p {
+        font-size: 13px;
+        color: #bfc7cf;
+        margin-bottom: 6px;
+      }
+      #keys {
+        width: 100%;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      #keys button {
+        flex: 1;
+      }
+      #reference {
+        width: 100%;
+        border-radius: 8px;
+        margin-top: 12px;
+      }
+      #status {
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 780px) {
+        main {
+          display: block;
+        }
+        aside {
+          margin-top: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="./index.html">ROAR</a><span>Shot editor</span><button id="save">Save track</button
+      ><button id="load">Open track</button><input type="file" hidden id="file" accept=".json" /><button
+        id="record"
+      >
+        Record video
+      </button>
+    </header>
+    <main>
+      <section>
+        <div id="stage"></div>
+        <footer>
+          <button id="play">Play</button><button id="back" aria-label="Previous frame">−1</button
+          ><button id="next" aria-label="Next frame">+1</button><output id="time"></output
+          ><input type="range" min="0" max="240" value="0" id="frame" aria-label="Frame" />
+          <div id="keys"></div>
+        </footer>
+      </section>
+      <aside>
+        <h2>CAMERA</h2>
+        <fieldset>
+          <legend>Position · X / Y / Z</legend>
+          <input id="x" type="number" aria-label="X" step=".1" /><input
+            id="y"
+            type="number"
+            aria-label="Y"
+            step=".1"
+          /><input id="z" type="number" aria-label="Z" step=".1" />
+        </fieldset>
+        <fieldset>
+          <legend>Look at · X / Y / Z</legend>
+          <input id="tx" type="number" aria-label="Target X" step=".1" /><input
+            id="ty"
+            type="number"
+            aria-label="Target Y"
+            step=".1"
+          /><input id="tz" type="number" aria-label="Target Z" step=".1" />
+        </fieldset>
+        <label>Lens <input id="lens" type="number" min="5" max="300" /> mm</label>
+        <p>
+          <label><input id="cut" type="checkbox" /> Cut directly to this frame</label>
+        </p>
+        <div class="bar"><button id="key">Set key</button><button id="remove">Remove</button></div>
+        <p id="status" role="status">Choose a frame and edit the camera. Set key saves the pose.</p>
+        <h2>COMPARE</h2>
+        <button id="keep">Keep frame</button> <button id="still">Save PNG</button
+        ><img id="reference" hidden alt="Reference frame" />
+      </aside>
+    </main>
+    <script type="module" src="./shots.ts"></script>
+  </body>
+</html>

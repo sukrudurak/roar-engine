@@ -47,6 +47,8 @@ export default defineConfig({
         physics: fileURLToPath(new URL('./physics.html', import.meta.url)),
         cinematic: fileURLToPath(new URL('./cinematic.html', import.meta.url)),
         physics3d: fileURLToPath(new URL('./physics3d.html', import.meta.url)),
+        shots: fileURLToPath(new URL("./shots.html", import.meta.url)),
+        shader: fileURLToPath(new URL("./shader.html", import.meta.url)),
         geometry: fileURLToPath(new URL("./geometry.html", import.meta.url)),
         landscape: fileURLToPath(new URL("./landscape.html", import.meta.url)),
         character: fileURLToPath(new URL("./character.html", import.meta.url)),

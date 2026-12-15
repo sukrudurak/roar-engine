@@ -989,3 +989,93 @@ const pool = { x: 0, z: 0, width: 12, depth: 8, bottom: -3, top: 0,
 const stopFloating = world.float(crate, pool, { height: 1, draft: 0.5, drag: 4 });
 // Call stopFloating() when the crate should no longer float.
 ```
+
+## Native modelling, shaders and film tools
+
+The two additional demo pages are **Shader Studio** at `shader.html` and **Shot editor** at `shots.html`. Run `npm run dev` from the project root. Both pages use Roar code. Their controls are separate from the main project editor.
+
+### 5D–5F · Static mesh editing and maths
+
+```ts
+import { heightMesh, noise3, splitEdges, simplify, surfaceSampler } from 'roar-engine/geometry';
+
+const ground = heightMesh(30, 96, (x,z) => 2 * noise3(x*.25, 0, z*.25, 42));
+const coarse = simplify(ground, .8);
+const mesh = splitEdges(coarse, 50);
+const place = surfaceSampler(mesh);
+const [x, y, z] = place();
+```
+
+- `mergeMeshes` requires equal attribute layouts. `splitMesh` groups triangles by the number returned from a callback. Both create independent data. Apply transforms before combining meshes from different local coordinate systems.
+- `weld` uses spatial cells and matching attributes. `simplify` clusters vertices in cells and protects coincident vertices with different attributes. Inspect narrow features after reduction. The cell size is in model units.
+- `subdivide` shares edge midpoints and accepts a projection callback. `tessellate` subdivides the whole mesh until the longest edge meets the limit. These operations rebuild normals. Edit the static mesh before skinning.
+- `decal` clips faces into an oriented box. `overlaps` tests two such boxes. Supply orthonormal axes and half sizes. `pointOctree` builds a snapshot for spherical queries.
+- `isoSurface` samples a field on the cube from −1 to 1 using six tetrahedra per cell. `cityBlocks` returns seeded building transforms for `setInstance`.
+
+### 6A–6C · Lighting and surface preparation
+
+```ts
+import { readHDR, environment, panelLight } from 'roar-engine/studio';
+
+const image = readHDR(new Uint8Array(await file.arrayBuffer()));
+await environment(scene, image, 1);
+const panel = panelLight(scene, [0, 4, 1], 3, 2, 45);
+// Call panel.dispose() when the lights are no longer needed.
+```
+
+- `readHDR` reads RGBE with −Y +X orientation. `readEXR` accepts uncompressed single-part RGB scanlines with half or full floats. Negative channels are clamped to zero. The linear data stays available to `prefilter` and `reflectionProbe`. The displayed sky uses an exposure-mapped canvas. Filtering uses weighted mip levels.
+- `surfaceMaterial` offers satin, velvet, wax and glass starting points for native materials. The panel approximates a horizontal rectangular source with four of the eight point-light slots.
+- Use `lightGrid` for spatial queries. `probeGrid` interpolates supplied RGB samples. Rebuild both when the input lights move. They do not change the renderer's light limit.
+- `bakeLighting` outputs linear vertex colours. Assign them to a mesh with vertex colours enabled. Supply `shadowVisibility(root)` for static triangle occlusion, using world coordinates for vertices and lights. Instanced meshes are excluded from ray picking.
+- `shadowCascades` rasterises static triangles into CPU depth maps around an anchor. Use the returned visibility sampler in a directional lighting bake. Rebuild it after moving the anchor or geometry. The real-time renderer retains its existing shadow pass.
+
+### 7A–7D · Shader Studio and compute
+
+```ts
+import { shaderCanvas, shaderSource, starterGraph } from 'roar-engine/studio';
+
+const view = shaderCanvas(document.createElement('canvas'));
+view.set(shaderSource(starterGraph()));
+material.map = view.texture;
+view.draw(0, 1);
+// Draw again with elapsed seconds when animating. Release with view.dispose().
+```
+
+Drag node headers to arrange the graph. Change the input menus to connect nodes. Choose the final node in **Output**. Graph files store nodes and positions. Load the texture image separately. Custom GLSL edits affect the preview until the next graph edit. Only compile trusted shader code.
+
+`shaderSource` produces a full-screen GLSL pair. `shaderWGSL` generates a WebGPU module with entry points `vs` and `fs`. Group zero contains time and amount in a two-float uniform. Graphs with an image also use texture and sampler bindings 1 and 2. The preview uses a WebGL 2 canvas as a texture source. It does not override the main mesh vertex pipeline.
+
+```ts
+import { computeKernel, motionKernel } from 'roar-engine/studio';
+
+const particles = await computeKernel(motionKernel());
+try {
+  const next = await particles.step(new Float32Array([0, 1, 2, 3]), 1 / 60);
+  console.log(particles.backend, next);
+} finally {
+  particles.dispose();
+}
+```
+
+Each record holds X, Y and their two velocities. Custom kernels provide a WGSL function body and a CPU callback. The CPU path runs when the adapter is unavailable. Compilation errors are reported. Each step reads back the output. `waveDeformer` samples a static mesh from its original pose. `sortKeys` sorts finite floats with a bitonic network on WebGPU or a local sort on the CPU.
+
+### 8A–8C · Cinematic frames
+
+The shot editor previews a sample stage at 1920 × 1080. Choose a frame, change position, target or lens and press **Set key**. Select **Cut** to hold the previous shot until that key. **Keep frame** stores a reference. **Save track** exports the key list for another scene.
+
+```ts
+import { cameraTrack } from 'roar-engine/studio';
+
+const sample = cameraTrack(keys);
+const pose = sample(30);
+scene.camera.moveTo(...pose.eye).lookAt(...pose.target);
+scene.camera.lens(pose.lens);
+```
+
+Use `recordCanvas` for real-time recording where supported. Actual frame delivery depends on the browser. Use `game.renderFrames` for deterministic game capture or `frames` for a custom canvas and asynchronous PNG writer.
+
+`pipeline` composes CPU image passes. `colourLUT` expects a red-fastest RGB cube. `volumeFog` and `depthOcclusion` require a linear depth array. `velocityBlur` and `temporalResolve` accept application-supplied pixel motion. Reset temporal history after a cut. `supersample` requires a callback that renders independent projection offsets. These offline passes do not automatically extract scene motion or depth. Use `lightning` with `thickLine` for a seeded bolt.
+
+### Verification
+
+Run `npm run build`, `npm run check:native`, `npm run demo:build` and `npm run test:shader`. The last command needs Playwright Chromium. With WebGPU available it compares the starter graph on both backends. It also checks shader error recovery, a camera edit, reference capture and a video download.

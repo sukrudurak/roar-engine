@@ -1049,9 +1049,9 @@ export class Scene3D {
    * - `background: false` keeps your sky colour behind and only uses the picture for reflections and light.
    * - `light: false` shows it but does not light the world with it.
    */
-  async skybox(url: string, opts: { light?: boolean; background?: boolean } = {}): Promise<void> {
+  async skybox(url: string | Texture, opts: { light?: boolean; background?: boolean } = {}): Promise<void> {
     await this.worldFx();
-    const tex = Texture.fromUrl(url);
+    const tex = typeof url==='string'?Texture.fromUrl(url):url;
     tex.wrap = 'repeat';
     this.world.sky = null;
     this.world.skyPicture = tex;
