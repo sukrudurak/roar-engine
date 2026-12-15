@@ -920,3 +920,34 @@ new Game3D({ renderer: 'webgl' }).start(Valley);
 - **4B · Vegetation.** The seed controls tree positions, grass, scale and colour. The optional `where` filter reserves space for paths. Counts are upper limits. Placement skips unsuitable elevations and slopes. Vegetation is decorative and has no individual collision bodies.
 - **4C · Water and weather.** Transition to clear, mist, rain or storm over a duration in seconds. Changing the target mid-transition starts from the current conditions. Sample `waterAt(x, z)` for surface height and `depthAt(x, z)` for non-negative water depth inside the field. The wave formula follows the WebGL shader before mesh interpolation. This is a visual surface model with no fluid forces.
 - **4D · Rendering.** Call `quality.set('low')`, `'medium'`, `'high'` or `'auto'`. Automatic mode steps down after two consecutive slow windows below 38 frames per second and steps up after four above 54. It samples the supplied update interval. Distance reduces grass counts in 16 patches. Tree instances share three batches. No terrain or collision data changes when adjusting detail. Lower detail reduces drawing work while keeping the original buffers allocated.
+
+### Phase 5 — geometry and scene objects
+
+Open [Geometry Lab](demo/geometry.html) from the demo menu. Drag to orbit the camera. Switch on **Wireframe** to inspect triangles or **Bounds** to see the world box of the main mesh.
+
+Import modelling tools when needed. This example builds a plate with a square opening and a small bevel around both edges.
+
+```ts
+import { Scene3D } from 'roar-engine/3d';
+import { extrude, boundsHelper, type Profile } from 'roar-engine/geometry';
+
+class Workshop extends Scene3D {
+  create() {
+    const profile: Profile = {
+      outer: [[-2, -2], [2, -2], [2, 2], [-2, 2]],
+      holes: [[[-1, -1], [1, -1], [1, 1], [-1, 1]]],
+    };
+    const plate = this.shape(extrude(profile, 0.4, 0.08), 0, 0, 0, { color: '#53d7ba' });
+    boundsHelper(this, plate);
+    this.sun(5, 6, 7);
+    this.camera.moveTo(3, 2, 7).lookAt(0, 0, 0);
+  }
+}
+```
+
+- Use `polygon(profile)` for a flat face. Give each ring at least three distinct corners in either winding order. Holes must be inside the outer ring. Rings cannot touch, cross or nest inside other holes. The limits are 2,048 total points and 256 holes.
+- Extrusion runs along positive Z. A straight bevel must be smaller than half the depth. Reduce its width if a corner collapses or two edges meet.
+- Use `sweep(profile, path, segments, closed)` for a solid or hollow section along a curve. Keep bends wide enough to avoid overlapping the mesh. Roar does not resolve self-intersections along the path.
+- Use `bezier`, `spline` or `nurbsCurve` for paths. Sample a weighted patch with `nurbsSurface` and pass the sampler to `this.surface`. Use `deform` to make a modified copy of a static triangle mesh.
+- Give `this.shape` a fresh geometry. Destroying the actor releases its geometry. Use `pointCloud` for markers and `thickLine` for a round line with a width in world units.
+- Use `setInstance` to replace a local transform in a batch made with `this.many`. Rotations use degrees. Call `bounds(actor)` for current world bounds. The helper draws a snapshot so destroy and recreate it after moving the actor.

@@ -35,6 +35,8 @@ export class Node3D {
 
   add(...nodes: Node3D[]): this {
     for (const n of nodes) {
+      for (let p: Node3D | null = this; p; p = p.parent)
+        if (p === n) throw RangeError('Cyclic scene graph');
       n.removeFromParent();
       n.parent = this;
       this.children.push(n);
@@ -142,7 +144,7 @@ export class Geometry {
 
   computeBounds(): void {
     const p = this.position;
-    if (!p.length) { this.min.set(0, 0, 0); this.max.set(0, 0, 0); this.sphereRadius = 0; return; }
+    if (!p.length) { this.min.set(0, 0, 0); this.max.set(0, 0, 0); this.sphereCenter.set(0, 0, 0); this.sphereRadius = 0; return; }
     this.min.set(Infinity, Infinity, Infinity);
     this.max.set(-Infinity, -Infinity, -Infinity);
     for (let i = 0; i < p.length; i += 3) {
@@ -497,7 +499,12 @@ export class InstancedMesh extends Mesh {
     this.instanceMatrix = new Float32Array(count * 16);
     for (let i = 0; i < count; i++) this.instanceMatrix.set(mat4.create(), i * 16);
   }
-  setMatrixAt(i: number, m: Mat4): void { this.instanceMatrix.set(m, i * 16); this.instanceVersion++; }
+  setMatrixAt(i: number, m: Mat4): void {
+    if (!Number.isInteger(i) || i < 0 || i >= this.count || m.length !== 16 || !m.every(Number.isFinite))
+      throw RangeError('Invalid instance matrix');
+    this.instanceMatrix.set(m, i * 16);
+    this.instanceVersion++;
+  }
   setColorAt(i: number, c: number | string): void {
     if (!this.instanceColor) this.instanceColor = new Float32Array(this.count * 3).fill(1);
     this.instanceColor.set(colorToLinear(c), i * 3);

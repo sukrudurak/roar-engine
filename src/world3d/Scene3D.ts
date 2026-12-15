@@ -874,7 +874,7 @@ export class Scene3D {
     if (
       Object.prototype.hasOwnProperty.call(argc, kind) &&
       args.length <= argc[kind] &&
-      args.every((n) => typeof n === 'number')
+      args.every((n) => n === undefined || typeof n === 'number')
     )
       return this.solid(kind, x, y, z, args as number[], look);
     const geometry = (await import('../engine3d/sections')).section(kind, args);
@@ -1880,11 +1880,12 @@ export class Scene3D {
    */
   static maxObjects = 100_000;
 
-  add(actor: Actor3D): Actor3D {
+  add(actor: Actor3D, ownedGeometry?: Geometry): Actor3D {
     if (this.ended) throw ended3D();   // a closed scene never gets new things
     if (this.actors.length >= Scene3D.maxObjects) {
       throw new Error(`[Roar.js] This scene already has ${Scene3D.maxObjects.toLocaleString('en-GB')} objects. Remove objects you no longer need (actor.destroy()), or use scene.many() for crowds of the same shape.`);
     }
+    if (ownedGeometry) this.owned.add(ownedGeometry);
     actor.scene = this;
     this.actors.push(actor);
     this.world.add(actor.obj);
@@ -2004,14 +2005,14 @@ export class Scene3D {
     return el;
   }
 
-  private shape(geo: Geometry, x: number, y: number, z: number, look: Look): Actor3D {
-    this.owned.add(geo);
+  /** Add a generated geometry to the scene. Use a fresh geometry for each actor. */
+  shape(geo: Geometry, x = 0, y = 0, z = 0, look: Look = {}): Actor3D {
     const mesh = new Mesh(geo, this.material(look));
     mesh.position.set(x, y, z);
     const shadows = look.shadows !== false;
     mesh.castShadow = shadows;
     mesh.receiveShadow = shadows;
-    return this.add(new Actor3D(mesh));
+    return this.add(new Actor3D(mesh), geo);
   }
 
   private material(look: Look): StandardMaterial {
@@ -2105,7 +2106,7 @@ export class Scene3D {
     const r = this.game.renderer;
     this.world.traverse((n) => {
       const geo = (n as any).geometry as Geometry | undefined;
-      if (geo) r.disposeGeometry(geo);
+      if (geo) this.owned.add(geo);
     });
     for (const a of [...this.actors]) this.remove(a);
     this.owned.forEach((g) => r.disposeGeometry(g));

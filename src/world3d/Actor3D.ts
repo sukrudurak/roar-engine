@@ -1,6 +1,6 @@
 import { finish, type Finish } from '../engine3d/finish';
 import { Vec3, DEG, colorToLinear } from '../engine3d/math';
-import { Mesh, Node3D, StandardMaterial } from '../engine3d/scene';
+import { InstancedMesh, Line, Mesh, Node3D, Points, StandardMaterial } from '../engine3d/scene';
 import { AnimationPlayer, type Clip } from '../engine3d/animation';
 import type { Scene3D } from './Scene3D';
 
@@ -18,14 +18,21 @@ export function worldBox(node: Node3D): { min: Vec3; max: Vec3 } | null {
   const min = new Vec3(Infinity, Infinity, Infinity), max = new Vec3(-Infinity, -Infinity, -Infinity);
   let any = false;
   node.traverse((n) => {
-    if (!(n instanceof Mesh)) return;
+    if (!(n instanceof Mesh || n instanceof Line || n instanceof Points)) return;
     const g = n.geometry;
     if (!g.vertexCount) return;
-    any = true;
-    for (const x of [g.min.x, g.max.x]) for (const y of [g.min.y, g.max.y]) for (const z of [g.min.z, g.max.z]) {
-      const p = new Vec3(x, y, z).applyMat4(n.worldMatrix);
-      min.set(Math.min(min.x, p.x), Math.min(min.y, p.y), Math.min(min.z, p.z));
-      max.set(Math.max(max.x, p.x), Math.max(max.y, p.y), Math.max(max.z, p.z));
+    const batch = n instanceof InstancedMesh ? n : undefined;
+    const p = new Vec3();
+    for (let i = 0; i < (batch?.count ?? 1); i++) {
+      const m = batch?.instanceMatrix.subarray(i * 16, i * 16 + 16);
+      any = true;
+      for (const x of [g.min.x, g.max.x]) for (const y of [g.min.y, g.max.y]) for (const z of [g.min.z, g.max.z]) {
+        p.set(x, y, z);
+        if (m) p.applyMat4(m);
+        p.applyMat4(n.worldMatrix);
+        min.set(Math.min(min.x, p.x), Math.min(min.y, p.y), Math.min(min.z, p.z));
+        max.set(Math.max(max.x, p.x), Math.max(max.y, p.y), Math.max(max.z, p.z));
+      }
     }
   });
   return any ? { min, max } : null;
@@ -166,6 +173,9 @@ export class Actor3D {
   is(name: string): boolean {
     return this.tags.has(name);
   }
+
+  /** Clear cached measurements after editing local geometry or instances. */
+  invalidateBounds(): void { this._radius = this._foot = undefined; }
 
   // ---------- Space helpers ----------
   /** The size of the actor's "bubble" used for overlaps(). */

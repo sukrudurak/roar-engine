@@ -1730,3 +1730,185 @@ test('sampling idle input does not mutate earlier gamepad presses', () => {
   assert.ok(!held.wasPressed('KeyH') && held.isDown('KeyH'));
   assert.ok(!released.wasPressed('KeyH') && !released.isDown('KeyH'));
 });
+
+import * as modelling from '../src/geometry';
+const plate5: modelling.Profile = {
+  outer: [
+    [0, 0],
+    [0, 6],
+    [8, 6],
+    [8, 0],
+    [0, 0],
+  ],
+  holes: [
+    [
+      [1, 1],
+      [3, 1],
+      [3, 3],
+      [1, 3],
+    ],
+    [
+      [5, 2],
+      [5, 4],
+      [7, 4],
+      [7, 2],
+    ],
+  ],
+};
+function measure5(g: modelling.Geometry) {
+  const idx = g.index!;
+  const at = (i: number) => new Vec3(...g.position.subarray(3 * i, 3 * i + 3));
+  let volume = 0,
+    area = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = at(idx[i]),
+      b = at(idx[i + 1]),
+      c = at(idx[i + 2]);
+    const normal = b.sub(a).cross(c.sub(a));
+    assert.ok(normal.length() > 1e-10, 'non-degenerate face');
+    area += normal.length() / 2;
+    volume += a.dot(normal) / 6;
+  }
+  return { volume, area };
+}
+
+test('Phase 5 holes preserve cap area, interior walls and signed volume', () => {
+  const source = JSON.stringify(plate5);
+  assert.equal(measure5(modelling.polygon(plate5)).area, 40);
+  const solid = modelling.extrude(plate5, 2);
+  assert.ok(Math.abs(measure5(solid).volume - 80) < 1e-6);
+  assert.equal(measure5(solid).area, 168);
+  const curved = modelling.sweep(
+    plate5,
+    bezier([
+      { x: 0, y: 0 },
+      { x: 0, y: 0, z: 2 },
+    ]),
+    8,
+  );
+  assert.ok(Math.abs(measure5(curved).volume - 80) < 1e-5);
+  const bevel = modelling.extrude(plate5, 2, 0.2);
+  const volume = measure5(bevel).volume;
+  assert.ok(volume < 80 && volume > 70);
+  assert.ok(bevel.normal!.every(Number.isFinite));
+  assert.equal(JSON.stringify(plate5), source);
+});
+
+test('Phase 5 validates contours and rejects collapsed bevels', () => {
+  const outer = plate5.outer;
+  for (const hole of [
+    [
+      [0, 1],
+      [2, 1],
+      [2, 2],
+    ],
+    [
+      [9, 9],
+      [10, 9],
+      [10, 10],
+    ],
+    [
+      [1, 1],
+      [1, 1],
+      [1, 2],
+    ],
+    [
+      [1, 1],
+      [4, 4],
+      [4, 1],
+      [1, 4],
+    ],
+    [
+      [2, 2],
+      [NaN, 1],
+      [3, 3],
+    ],
+  ] as modelling.Outline[])
+    assert.throws(() => modelling.polygon({ outer, holes: [hole] }), RangeError);
+  assert.throws(() => modelling.extrude(plate5, 3, 0.6), RangeError);
+  assert.throws(() => modelling.extrude(plate5, 1, 0.5), RangeError);
+  assert.throws(() =>
+    modelling.polygon({
+      outer,
+      holes: [
+        plate5.holes![0],
+        [
+          [1.2, 1.2],
+          [1.5, 1.2],
+          [1.5, 1.5],
+        ],
+      ],
+    }),
+  );
+  const concave: modelling.Profile = {
+    outer: [
+      [0, 0],
+      [3, 0],
+      [3, 1],
+      [1, 1],
+      [1, 3],
+      [0, 3],
+    ],
+  };
+  assert.equal(measure5(modelling.polygon(concave)).area, 5);
+  assert.ok(measure5(modelling.extrude(concave, 1, 0.1)).volume > 4);
+});
+
+test('Phase 5 path sampling, rational surface and shared transport frames', () => {
+  const axis = { degree: 1, knots: [0, 0, 1, 1] };
+  const patch = modelling.nurbsSurface(axis, axis, [
+    [
+      { x: 0, y: 0 },
+      { x: 0, y: 2 },
+    ],
+    [
+      { x: 2, y: 0 },
+      { x: 2, y: 2, w: 3 },
+    ],
+  ]);
+  assert.ok(patch(0.5, 0.5).distanceTo(new Vec3(4 / 3, 4 / 3, 0)) < 1e-8);
+  const curve = modelling.bezier([
+    { x: 0, y: 0 },
+    { x: 0.1, y: 0 },
+    { x: 4, y: 0 },
+  ]);
+  assert.ok(Math.abs(curve.getPointAt(0.5).x - 2) < 0.001);
+  const circle = (t: number) => ({
+    x: Math.cos(2 * Math.PI * t),
+    y: Math.sin(2 * Math.PI * t),
+    z: 0.2 * Math.sin(4 * Math.PI * t),
+  });
+  const tube = geometry.tube(circle, 64, 0.1, 8, true);
+  for (const data of [tube.normal!, tube.position])
+    for (let i = 0; i < 27; i++) assert.ok(Math.abs(data[i] - data[64 * 27 + i]) < 1e-5);
+  assert.throws(() =>
+    modelling.thickLine([
+      { x: 0, y: 0, z: 0 },
+      { x: 1, y: 0, z: 0 },
+      { x: 1, y: 0, z: 0 },
+    ]),
+  );
+  assert.throws(() => modelling.sweep(plate5, { getPointAt: circle }, 4097));
+  assert.throws(() => modelling.sweep(plate5, curve, 64, true));
+});
+
+test('Phase 5 instance bounds include ancestor transforms and live instance edits', () => {
+  const mesh = new InstancedMesh(shapes.box(), new StandardMaterial(), 2);
+  const actor = new Actor3D(mesh),
+    parent = new Node3D();
+  parent.add(mesh);
+  parent.position.x = 10;
+  mesh.position.y = 3;
+  assert.throws(() => mesh.add(parent));
+  const before = actor.radius;
+  modelling.setInstance(actor, 1, { x: 4, y: 0, z: 0, scale: { x: 2, y: 4, z: 1 }, rz: 90 });
+  const b = modelling.bounds(actor)!;
+  assert.ok(Math.abs(b.max.x - 16) < 1e-5 && Math.abs(b.max.y - 4) < 1e-5 && b.min.x === 9.5);
+  assert.ok(actor.radius > before);
+  const saved = mesh.instanceMatrix.slice();
+  assert.throws(() => modelling.setInstance(actor, 2, { x: 0, y: 0, z: 0 }));
+  assert.throws(() => modelling.setInstance(actor, 0, { x: NaN, y: 0, z: 0 }));
+  assert.deepEqual(mesh.instanceMatrix, saved);
+  mesh.count = 0;
+  assert.equal(modelling.bounds(actor), null);
+});

@@ -6,6 +6,7 @@ Every class, method and option in Roar.js, generated from the engine's own code 
 |---|---|---|
 | **roar-engine** | `import { Game, Scene } from 'roar-engine'` | 2D: game, scenes, actors, input, tweens, physics, tile maps, sound, project files (`playProject`) |
 | **roar-engine/3d** | `import { Game3D, Scene3D } from 'roar-engine/3d'` | 3D: shapes, models, lights, sky, water, effects, physics, cameras, VR, 3D project files (`playProject3D`) |
+| **roar-engine/geometry** | `import { extrude, sweep, bounds } from 'roar-engine/geometry'` | Profiles with holes, bevels, curves, weighted surfaces, point clouds and instance transforms |
 | **roar-engine/landscape** | `import { createLandscape } from 'roar-engine/landscape'` | Terrain, vegetation, water height, weather transitions and adaptive rendering detail |
 | **roar-engine/motion** | `import { motion } from 'roar-engine/motion'` | Roar Motion: timelines, staggers, keyframes and paths for any web page |
 

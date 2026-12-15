@@ -1,3 +1,4 @@
+import { transport } from './frames';
 import { Vec3 } from './math';
 import { Geometry, shapes } from './scene';
 
@@ -19,7 +20,7 @@ export class Draft {
   indices:number[]=[];
   normals:number[]=[];
   add(p:Point,u=0,v=0,n?:Point) {
-    if (![p.x,p.y,p.z].every(Number.isFinite)) throw RangeError('Invalid vertex');
+    if (![p.x,p.y,p.z,u,v].every(x=>Number.isFinite(Math.fround(x)))) throw RangeError('Invalid vertex');
     this.positions.push(p.x,p.y,p.z);
     this.uv.push(u,v);
     if(n)this.normals.push(n.x,n.y,n.z);
@@ -77,24 +78,11 @@ export function roundedBox(size:number|Point,r:number,segments=4) {
 function sweep(path:Vec3[],radius:number,sides:number,closed:boolean) {
   positive(radius);steps(sides,3);
   const last=path.length-1;
-  const tangent=path.map((_,i)=>{
-    const before=path[i-1]??path[closed?last-1:0];
-    const after=path[i+1]??path[closed?1:last];
-    const t=after.clone().sub(before);
-    if(t.length()<1e-10)throw Error('Curve has a stationary or reversing point');
-    return t.normalize();
-  });
-  let n=Math.abs(tangent[0].y)<.9?new Vec3(0,1,0):new Vec3(1,0,0);
-  const frames=tangent.map(t=>{
-    n=n.clone().sub(t.clone().scale(n.dot(t)));
-    if(n.length()<1e-9)n=t.clone().cross(Math.abs(t.y)<.9?new Vec3(0,1,0):new Vec3(1,0,0));
-    return n.normalize();
-  });
-  const twist=closed?Math.atan2(frames[last].clone().cross(frames[0]).dot(tangent[0]),frames[last].dot(frames[0])):0;
+  const {axes}=transport(path,closed);
   const d=new Draft();
   d.grid(sides,last,(u,v)=>{
-    const j=Math.round(v*last),a=tau*u+v*twist;
-    const normal=frames[j].clone().scale(Math.cos(a)).add(tangent[j].clone().cross(frames[j]).scale(Math.sin(a)));
+    const j=Math.round(v*last),a=tau*u;
+    const normal=axes[j][0].clone().scale(Math.cos(a)).add(axes[j][1].clone().scale(Math.sin(a)));
     d.add(path[j].clone().add(normal.clone().scale(radius)),v,u,normal);
   });
   return d.finish();
@@ -231,7 +219,7 @@ function regular(kind:string,radius:number){
 }
 
 export function solid(kind:string,args:number[]){
-  if(!args.every(Number.isFinite))throw Error('Use finite shape parameters');
+  if(!args.every(v=>v===undefined||Number.isFinite(v)))throw Error('Use finite shape parameters');
   const [a=1,b=1,c=1]=args;
   const seg=(i:number,n:number,min=3)=>steps(args[i]??n,min);
   const gridSize=(w:number,h:number)=>{
