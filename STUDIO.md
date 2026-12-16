@@ -952,6 +952,40 @@ class Workshop extends Scene3D {
 - Give `this.shape` a fresh geometry. Destroying the actor releases its geometry. Use `pointCloud` for markers and `thickLine` for a round line with a width in world units.
 - Use `setInstance` to replace a local transform in a batch made with `this.many`. Rotations use degrees. Call `bounds(actor)` for current world bounds. The helper draws a snapshot so destroy and recreate it after moving the actor.
 
+### Geometry and maths verification
+
+The optional `roar-engine/geometry` entry point works without a reference checkout. For example, build a closed part and query it in local coordinates.
+
+```ts
+import { loft, triangleOctree } from 'roar-engine/geometry';
+
+const sections = [0, 1, 3].map(z =>
+  [[0, 0], [2, 0], [2, 1], [0, 1]].map(([x, y]) => ({x, y, z}))
+);
+const part = loft(sections, {capStart: true, capEnd: true, distanceUV: true});
+const tree = triangleOctree(part);
+const hit = tree.ray({x: 1, y: 0.5, z: 5}, {x: 0, y: 0, z: -1});
+// hit.distance is 2 when the front cap is hit.
+```
+
+- The scene method accepts the same options after the material settings. Existing boolean calls retain the original UV layout. Caps require closed planar sections with at most 1,024 points. Distance UVs follow the average distance between sections and the perimeter of each ring.
+- Rebuild the triangle tree when vertices move. The default query ignores back faces. Pass true as the third argument to query both sides. The tree stores a snapshot and reports the original triangle number.
+- Use `capsuleRegion(a, b, radius).intersects(min, max)` for exact box contact including tangency. The faster `mayOverlap` matches strict bounds overlap. It can miss tangency and report false positives near corners.
+- Use `outlineText` with glyphs containing an advance and an array of profiles in em units. It accepts holes and optional bevels. This is a vector outline API. It does not parse fonts or perform script shaping. The browser font path remains available.
+- Use `surface(patches.mobius, 24, 96)` for a strip. Other patches include plane, klein and mobiusTube. `boxGrid` returns pairs of line endpoints. `heartPath` and `helix` produce paths for sampling and sweeping.
+- `gradientNoise(seed)` builds a deterministic lattice. For matching external data pass a 256-byte permutation instead. `simplexField(random)` takes a random function returning values in [0, 1) and supports two to four coordinates. `jitter(count)` returns Halton pairs starting at index one.
+- `convertGamut` operates on linear RGB for sRGB, Display P3 and Rec. 2020 using D65. It preserves negative and above-white channels. Transfer functions are separate. `colourRamp` accepts ordered stops from zero to one with packed linear RGB bytes. HSV helpers use turns and normalised channels.
+
+Run the external comparison described under Extended verification. The first three groups must retain a behaviour check for every listed module. These checks cover selected operations only. For example, CurveExtras currently samples two paths. The teapot comparison tests relative scaling and prints both envelopes. Roar's own pot has different proportions. Rounded box checks cover the envelope, triangle count and surface radius. Texture seams and rendered appearance still need visual checks.
+
+| Phase 5 order | Modules | Next verification |
+| --- | ---: | --- |
+| Curves, geometries and mathematics | 25 | Expand curve families, glyphs, material seams and visual comparisons |
+| Modifiers | 5 | Compare CPU curve deformation followed by GPU deformation and simplification. Extend existing edge and tessellation tests |
+| Generators | 16 | Compare seeded outputs and instance transforms |
+| Lines | 10 | Compare widths, joins and clipping on both backends |
+| Scene objects | 16 | Compare geometry, reflections, sky and water across frames |
+
 ## Materials and lighting
 
 Use `scene.sun(1, 2, 3, { shadowStrength: 0.45 })` to soften the darkness of a directional shadow. Zero removes the darkening and one keeps full contrast. The existing `softness` option controls the edge.

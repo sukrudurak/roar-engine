@@ -792,7 +792,7 @@ export class Scene3D {
   }
 
   /** Join consecutive cross-sections to build a shell. */
-  loft(sections: Vec3Like[][], look: Look = {}, closed = true): Actor3D {
+  loft(sections: Vec3Like[][], look: Look = {}, closed: boolean | native.LoftOptions = true): Actor3D {
     return this.shape(native.loft(sections, closed), 0, 0, 0, look);
   }
 

@@ -506,3 +506,129 @@ test('motion snapshots skin and displacement without changing source positions',
  assert.ok(pass.capture(s).velocity[i]<-2);
  assert.deepEqual(g.position,original);
 });
+
+test('capsule distance distinguishes a corner miss, tangent, through segment and sphere', () => {
+  const p = (x, y, z) => ({ x, y, z }),
+    min = p(-1, -1, -1),
+    max = p(1, 1, 1);
+  const corner = geo.capsuleRegion(p(1.4, 1.4, -2), p(1.4, 1.4, 2), 0.5);
+  assert.equal(corner.mayOverlap(min, max), true);
+  assert.equal(corner.intersects(min, max), false);
+  assert.ok(geo.capsuleRegion(p(-4, 1.5, 0), p(4, 1.5, 0), 0.5).intersects(min, max));
+  assert.ok(geo.capsuleRegion(p(-4, 4, 0), p(4, -4, 0), 0).intersects(min, max));
+  assert.ok(geo.capsuleRegion(p(1, 1, 1), p(1, 1, 1), 0).intersects(min, max));
+  assert.throws(() => corner.intersects(max, min));
+});
+test('loft caps face away from a concave section with independent seam normals', () => {
+  const sections = [0, 1, 4].map((z) =>
+    [
+      [0, 0],
+      [2, 0],
+      [2, 1],
+      [1, 1],
+      [1, 2],
+      [0, 2],
+    ].map(([x, y]) => ({ x, y, z })),
+  );
+  const g = geo.loft(sections, { capStart: true, capEnd: true, distanceUV: true });
+  assert.equal(g.vertexCount, 33);
+  assert.equal(g.index.length, 96);
+  assert.equal(g.uv[14], 0.25);
+  assert.deepEqual(g.normal.slice(0, 3), g.normal.slice(18, 21));
+  assert.equal(g.normal[21 * 3 + 2], -1);
+  assert.equal(g.normal[27 * 3 + 2], 1);
+  assert.throws(() => geo.loft(sections, { closed: false, capStart: true }));
+  sections[0][1].z = 0.3;
+  assert.throws(() => geo.loft(sections, { capStart: true }), /planar/);
+});
+test('outline glyph holes stay open when queried through a static triangle octree', () => {
+  const glyph = {
+    advance: 1.2,
+    profiles: [
+      {
+        outer: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+        holes: [
+          [
+            [0.2, 0.2],
+            [0.2, 0.8],
+            [0.8, 0.8],
+            [0.8, 0.2],
+          ],
+        ],
+      },
+    ],
+  };
+  const g = geo.outlineText('OO', { O: glyph }, 1, 0.25),
+    tree = geo.triangleOctree(g);
+  const ray = (x) => tree.ray({ x, y: 0.5, z: 1 }, { x: 0, y: 0, z: -3 });
+  assert.equal(ray(0.5), null);
+  assert.equal(ray(1.7), null);
+  assert.equal(ray(0.1).distance, 0.75);
+  g.position.fill(0);
+  assert.equal(ray(1.3).distance, 0.75);
+  assert.throws(() => geo.outlineText('X', { O: glyph }));
+  assert.throws(() => tree.ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }));
+});
+test('procedural fields validate parameters, preserve repeatability and linear colour', () => {
+  const a = geo.gradientNoise(13),
+    b = geo.gradientNoise(13);
+  assert.equal(a(0.2, -3, 0.7), b(0.2, -3, 0.7));
+  assert.equal(a(1, 2, 3), 0);
+  assert.throws(() => geo.gradientNoise(new Uint8Array(256)));
+  const f = geo.simplexField(() => 0.33);
+  assert.ok(Number.isFinite(f(1, 2, 3, 4)));
+  assert.throws(() => geo.simplexField(() => 1));
+  assert.throws(() => geo.halton(1, 1));
+  assert.deepEqual(geo.jitter(2), [
+    [0.5, 1 / 3],
+    [0.25, 2 / 3],
+  ]);
+  const rgb = [1.23, -0.2, 0.4];
+  const converted = geo.convertGamut(geo.convertGamut(rgb, 'srgb', 'p3'), 'p3', 'srgb');
+  converted.forEach((v, i) => assert.ok(Math.abs(v - rgb[i]) < 1e-8));
+  const ramp = geo.colourRamp(
+    [
+      [0, 0],
+      [1, 0xffffff],
+    ],
+    4,
+  );
+  assert.deepEqual(ramp(0.51), [0.5, 0.5, 0.5]);
+  assert.throws(() =>
+    geo.colourRamp([
+      [0, 0],
+      [0, 1],
+      [1, 2],
+    ]),
+  );
+  assert.deepEqual(geo.hsvToRgb(-1, 1, 1), [1, 0, 0]);
+});
+test('offset projection keeps UVs within the texture and hull bounds reject outside points', () => {
+  const g = geo.surface((u, v) => ({ x: 4 * u - 2, y: 4 * v - 2, z: 0 }), 1, 1);
+  const decal = geo.decal(g, {
+    centre: [0.4, 0, 0],
+    half: [0.5, 1, 0.5],
+    axes: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+  });
+  assert.ok(decal.uv.length && decal.uv.every((v) => v >= 0 && v <= 1));
+  const region = geo.convexRegion(
+    [
+      [0, 0, 0],
+      [0, 1, 0],
+      [1, 0, 0],
+      [0, 0, 1],
+    ].map(([x, y, z]) => ({ x, y, z })),
+  );
+  assert.equal(region.contains({ x: 0.2, y: 0.2, z: 0.2 }), true);
+  assert.equal(region.contains({ x: 0.4, y: 0.4, z: 0.4 }), false);
+  assert.throws(() => geo.boxGrid({ x: 1, y: 1, z: 1 }, [0, 1, 2]));
+});

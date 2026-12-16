@@ -337,7 +337,7 @@ export function decal(source: Geometry, box: OrientedBox, offset = 0.001) {
     const start = positions.length / 3;
     polygon.forEach((p) => {
       positions.push(...p.map((x, j) => x + offset * n[j]));
-      uv.push(0.5 + (0.5 * local(p, 0)) / box.half[0], 0.5 + (0.5 * local(p, 1)) / box.half[1]);
+      for (const axis of [0, 1]) uv.push(Math.min(1, Math.max(0, 0.5 + 0.5 * local(p, axis) / box.half[axis])));
     });
     for (let j = 2; j < polygon.length; j++) indices.push(start, start + j - 1, start + j);
   }

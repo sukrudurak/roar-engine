@@ -254,7 +254,7 @@ export function solid(kind:string,args:number[]){
 }
 
 // Original turned pot with a hollow rising spout and swept handle.
-function teapot(size:number,segments:number) {
+export function teapot(size:number,segments:number) {
   positive(size);
   const sides=Math.min(256,steps(segments,3)*4);
   const body=vase([[0,-.8],[.56,-.8],[.62,-.74],[.62,-.68],[.82,-.57],
@@ -287,10 +287,87 @@ export function tube(path:(t:number)=>Point,segments=64,radius=1,sides=8,closed=
   return sweep(points,radius,sides,closed);
 }
 
-/** Join a sequence of matching cross-sections. */
-export function loft(sections:Point[][],closed=true){
-  const count=sections[0]?.length;
-  if(sections.length<2||count<(closed?3:2)||sections.some(s=>s.length!==count))throw Error('Expected matching cross-sections');
-  const cols=closed?count:count-1,rows=sections.length-1;
-  return surface((u,v)=>sections[Math.round(v*rows)][Math.round(u*cols)%count],cols,rows);
+export interface LoftOptions {
+  closed?: boolean;
+  capStart?: boolean;
+  capEnd?: boolean;
+  /** Map U along the loft and V around each section by physical distance. */
+  distanceUV?: boolean;
+}
+/** Join a sequence of matching sections. Boolean calls retain the original UV layout. */
+export function loft(sections: Point[][], options: boolean | LoftOptions = true) {
+  const {
+    closed = true,
+    capStart = false,
+    capEnd = false,
+    distanceUV = false,
+  } = typeof options === 'boolean' ? { closed: options } : options;
+  const count = sections[0]?.length;
+  if (sections.length < 2 || count < (closed ? 3 : 2) || sections.some((s) => s.length !== count))
+    throw Error('Expected matching cross-sections');
+  if (!closed && (capStart || capEnd)) throw RangeError('Caps require closed sections');
+  const cols = closed ? count : count - 1,
+    rows = sections.length - 1,
+    d = new Draft();
+  d.grid(cols, rows, (u, v) => d.add(sections[Math.round(v * rows)][Math.round(u * cols) % count], u, v));
+  if (distanceUV) {
+    const along = [0];
+    for (let i = 1; i <= rows; i++) {
+      const length = sections[i].reduce((sum, p, j) => sum + vec(p).distanceTo(sections[i - 1][j]), 0);
+      along.push(along[i - 1] + length / count);
+    }
+    sections.forEach((ring, i) => {
+      const around = [0];
+      for (let j = 1; j <= cols; j++)
+        around.push(around[j - 1] + vec(ring[j - 1]).distanceTo(ring[j % count]));
+      for (let j = 0; j <= cols; j++) {
+        const k = 2 * (i * (cols + 1) + j);
+        d.uv[k] = along[rows] ? along[i] / along[rows] : i / rows;
+        d.uv[k + 1] = around[cols] ? around[j] / around[cols] : j / cols;
+      }
+    });
+  }
+  function cap(row: number, neighbour: number) {
+    if (count > 1024) throw RangeError("Loft caps support up to 1024 vertices");
+    const ring = sections[row],
+      origin = vec(ring[0]);
+    const local = ring.map((p) => vec(p).sub(origin));
+    const n = new Vec3(),
+      out = new Vec3();
+    local.forEach((a, i) => {
+      n.add(a.clone().cross(local[(i + 1) % count]));
+      out.add(vec(ring[i]).sub(vec(sections[neighbour][i])));
+    });
+    if (!n.length()) throw RangeError('Degenerate loft cap');
+    n.normalize();
+    if (n.dot(out) < 0) n.scale(-1);
+    const x = local[1].clone().normalize(),
+      y = n.clone().cross(x);
+    const scale = Math.max(...local.map((a) => a.length()));
+    if (local.some((a) => Math.abs(a.dot(n)) > scale * 1e-6))
+      throw RangeError('Expected a planar loft cap');
+    const flat: Pair[] = local.map((a) => [a.dot(x), a.dot(y)]);
+    const { pts, triangles } = triangulate(flat);
+    const ids = pts.map((p) =>
+      d.add(ring[flat.indexOf(p)], 0.5 + (0.5 * p[0]) / scale, 0.5 + (0.5 * p[1]) / scale),
+    );
+    for (const id of triangles) d.indices.push(ids[id]);
+  }
+  if (capStart) cap(0, 1);
+  if (capEnd) cap(rows, rows - 1);
+  const mesh = d.finish();
+  if (closed) {
+    const normals = mesh.normal!;
+    for (let i = 0; i <= rows; i++) {
+      const a = i * (cols + 1) * 3,
+        b = a + cols * 3;
+      const n = new Vec3(
+        normals[a] + normals[b],
+        normals[a + 1] + normals[b + 1],
+        normals[a + 2] + normals[b + 2],
+      ).normalize();
+      for (const k of [a, b]) normals.set([n.x, n.y, n.z], k);
+    }
+  }
+  return mesh;
 }
