@@ -158,3 +158,23 @@ test('random damage to a good file never crashes the check (fuzz)', () => {
     }
   }
 });
+
+test('3D material asset IDs and graph data are checked before opening a project', () => {
+  const p = p3(), obj = p.scenes[0].objects[0];
+  p.assets = p2().assets;
+  obj.ormAsset = 'img';
+  obj.shaderGraph = { output: 'result', nodes: [
+    { id: 'paint', kind: 'colour', inputs: [], value: [0.2, 0.4, 0.8] },
+    { id: 'result', kind: 'invert', inputs: ['paint'] },
+  ] };
+  assert.deepEqual(validateProject(p), []);
+  obj.ormAsset = 'snd';
+  assert.ok(has(validateProject(p), 'missing', /ORM image/));
+  obj.ormAsset = 4;
+  assert.ok(has(validateProject(p), 'error', /ORM asset/));
+  for (const bad of [null, {}, { output: 'missing', nodes: obj.shaderGraph.nodes },
+    { output: 'x', nodes: [null] }, { output: 'x', nodes: [{ id: 'x', kind: 'colour', inputs: [], value: [0, NaN, 1] }] }]) {
+    obj.shaderGraph = bad;
+    assert.ok(has(validateProject(p), 'error', /shader graph/));
+  }
+});

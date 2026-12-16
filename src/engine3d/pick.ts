@@ -61,7 +61,7 @@ function isShown(n: Node3D): boolean {
 }
 
 /** Ray–triangle test (Möller–Trumbore). Returns the distance along the ray, or null. */
-function triangle(o: Vec3, d: Vec3, p: Float32Array, a: number, b: number, c: number): number | null {
+export function triangle(o: Vec3, d: Vec3, p: Float32Array, a: number, b: number, c: number): number | null {
   const e1x = p[b] - p[a], e1y = p[b + 1] - p[a + 1], e1z = p[b + 2] - p[a + 2];
   const e2x = p[c] - p[a], e2y = p[c + 1] - p[a + 1], e2z = p[c + 2] - p[a + 2];
   const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x;

@@ -1,17 +1,18 @@
 /** Native modelling and scene helpers. @module roar-engine/geometry */
+import { validSkin } from './engine3d/skinAttributes';
 import { DEG, mat4, quat, Vec3, colorToLinear } from './engine3d/math';
 import { Geometry, InstancedMesh, Line, LineMaterial, Points, PointsMaterial } from './engine3d/scene';
 import { positive, tube } from './engine3d/procedural';
 import { Actor3D, worldBox, type Vec3Like } from './world3d/Actor3D';
 import type { Scene3D } from './world3d/Scene3D';
 
-export { Geometry };
+export { Geometry, Vec3 };
 export { polygon, extrude, sweep, type Profile, type Outline } from './engine3d/contours';
 export { bezier, spline, nurbsCurve, nurbsSurface, nurbsVolume, Path3D } from './engine3d/curves';
 
-/** Copy a static triangle mesh, transform its vertices and rebuild normals and bounds. */
+/** Copy a bind-pose triangle mesh, transform its vertices and rebuild normals and bounds. */
 export function deform(source: Geometry, transform: (point: Vec3Like, index: number) => Vec3Like) {
-  if (source.joints || source.weights) throw RangeError('Use an unskinned mesh');
+  if (!validSkin(source)) throw RangeError('Invalid skin attributes');
   const positions = source.position.slice();
   for (let i = 0; i < positions.length; i += 3) {
     const p = transform({ x: positions[i], y: positions[i + 1], z: positions[i + 2] }, i / 3);
@@ -22,7 +23,10 @@ export function deform(source: Geometry, transform: (point: Vec3Like, index: num
   if (!positions.every(Number.isFinite)) throw RangeError('Invalid transformed vertex');
   const copy = new Geometry(positions, { index: source.index?.slice(), uv: source.uv?.slice() });
   if (!copy.index) copy.computeNormals();
+  copy.normalUv = source.normalUv?.slice();
   copy.color = source.color?.slice();
+  copy.weights = source.weights?.slice();
+  copy.joints = source.joints?.slice();
   copy.colorSize = source.colorSize;
   return copy;
 }
@@ -99,3 +103,65 @@ export function setInstance(actor: Actor3D, index: number, transform: InstanceTr
   mesh.setMatrixAt(index, matrix);
   actor.invalidateBounds();
 }
+export * from './engine3d/modifiers';
+
+/** Twist about local Y in radians per unit of height. */
+export function twist(g: Geometry, rate: number, origin = 0) {
+  return deform(g, ({ x, y, z }) => {
+    const a = (y - origin) * rate,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    return { x: x * c + z * s, y, z: z * c - x * s };
+  });
+}
+/** Bend local Y around Z. Stable for very small curvatures. */
+export function bend(g: Geometry, curvature: number, origin = 0) {
+  return deform(g, ({ x, y, z }) => {
+    if (curvature === 0) return { x, y, z };
+    const a = (y - origin) * curvature;
+    return {
+      x: x * Math.cos(a) - (2 * Math.sin(a / 2) ** 2) / curvature,
+      y: origin + Math.sin(a) / curvature + x * Math.sin(a),
+      z,
+    };
+  });
+}
+export * from './engine3d/modelling';
+export { surface, roundedBox, hull, loft, teapot, type LoftOptions } from './engine3d/procedural';
+export * from './engine3d/fields';
+
+import { extrude, type Profile } from './engine3d/contours';
+import { mergeMeshes } from './engine3d/modifiers';
+export interface OutlineGlyph {
+  advance: number;
+  profiles: readonly Profile[];
+}
+/** Extrude reusable vector glyphs. Glyph dimensions and advances are in em units. */
+export function outlineText(
+  text: string,
+  glyphs: Readonly<Record<string, OutlineGlyph>>,
+  size = 1,
+  depth = 0.2,
+  bevel = 0,
+) {
+  positive(size, depth);
+  let x = 0,
+    y = 0;
+  const parts: Geometry[] = [];
+  for (const char of text) {
+    if (char === '\n') {
+      x = 0;
+      y -= size;
+      continue;
+    }
+    const glyph = glyphs[char] ?? glyphs['?'];
+    if (!glyph || !Number.isFinite(glyph.advance)) throw RangeError('Missing or invalid glyph ' + char);
+    const scale = (ring: Profile['outer']) =>
+      ring.map(([u, v]) => [x + u * size, y + v * size] as [number, number]);
+    for (const p of glyph.profiles)
+      parts.push(extrude({ outer: scale(p.outer), holes: p.holes?.map(scale) }, depth, bevel));
+    x += size * glyph.advance;
+  }
+  return parts.length ? mergeMeshes(parts) : new Geometry(new Float32Array());
+}
+export { triangleOctree } from './engine3d/triangleTree';

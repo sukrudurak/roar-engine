@@ -952,6 +952,40 @@ class Workshop extends Scene3D {
 - Give `this.shape` a fresh geometry. Destroying the actor releases its geometry. Use `pointCloud` for markers and `thickLine` for a round line with a width in world units.
 - Use `setInstance` to replace a local transform in a batch made with `this.many`. Rotations use degrees. Call `bounds(actor)` for current world bounds. The helper draws a snapshot so destroy and recreate it after moving the actor.
 
+### Geometry and maths verification
+
+The optional `roar-engine/geometry` entry point works without a reference checkout. For example, build a closed part and query it in local coordinates.
+
+```ts
+import { loft, triangleOctree } from 'roar-engine/geometry';
+
+const sections = [0, 1, 3].map(z =>
+  [[0, 0], [2, 0], [2, 1], [0, 1]].map(([x, y]) => ({x, y, z}))
+);
+const part = loft(sections, {capStart: true, capEnd: true, distanceUV: true});
+const tree = triangleOctree(part);
+const hit = tree.ray({x: 1, y: 0.5, z: 5}, {x: 0, y: 0, z: -1});
+// hit.distance is 2 when the front cap is hit.
+```
+
+- The scene method accepts the same options after the material settings. Existing boolean calls retain the original UV layout. Caps require closed planar sections with at most 1,024 points. Distance UVs follow the average distance between sections and the perimeter of each ring.
+- Rebuild the triangle tree when vertices move. The default query ignores back faces. Pass true as the third argument to query both sides. The tree stores a snapshot and reports the original triangle number.
+- Use `capsuleRegion(a, b, radius).intersects(min, max)` for exact box contact including tangency. The faster `mayOverlap` matches strict bounds overlap. It can miss tangency and report false positives near corners.
+- Use `outlineText` with glyphs containing an advance and an array of profiles in em units. It accepts holes and optional bevels. This is a vector outline API. It does not parse fonts or perform script shaping. The browser font path remains available.
+- Use `surface(patches.mobius, 24, 96)` for a strip. Other patches include plane, klein and mobiusTube. `boxGrid` returns pairs of line endpoints. `heartPath` and `helix` produce paths for sampling and sweeping.
+- `gradientNoise(seed)` builds a deterministic lattice. For matching external data pass a 256-byte permutation instead. `simplexField(random)` takes a random function returning values in [0, 1) and supports two to four coordinates. `jitter(count)` returns Halton pairs starting at index one.
+- `convertGamut` operates on linear RGB for sRGB, Display P3 and Rec. 2020 using D65. It preserves negative and above-white channels. Transfer functions are separate. `colourRamp` accepts ordered stops from zero to one with packed linear RGB bytes. HSV helpers use turns and normalised channels.
+
+Run the external comparison described under Extended verification. The first three groups must retain a behaviour check for every listed module. These checks cover selected operations only. For example, CurveExtras currently samples two paths. The teapot comparison tests relative scaling and prints both envelopes. Roar's own pot has different proportions. Rounded box checks cover the envelope, triangle count and surface radius. Texture seams and rendered appearance still need visual checks.
+
+| Phase 5 order | Modules | Next verification |
+| --- | ---: | --- |
+| Curves, geometries and mathematics | 25 | Expand curve families, glyphs, material seams and visual comparisons |
+| Modifiers | 5 | Compare CPU curve deformation followed by GPU deformation and simplification. Extend existing edge and tessellation tests |
+| Generators | 16 | Compare seeded outputs and instance transforms |
+| Lines | 10 | Compare widths, joins and clipping on both backends |
+| Scene objects | 16 | Compare geometry, reflections, sky and water across frames |
+
 ## Materials and lighting
 
 Use `scene.sun(1, 2, 3, { shadowStrength: 0.45 })` to soften the darkness of a directional shadow. Zero removes the darkening and one keeps full contrast. The existing `softness` option controls the edge.
@@ -989,3 +1023,119 @@ const pool = { x: 0, z: 0, width: 12, depth: 8, bottom: -3, top: 0,
 const stopFloating = world.float(crate, pool, { height: 1, draft: 0.5, drag: 4 });
 // Call stopFloating() when the crate should no longer float.
 ```
+
+## Native modelling, shaders and film tools
+
+The two additional demo pages are **Shader Studio** at `shader.html` and **Shot editor** at `shots.html`. Run `npm run dev` from the project root. Both pages use Roar code. Their controls are separate from the main project editor.
+
+### 5D–5F · Static mesh editing and maths
+
+```ts
+import { heightMesh, noise3, splitEdges, simplify, surfaceSampler } from 'roar-engine/geometry';
+
+const ground = heightMesh(30, 96, (x,z) => 2 * noise3(x*.25, 0, z*.25, 42));
+const coarse = simplify(ground, .8);
+const mesh = splitEdges(coarse, 50);
+const place = surfaceSampler(mesh);
+const [x, y, z] = place();
+```
+
+- `mergeMeshes` requires equal attribute layouts. `splitMesh` groups triangles by the number returned from a callback. Both create independent data. Apply transforms before combining meshes from different local coordinate systems.
+- `weld` uses spatial cells and matching attributes. `simplify` clusters vertices in cells and protects coincident vertices with different attributes. Inspect narrow features after reduction. The cell size is in model units.
+- `subdivide` shares edge midpoints and accepts a projection callback. `tessellate` subdivides the whole mesh until the longest edge meets the limit. These operations rebuild normals. For a skinned mesh, edit the bind pose. Each vertex needs four joint IDs and four non-negative weights totalling one. New midpoints combine matching joints and normalise the strongest four. Merge only meshes sharing a skeleton and bind space. The caller retains the skeleton. Decal clipping requires unskinned geometry.
+- Use `twist(mesh, radiansPerUnit, originY)` around Y or `bend(mesh, curvature, originY)` around Z. Both return a new geometry.
+- `decal` clips faces into an oriented box. `overlaps` tests two such boxes. Supply orthonormal axes and half sizes. `pointOctree` builds a snapshot for spherical queries.
+- `isoSurface` samples a field on the cube from −1 to 1 using six tetrahedra per cell. `cityBlocks` returns seeded building transforms for `setInstance`.
+
+- `optimiseMesh(g, 16)` returns geometry and before/after simulated LRU vertex misses. Use opaque meshes because triangle order can change. A lower simulated count does not guarantee higher frame rates.
+- `closestTriangle(p,a,b,c)` gives the closest position, barycentric weights and distance, including collapsed triangles.
+
+### 6A–6F · Lighting and surface preparation
+
+```ts
+import { readHDR, environment, panelLight } from 'roar-engine/studio';
+
+const image = readHDR(new Uint8Array(await file.arrayBuffer()));
+await environment(scene, image, 1);
+const panel = panelLight(scene, [0, 4, 1], 3, 2, 45);
+// Call panel.dispose() when the lights are no longer needed.
+```
+
+- `readHDR` reads RGBE with −Y +X orientation. `readEXR` accepts uncompressed single-part RGB scanlines with half or full floats. For ZIP or ZIPS compression use `await readEXRAsync(bytes)` in a browser with DecompressionStream. Other compression modes remain unsupported. Negative channels are clamped to zero. The linear data stays available to `prefilter` and `reflectionProbe`. The displayed sky uses an exposure-mapped canvas. Filtering uses weighted mip levels.
+- `surfaceMaterial` offers satin, velvet, wax and glass starting points for native materials. The panel approximates a horizontal rectangular source with four of the eight point-light slots.
+- Use `lightGrid` for spatial queries. `probeGrid` interpolates supplied RGB samples. Rebuild both when the input lights move. They do not change the renderer's light limit.
+- `areaSamples(centre, u, v, radiance, steps)` supplies a one-sided rectangular emitter to `bakeLighting`. The full edge vectors define its area and the cross product gives the emitting direction. The default grid uses 16 shadow rays per vertex.
+- `bakeLighting` outputs linear vertex colours. Assign them to a mesh with vertex colours enabled. Supply `shadowVisibility(root)` for static triangle occlusion, using world coordinates for vertices and lights. Instanced meshes are excluded from ray picking.
+- For small scenes enable diffuse bounce lighting with `const gi = dynamicLighting(scene.world, 2)` from `roar-engine/studio`. Both renderers refresh the solution after updating world transforms. Call `gi.update()` for a manual refresh and `gi.dispose()` to remove the contribution. One to eight bounces are supported. The CPU solver treats opaque triangles as diffuse patches, checks visibility and averages the result per mesh. It includes directional lights, point lights and emissive surfaces. It excludes instances, transparency, environment light, specular transport and GPU-only positions. Cost can grow cubically with triangle count. Use only on low-poly test scenes.
+- `shadowCascades` rasterises static triangles into CPU depth maps around an anchor. Use the returned visibility sampler in a directional lighting bake. Rebuild it after moving the anchor or geometry. For real-time nested shadow maps on both GPU backends, pass `cascades: true` to `scene.sun`. Four orthographic regions share one atlas. On perspective cameras the area specifies the furthest shadow distance in metres. Each region follows a different depth interval with texel snapping. The intervals blend uniform and logarithmic distances equally. Manual XR matrices retain a light-centred projection. This costs four caster draws per mesh and reduces outer resolution. The default remains one map.
+
+- `scene.areaLight(0,4,0,3,2,{strength:4})` creates a rectangular light facing down local Y. Rotate the actor to aim it. One point slot supplies sixteen per-pixel lighting samples. No individual panel shadow rays are traced.
+- Set `ormMap` on a shape to a packed image URL. Linear R controls diffuse ambient occlusion, G scales roughness and B scales metalness on the base UVs. Set non-zero material multipliers. In the 3D inspector, select a project image under **ORM texture**.
+- `captureProbe(scene.world, [0,2,0], [0.3,0.4,0.6], 16, owner.obj)` samples rigid base colour plus emission and excludes the owner. Recapture after movement. Use `diffuseProbe(map)(normal)` for hemispherical diffuse light or `await environment(scene, map)` for reflections. This low-resolution CPU approximation excludes texture detail, skinning, instances and recursive light bounces.
+
+### 7A–7H · Shader Studio and compute
+
+```ts
+import { shaderCanvas, shaderSource, starterGraph } from 'roar-engine/studio';
+
+const view = shaderCanvas(document.createElement('canvas'));
+view.set(shaderSource(starterGraph()));
+material.map = view.texture;
+view.draw(0, 1);
+// Draw again with elapsed seconds when animating. Release with view.dispose().
+```
+
+Drag node headers to arrange the graph. Change the input menus to connect nodes. Choose the final node in **Output**. Use sampleUV for transformed coordinates. Subtract, minimum, maximum, invert, saturate, absolute, fraction and luminance work on RGB vectors. Graph files store nodes and positions. Load the texture image separately. Custom GLSL edits affect the preview until the next graph edit. Only compile trusted shader code.
+
+`shaderSource` produces a full-screen GLSL pair. `shaderWGSL` generates a WebGPU module with entry points `vs` and `fs`. Group zero contains time and amount in a two-float uniform. Graphs with an image also use texture and sampler bindings 1 and 2. The preview uses a WebGL 2 canvas as a texture source. To shade standard meshes directly, assign `mesh.material.meshShader = graphMaterial(graph)`. This multiplies the base colour by the compiled graph before lighting on both backends. Image nodes sample the base texture. In the 3D inspector choose **Shader graph**, import a saved graph or use the starter and choose the output. Choose **Edit nodes** to open Shader Studio inside the inspector. Wire inputs, edit colours, drag cards and select the output. **Apply graph** saves nodes and layout to the selected object. **Cancel** discards edits. The project stores graph data and the offline player compiles it. Raw shader snippets stay in developer code.
+
+`meshShader(glsl, wgsl)` accepts matching trusted vertex and fragment snippets for each backend. Vertex snippets edit local pos and nor before skinning. Fragment snippets edit base before lighting. Custom displacement does not update picking, bounds or shadow silhouettes. Reuse a compiled hook across frames. Delete the material hook to restore default rendering.
+
+`await animateMesh(game.renderer, mesh, kernel)` creates a float4 simulation using XYZ for local position and W for user state. Await advance(dt) and dispose after use. WebGPU binds the simulation buffer directly. The CPU fallback updates a dedicated geometry. Use rigid meshes with conservative bounds and fixed normals. Recreate after device loss.
+
+```ts
+import { computeKernel, motionKernel } from 'roar-engine/studio';
+
+const particles = await computeKernel(motionKernel());
+try {
+  const next = await particles.step(new Float32Array([0, 1, 2, 3]), 1 / 60);
+  console.log(particles.backend, next);
+} finally {
+  particles.dispose();
+}
+```
+
+Each record holds X, Y and their two velocities. Custom kernels provide a WGSL function body and a CPU callback. The CPU path runs when the adapter is unavailable. Compilation errors are reported. The ordinary step method reads back the output. For repeated simulation create `const state = kernel.simulation(initial)` then call `state.advance(dt)` each frame. On WebGPU, bind the latest `state.current.buffer` for drawing on `state.current.device`. The buffer alternates each step. Use `await state.snapshot()` for an independent CPU copy and `state.dispose()` when done. On device loss restart from a saved snapshot. The CPU fallback has no current GPU buffer. `waveDeformer` samples a static mesh from its original pose. `sortKeys` sorts finite floats with a bitonic network on WebGPU or a local sort on the CPU.
+
+### 8A–8C · Cinematic frames
+
+The shot editor previews a sample stage at 1920 × 1080. Choose a frame, change position, target or lens and press **Set key**. Select **Cut** to hold the previous shot until that key. **Keep frame** stores a reference. **Save track** exports the key list for another scene.
+
+```ts
+import { cameraTrack } from 'roar-engine/studio';
+
+const sample = cameraTrack(keys);
+const pose = sample(30);
+scene.camera.moveTo(...pose.eye).lookAt(...pose.target);
+scene.camera.lens(pose.lens);
+```
+
+Use `recordCanvas` for real-time recording where supported. Actual frame delivery depends on the browser. Use `game.renderFrames` for deterministic game capture or `frames` for a custom canvas and asynchronous PNG writer.
+
+`pipeline` composes CPU image passes. `colourLUT` expects a red-fastest RGB cube. `volumeFog` and `depthOcclusion` require a linear depth array. `velocityBlur` and `temporalResolve` accept application-supplied pixel motion. Reset temporal history after a cut. `supersample` requires a callback that renders independent projection offsets. To generate both fields automatically, create `const pass = motionPass(width, height)` once. Call `pass.capture(scene)` once per frame for depth and velocity or use `pass.process(scene, pixels)` to apply both occlusion and motion blur. Call `pass.reset()` on a cut. Both passes support perspective cameras, opaque meshes, four-weight skeletal animation and instances. To mirror custom vertex displacement provide `mesh.deformPose = xyz => { ... }` and edit the private XYZ array in place before skinning. Arbitrary GPU shader code cannot be inferred. Transparent geometry, cutout masks and winding are excluded. Use stable instance indices between frames.
+
+Shot Studio applies these effects to Keep frame and Save PNG. Motion uses the preceding camera track frame. The six deterministic `particleLayer` overlays use seconds and screen coordinates. Real-time recordings use the original canvas without these offline effects. Use `lightning` with `thickLine` for a seeded bolt.
+
+Use `await gpuMotionPass(game.renderer,width,height)` for hardware rasterisation on WebGPU or WebGL 2 with floating-point targets. Await capture(scene), reset on cuts and dispose after the last capture. Both return linear depth and pixel displacement. This independent pass reads pixels back for compositing. WebGL uses a separate context. The GPU motion pass also snapshots active animateMesh buffers on demand. The synchronous CPU pass cannot see GPU-only buffers.
+
+**Export with effects** renders an inclusive range of camera frames at 30 fps. Choose 360p, 720p or 1080p. Use the same button to cancel. It includes the selected particle overlay, contact shadows, occlusion, motion blur and camera-space smoke, fire or cloud volume. The first frame starts with zero velocity. Screen-space contacts cannot see off-screen geometry. The volume is bounded in camera space. Export uses WebCodecs VP8 in a secure context and creates silent WebM files up to 512 MiB of encoded data. Rendering can be slower than playback. Use PNG frames where the required encoder is unavailable.
+
+### Verification
+
+Run `npm run build`, `npm run check:native`, `npm run demo:build` and `npm run test:shader`. The last command needs Playwright Chromium. With WebGPU available it compares the starter graph on both backends. It also checks shader error recovery, a camera edit, reference capture and a video download.
+
+### Extended verification
+
+After the package and demo builds run `node scripts/verify-graph.mjs` for desktop and emulated mobile editor checks. Run `node scripts/verify-hires.mjs` for synthetic 1080p and 4K WebM exports. These check frame submissions, duration, resolution and decoded opening and closing colours. They do not measure physical hardware throughput or verify every decoded frame.
+
+Run `node scripts/verify-reference.mjs /path/to/three.js-dev` with a trusted external r187 checkout. The script parses 506 reference modules and lists the export statement count and number of behaviour assertions per module. Untested entries carry no parity claim. Sampled operations cover weighted curves, surfaces and volumes, oriented boxes, shadow split distances, mesh sampling, edge splitting, tessellation, welding and RGBE decoding. Sampling compares means and tessellation checks area and edge bounds. RGBE permits 0.4% relative error because Roar divides by 256 and the reference divides by 255. The reference checkout stays outside the player and package.

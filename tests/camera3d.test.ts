@@ -142,3 +142,30 @@ test('half turns about y and z become the right quaternions', () => {
   const z = quat.fromRotMat3(quat.create(), new Float32Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]));
   near(Math.abs(z[2]), 1); near(z[3], 0);
 });
+
+import {sunMatrix} from '../src/engine3d/sun';
+import {DirectionalLight,Camera} from '../src/engine3d/scene';
+import {Vec3} from '../src/engine3d/math';
+
+test('all four sun tiles cover their camera slices after moving and rotating',()=>{
+ const sun=new DirectionalLight(0xffffff,1),cam=new Camera(1.8),tiles=new Float32Array(16);
+ sun.position.set(2,7,4);sun.updateWorld();sun.shadow.cascades=true;
+ for(const x of [0,104,-230]){
+ cam.position.set(x,3,0);cam.updateWorld();cam.lookAt(0,0,-10);cam.updateWorld();
+ const vp=sunMatrix(sun,cam,tiles);
+ let start=cam.near;
+ for(let i=0;i<16;i+=4){
+ const end=tiles[i+3];
+ assert.ok(end>start);
+ for(const depth of [start,end])for(const u of [-1,1])for(const v of [-1,1]){
+ const h=depth*Math.tan(cam.fov*Math.PI/360);
+ const point=new Vec3(u*h*cam.aspect,h*v,-depth).applyMat4(cam.worldMatrix).applyMat4(vp);
+ assert.ok(Math.abs(point.x*tiles[i]+tiles[i+1])<=1);
+ assert.ok(Math.abs(point.y*tiles[i]+tiles[i+2])<=1);
+ assert.ok(Math.abs(point.z)<=1);
+ }
+ start=end;
+ }
+ near(start,sun.shadow.area);
+ }
+});

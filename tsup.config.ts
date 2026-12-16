@@ -1,7 +1,7 @@
 import { wasmBytesEsbuild } from './scripts/wasm-bytes.mjs';
 
 export default {
-  entry: ['src/index.ts', 'src/3d.ts', 'src/motion.ts', 'src/kinetic.ts', 'src/animation.ts', 'src/landscape.ts', 'src/geometry.ts'],
+  entry: ['src/index.ts', 'src/3d.ts', 'src/motion.ts', 'src/kinetic.ts', 'src/animation.ts', 'src/landscape.ts', 'src/geometry.ts', 'src/studio.ts'],
   format: ['esm', 'cjs'],
   dts: { compilerOptions: { stripInternal: true } },
   // Source maps let people see Roar.js's own code in the browser's developer tools (third-party code is left out to keep the package light).

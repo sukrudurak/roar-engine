@@ -1,7 +1,7 @@
 {
   "$schema": "https://typedoc.org/schema.json",
   "name": "Roar.js API",
-  "entryPoints": ["src/index.ts", "src/3d.ts", "src/motion.ts", "src/landscape.ts", "src/geometry.ts"],
+  "entryPoints": ["src/index.ts", "src/3d.ts", "src/motion.ts", "src/landscape.ts", "src/geometry.ts", "src/studio.ts"],
   "entryPointStrategy": "resolve",
   "out": "demo-dist/api",
   "excludeInternal": true,
