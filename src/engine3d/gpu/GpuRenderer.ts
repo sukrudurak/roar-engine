@@ -1,3 +1,4 @@
+import { sunMatrix } from '../sun';
 import { baseFinish } from '../finish';
 /**
  * Roar's WebGPU renderer (stage 1): draws shapes, models, skinned characters, many copies, lights, sun shadows, fog,
@@ -16,7 +17,7 @@ import {
 import { ORDER, GRADES, type PostOptions } from '../postinfo';
 import { BLUR, BRIGHT, BULB_DEPTH, COMPOSITE, DEPTH, FLAME, LINE, REFLECT, MAX_DIR, MAX_POINT, MAX_SPOT, MIP, POINTS, SKY_BAKE, SKY_BG, SPRITE, STANDARD, variant } from './wgsl';
 
-const FRAME_SIZE = 880 + 32 * MAX_POINT;
+const FRAME_SIZE = 880 + 32 * MAX_POINT + 64;
 const DRAW_STRIDE = 256;
 const DRAW_SIZE = 256;
 const SAMPLES = 4;
@@ -206,6 +207,7 @@ export class GpuRenderer {
     const d = this.device;
     this.info.drawCalls = 0;
     scene.updateWorld();
+    scene.updateIndirect?.();
     if (!camera.manual) {
       if (!camera.parent) camera.updateWorld();
       camera.updateView();
@@ -375,11 +377,7 @@ export class GpuRenderer {
     fd.set(mat4.multiply(mat4.create(), CLIP_FIX, proj), 16);
     let lightVP: Mat4 = mat4.create();
     if (shadowLight) {
-      const from = shadowLight.worldPosition(), to = shadowLight.target.worldPosition();
-      const lv = mat4.lookAt(mat4.create(), from, to);
-      const a = shadowLight.shadow.area;
-      const lp = mat4.ortho(mat4.create(), -a, a, -a, a, shadowLight.shadow.near, shadowLight.shadow.far);
-      lightVP = mat4.multiply(mat4.create(), mat4.multiply(mat4.create(), CLIP_FIX, lp), lv);
+      lightVP = mat4.multiply(mat4.create(), CLIP_FIX, sunMatrix(shadowLight, camera, fd.subarray(-16)));
     }
     fd.set(lightVP, 32);
     fd.set([camPos.x, camPos.y, camPos.z, this.exposure], 48);
@@ -685,7 +683,7 @@ export class GpuRenderer {
       const m = n.material;
       f.set([m.color[0], m.color[1], m.color[2], m.opacity], o + 32);
       f.set([m.metalness, m.roughness, m.alphaCutoff, n.receiveShadow ? 1 : 0], o + 36);
-      f.set([m.emissive[0] * m.emissiveIntensity, m.emissive[1] * m.emissiveIntensity, m.emissive[2] * m.emissiveIntensity, m.sway], o + 40);
+      f.set([m.emissive[0] * m.emissiveIntensity + (n.indirect?.[0] ?? 0), m.emissive[1] * m.emissiveIntensity + (n.indirect?.[1] ?? 0), m.emissive[2] * m.emissiveIntensity + (n.indirect?.[2] ?? 0), m.sway], o + 40);
       const rep = m.map?.repeat ?? m.ormMap?.repeat ?? m.thicknessMap?.repeat ?? m.normalMap?.repeat ?? [1, 1];
       f.set([rep[0], rep[1], m.wear, m.rust], o + 44);
       if (m.refractive) f.set(m.transmissionTint(), o + 60);
@@ -1156,7 +1154,7 @@ export class GpuRenderer {
       void 0;
       p = d.createRenderPipeline({
         layout: this.pipeLayout,
-        vertex: { module: this.module('depth', DEPTH, dd), entryPoint: 'vs', constants: { cascadeScale: 1 << level }, buffers: layout },
+        vertex: { module: this.module('depth', DEPTH, dd), entryPoint: 'vs', constants: { cascadeLevel: level }, buffers: layout },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less-equal' },
       });

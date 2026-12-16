@@ -1,3 +1,4 @@
+import { sunMatrix } from './sun';
 import { baseFinish } from './finish';
 /**
  * Roar's own WebGL 2 renderer.
@@ -77,6 +78,7 @@ export class Renderer {
   private shadowFbo?: WebGLFramebuffer;
   private shadowTex?: WebGLTexture;
   private shadowSize = 0;
+  private shadowTiles = new Float32Array(16);
   private shadowMat: Mat4 = mat4.create();
   private hasFloatTargets: boolean;
   private anisoExt: any;
@@ -126,6 +128,7 @@ export class Renderer {
     const gl = this.gl;
     this.info.drawCalls = 0;
     scene.updateWorld();
+    scene.updateIndirect?.();
     if (!camera.manual) {
       if (!camera.parent) camera.updateWorld();
       camera.updateView();
@@ -156,7 +159,7 @@ export class Renderer {
 
     // ---- Shadows (first directional light that casts them) ----
     const shadowLight = this.shadows ? dirs.find((d) => d.castShadow) : undefined;
-    if (shadowLight) this.renderShadow(shadowLight, meshes);
+    if (shadowLight) this.renderShadow(shadowLight, meshes, camera);
 
     // ---- Sky picture, bulb shadow and mirrors (world features, once loaded) ----
     this.frameEnv = this.prepareEnv(scene);
@@ -521,7 +524,7 @@ export class Renderer {
 
   // ---------- Shadow map ----------
 
-  private renderShadow(light: DirectionalLight, meshes: Mesh[]): void {
+  private renderShadow(light: DirectionalLight, meshes: Mesh[], camera: Camera): void {
     const gl = this.gl;
     const size = light.shadow.mapSize;
     if (!this.shadowFbo || this.shadowSize !== size) {
@@ -543,12 +546,7 @@ export class Renderer {
       this.shadowTex = tex;
       this.shadowSize = size;
     }
-    const from = light.worldPosition();
-    const to = light.target.worldPosition();
-    const view = mat4.lookAt(mat4.create(), from, to);
-    const a = light.shadow.area;
-    const proj = mat4.ortho(mat4.create(), -a, a, -a, a, light.shadow.near, light.shadow.far);
-    const vp = mat4.multiply(mat4.create(), proj, view);
+    const vp = sunMatrix(light, camera, this.shadowTiles);
     this.shadowMat.set(vp);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
@@ -558,13 +556,15 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.CULL_FACE);
-    // Four nested light-space regions share one depth atlas.
+    // Four camera depth slices share one depth atlas.
     const count = light.shadow.cascades ? 4 : 1;
     for (let level = 0; level < count; level++) {
       const tile = count === 4 ? size / 2 : size;
       gl.viewport((level % 2) * tile, (level >> 1) * tile, tile, tile);
       const matrix = vp.slice();
-      for (let i = 0; i < 16; i++) if (i % 4 < 2) matrix[i] *= 1 << level;
+      for (let i = 0; i < 16; i++) if (i % 4 < 2) matrix[i] *= this.shadowTiles[4*level];
+      matrix[12] += this.shadowTiles[4*level+1];
+      matrix[13] += this.shadowTiles[4*level+2];
       for (const m of meshes) {
         if (!m.castShadow) continue;
         const defs = this.meshDefines(m, false).filter((d) => d === 'SKINNED' || d === 'INSTANCED');
@@ -727,7 +727,7 @@ export class Renderer {
     }
     gl.uniform1f(this.loc(p, 'uMetalness'), mat.metalness);
     gl.uniform1f(this.loc(p, 'uRoughness'), mat.roughness);
-    gl.uniform3f(this.loc(p, 'uEmissive'), mat.emissive[0] * mat.emissiveIntensity, mat.emissive[1] * mat.emissiveIntensity, mat.emissive[2] * mat.emissiveIntensity);
+    gl.uniform3f(this.loc(p, 'uEmissive'), mat.emissive[0] * mat.emissiveIntensity + (m.indirect?.[0] ?? 0), mat.emissive[1] * mat.emissiveIntensity + (m.indirect?.[1] ?? 0), mat.emissive[2] * mat.emissiveIntensity + (m.indirect?.[2] ?? 0));
     gl.uniform1f(this.loc(p, 'uAlphaCutoff'), mat.alphaCutoff);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, mat.map ? this.texture(mat.map) : this.white);
@@ -741,6 +741,7 @@ export class Renderer {
       p.shadowPass = this.passId;
       const sl = L.shadowLight as DirectionalLight;
       this.uMat4(p, 'uShadowMat', this.shadowMat);
+      if (sl.shadow.cascades) gl.uniform4fv(this.loc(p, 'uTiles[0]'), this.shadowTiles);
       gl.uniform2f(this.loc(p, 'uShadowTexel'), sl.shadow.softness / this.shadowSize, sl.shadow.softness / this.shadowSize);
       gl.uniform1f(this.loc(p, 'uShadowStrength'), sl.shadow.strength);
       gl.uniform1f(this.loc(p, 'uShadowBias'), sl.shadow.bias);

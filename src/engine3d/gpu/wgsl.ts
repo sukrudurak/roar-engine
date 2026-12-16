@@ -44,6 +44,7 @@ struct Frame {
   spotColor: array<vec4f, ${MAX_SPOT}>,     // w: inner cone (cos)
   bulbShadow: vec4f,
   panels: array<vec4f, ${MAX_POINT*2}>,    // x which bulb (-1 none), y far, z bias, w cloud drift time
+  tiles: array<vec4f,4>,
 };
 struct Draw {
   model: mat4x4f,
@@ -191,19 +192,21 @@ fn distanceFade(d: f32, range: f32) -> f32 {
   let r = clamp(1.0 - pow(d / range, 4.0), 0.0, 1.0);
   return r * r;
 }
-fn shadowAmount(sp: vec4f) -> f32 {
+fn shadowAmount(sp: vec4f, depth: f32) -> f32 {
   let p = sp.xyz / sp.w;
   let uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
   var at=uv;
   var lower=vec2f(0.);var upper=vec2f(1.);
 #if CASCADES
-  let centre=uv-vec2f(.5);
-  let r=max(abs(centre.x),abs(centre.y));
-  let level=select(select(select(0u,1u,r<.24),2u,r<.12),3u,r<.06);
+  if(F.tiles[3].w>0. && depth>F.tiles[3].w){return 1.;}
+  let level=select(select(select(3u,2u,depth<F.tiles[2].w),1u,depth<F.tiles[1].w),0u,depth<F.tiles[0].w);
+  let t=F.tiles[level];
+  let centre=(uv-vec2f(.5))*t.x+t.yz*vec2f(.5,-.5);
+  if(any(abs(centre)>vec2f(.5))){return 1.;}
   let tile=vec2f(f32(level%2u),f32(level/2u))*.5;
   let margin=vec2f(.5)/vec2f(textureDimensions(shadowMap));
   lower=tile+margin;upper=tile+vec2f(.5)-margin;
-  at=tile+vec2f(.25)+centre*f32(1u<<level)*.5;
+  at=tile+vec2f(.25)+centre*.5;
 #endif
   var lit = 0.0;
   for (var x = -1; x <= 1; x++) {
@@ -307,7 +310,7 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
 #endif
 #endif
   // Shadow look-up before any early exit (texture sampling must stay in uniform control flow).
-  let shadow = shadowAmount(o.shadowPos);
+  let shadow = shadowAmount(o.shadowPos,o.viewDepth);
   if (base.a < D.pbr.z) { discard; }
 #if UNLIT
   var color = base.rgb;
@@ -495,7 +498,7 @@ fn wFbm(p0: vec3f) -> f32 { var v = 0.0; var a = 0.5; var p = p0; for (var i = 0
 
 /** Depth only, for the sun's shadow picture. */
 export const DEPTH = /* wgsl */ `
-override cascadeScale: f32 = 1.;
+override cascadeLevel: u32 = 0u;
 ${FRAME}
 ${VERTEX_IN}
 @vertex fn vs(v: VIn) -> @builtin(position) vec4f {
@@ -503,7 +506,8 @@ ${VERTEX_IN}
   return F.proj * F.view * place(v).world;
 #else
   let q=F.lightVP * place(v).world;
-  return vec4f(q.xy*cascadeScale,q.zw);
+  let tile=F.tiles[cascadeLevel];
+  return vec4f(q.xy*tile.x+tile.yz,q.zw);
 #endif
 }
 #if MASK

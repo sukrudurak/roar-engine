@@ -480,3 +480,29 @@ test('project inspector can safely read shader graph outputs', () => {
   box.shaderGraph.nodes = [null];
   assert.ok(checkProject(project).some((s) => s.includes('shader graph')));
 });
+test('dynamic diffuse bounce follows moving sources, shadow blockers and disposal',()=>{
+ const s=new Scene3D();
+ const wall=s.box(0,0,0,1,{color:'#ffffff'}).obj;
+ const lamp=s.box(2,0,0,1).glow('#ff0000',3);
+ const gi=studio.dynamicLighting(s.world);
+ gi.update();
+ const bright=wall.indirect[0];
+ assert.ok(bright>0);assert.equal(wall.indirect[1],0);
+ lamp.x=4;gi.update();assert.ok(wall.indirect[0]<bright&&wall.indirect[0]>0);
+ s.box(2,0,0,1,{color:'#000000'});gi.update();assert.equal(wall.indirect[0],0);
+ gi.dispose();assert.equal(wall.indirect,undefined);
+});
+test('motion snapshots skin and displacement without changing source positions',()=>{
+ const s=new Scene3D();s.camera=new Camera3D(1);s.camera.moveTo(0,0,5).lookAt(0,0,0);
+ const mesh=s.box(0,0,0,1).obj,g=mesh.geometry,original=g.position.slice();
+ g.joints=new Uint16Array(g.vertexCount*4);g.weights=new Float32Array(g.vertexCount*4);
+ for(let i=0;i<g.weights.length;i+=4)g.weights[i]=1;
+ const bone=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+ mesh.skeleton={update(){},boneMatrices:bone};
+ const pass=studio.motionPass(64,64),i=2*(32*64+32);
+ pass.capture(s);bone[12]=.2;
+ assert.ok(pass.capture(s).velocity[i]>2);
+ mesh.deformPose=p=>{for(let j=0;j<p.length;j+=3)p[j]-=.2};
+ assert.ok(pass.capture(s).velocity[i]<-2);
+ assert.deepEqual(g.position,original);
+});

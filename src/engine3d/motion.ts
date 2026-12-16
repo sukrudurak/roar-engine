@@ -1,3 +1,4 @@
+import { localPose } from './pose';
 import { mat4, type Mat4 } from './math';
 import type { Mesh, Node3D, InstancedMesh } from './scene';
 import type { Scene3D } from '../world3d/Scene3D';
@@ -17,7 +18,7 @@ function clip(vertices: Vertex[], plane: number, sign: number) {
   }
   return out;
 }
-/** Renderer-independent offline depth and pixel motion for perspective cameras and rigid meshes.
+/** Renderer-independent offline depth and pixel motion for perspective cameras and opaque meshes.
  * Call once per captured frame. Reset the history on a camera cut. */
 export function motionPass(width: number, height: number) {
   if (
@@ -28,6 +29,7 @@ export function motionPass(width: number, height: number) {
     width * height > 16777216
   )
     throw RangeError('Invalid motion resolution');
+  let poses = new WeakMap<Node3D, Float32Array>();
   let previous = new WeakMap<Mesh, Mat4[]>();
   function capture(scene: Scene3D) {
     const camera = scene.camera.cam;
@@ -36,6 +38,7 @@ export function motionPass(width: number, height: number) {
     if (!camera.parent) camera.updateWorld();
     camera.updateView();
     camera.updateProjection();
+    const fresh = new WeakMap<Node3D, Float32Array>();
     const next = new WeakMap<Mesh, Mat4[]>(),
       depth = new Float32Array(width * height).fill(camera.far),
       velocity = new Float32Array(width * height * 2);
@@ -76,7 +79,11 @@ export function motionPass(width: number, height: number) {
       if (!node.visible) return;
       const mesh = node as InstancedMesh,
         g = mesh.geometry;
-      if (g && !g.joints && mesh.material?.depthWrite && !mesh.material.transparent) {
+      if (g && mesh.material?.depthWrite && !mesh.material.transparent) {
+        const pos = localPose(mesh),
+          last = poses.get(mesh);
+        const prior = last?.length === pos.length ? last : pos;
+        fresh.set(mesh, pos);
         const matrices: Mat4[] = [];
         next.set(mesh, matrices);
         for (let j = 0; j < (mesh.instanceMatrix ? mesh.count : 1); j++) {
@@ -86,12 +93,19 @@ export function motionPass(width: number, height: number) {
           const current = mul(camera.projection, mul(camera.view, model)),
             old = previous.get(mesh)?.[j] ?? current;
           matrices.push(current);
-          const p = g.position;
+
           const vertex = (k: number) => {
             const i = (g.index ? g.index[k] : k) * 3;
-            const row = (m: Mat4, r: number) =>
+            const row = (m: Mat4, r: number, p = m === current ? pos : prior) =>
               m[r] * p[i] + m[r + 4] * p[i + 1] + m[r + 8] * p[i + 2] + m[r + 12];
-            return [row(current, 0), row(current, 1), row(current, 3), row(old, 0), row(old, 1), row(old, 3)];
+            return [
+              row(current, 0),
+              row(current, 1),
+              row(current, 3),
+              row(old, 0),
+              row(old, 1),
+              row(old, 3),
+            ];
           };
           for (let k = 0; k + 2 < (g.index?.length ?? g.vertexCount); k += 3) {
             const polygon = clip(
@@ -111,11 +125,13 @@ export function motionPass(width: number, height: number) {
     }
     visit(scene.world);
     previous = next;
+    poses = fresh;
     return { depth, velocity };
   }
   return {
     capture,
     reset() {
+      poses = new WeakMap();
       previous = new WeakMap();
     },
     process(scene: Scene3D, frame: Pixels, samples = 5) {

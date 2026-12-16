@@ -229,6 +229,7 @@ float wFbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += 
 uniform int uShadowLight;
 uniform sampler2DShadow uShadowMap;
 uniform vec2 uShadowTexel;
+uniform vec4 uTiles[4];
 uniform float uShadowBias, uShadowStrength;
 
 uniform vec3 uFogColor;
@@ -245,13 +246,14 @@ float shadowAmount() {
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
   vec2 lower=vec2(0.), upper=vec2(1.);
 #ifdef CASCADES
-  vec2 centre=p.xy-0.5;
-  float r=max(abs(centre.x),abs(centre.y));
-  int level=r<0.06?3:(r<0.12?2:(r<0.24?1:0));
+  if(uTiles[3].w>0. && vViewDepth>uTiles[3].w)return 1.;
+  int level=vViewDepth<uTiles[0].w?0:(vViewDepth<uTiles[1].w?1:(vViewDepth<uTiles[2].w?2:3));
+  vec2 centre=(p.xy-0.5)*uTiles[level].x+uTiles[level].yz*0.5;
+  if(any(greaterThan(abs(centre),vec2(.5))))return 1.;
   vec2 tile=vec2(float(level%2),float(level/2))*0.5;
   vec2 margin=vec2(0.5)/vec2(textureSize(uShadowMap,0));
   lower=tile+margin;upper=tile+0.5-margin;
-  p.xy=tile+0.25+centre*float(1<<level)*0.5;
+  p.xy=tile+0.25+centre*0.5;
 #endif
   float lit = 0.0;
   for (int x = -1; x <= 1; x++)

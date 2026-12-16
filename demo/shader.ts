@@ -175,16 +175,7 @@ field('file').onchange = async () => {
     const file = field('file').files?.[0];
     if (!file || file.size > 100000) throw Error('Select a graph under 100 KB');
     const saved = JSON.parse(await file.text());
-    shaderSource(saved.graph);
-    const positions = new Map<string, number[]>(saved.positions);
-    if (positions.size > 128) throw Error('Invalid layout');
-    for (const p of positions.values())
-      if (!Array.isArray(p) || p.length !== 2 || !p.every((x) => Number.isFinite(x) && x >= 0 && x < 5000))
-        throw Error('Invalid position');
-    graph = saved.graph;
-    locations.clear();
-    positions.forEach((p, k) => locations.set(k, p));
-    render();
+    loadGraph(saved);
   } catch (e) {
     status(String(e), true);
   }
@@ -267,3 +258,24 @@ el('clear').onclick = () => {
   reference.hidden = true;
   reference.removeAttribute('src');
 };
+
+function loadGraph(saved:{graph:ShaderGraph;positions?:[string, number[]][]}){
+    shaderSource(saved.graph);
+    const positions = new Map<string, number[]>(saved.positions);
+    if (positions.size > 128) throw Error('Invalid layout');
+    for (const p of positions.values())
+      if (!Array.isArray(p) || p.length !== 2 || !p.every((x) => Number.isFinite(x) && x >= 0 && x < 5000))
+        throw Error('Invalid position');
+    graph = saved.graph;
+    locations.clear();
+    positions.forEach((p, k) => locations.set(k, p));
+    render();
+
+}
+export function editGraph(initial:ShaderGraph) {
+ loadGraph({graph:initial,positions:initial.layout});
+ return ()=>{
+  shaderSource(graph);
+  return {...graph,layout:[...locations]};
+ };
+}

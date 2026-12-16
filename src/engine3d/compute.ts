@@ -1,3 +1,4 @@
+import { computedPoses } from './pose';
 type AdapterProvider = { requestAdapter(): Promise<unknown> };
 /** A kernel maps one float4 record to another. CPU implementation supports WebGL-only machines. */
 export interface Kernel {
@@ -359,7 +360,10 @@ export async function animateMesh(renderer: object, mesh: import('./scene').Mesh
       if (disposed) throw Error('Animation disposed');
       simulation.advance(dt);
       const state = simulation.current;
-      if (state) r.animatedPositions!.set(mesh, state.buffer as GPUBuffer);
+      if (state) {
+        r.animatedPositions!.set(mesh, state.buffer as GPUBuffer);
+        computedPoses.set(mesh, simulation.snapshot);
+      }
       else {
         const data = await simulation.snapshot();
         if (disposed) return;
@@ -371,7 +375,10 @@ export async function animateMesh(renderer: object, mesh: import('./scene').Mesh
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (device) r.animatedPositions!.delete(mesh);
+      if (device) {
+        computedPoses.delete(mesh);
+        r.animatedPositions!.delete(mesh);
+      }
       else restore();
       runner.dispose();
     },

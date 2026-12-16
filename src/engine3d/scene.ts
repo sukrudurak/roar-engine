@@ -517,6 +517,9 @@ export class LineMaterial {
 // =====================================================================
 
 export class Mesh extends Node3D {
+  /** Mirror custom vertex displacement on a private XYZ copy for motion and light transport. */
+  deformPose?: (positions: Float32Array) => void;
+  indirect?: number[];
   constructor(public geometry: Geometry, public material: StandardMaterial) { super(); }
 }
 
@@ -654,6 +657,7 @@ export class Camera extends Node3D {
 }
 
 export class Scene extends Node3D {
+  updateIndirect?: () => void;
   background: [number, number, number] | null = null;
   fog: { color: [number, number, number]; near: number; far: number } | null = null;
   /** Soft "room" reflections strength (0 = off). */

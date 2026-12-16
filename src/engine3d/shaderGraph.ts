@@ -27,6 +27,7 @@ export interface ShaderNode {
   value?: [number, number, number];
 }
 export interface ShaderGraph {
+  layout?: [string, number[]][];
   nodes: ShaderNode[];
   output: string;
 }

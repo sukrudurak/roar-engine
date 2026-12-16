@@ -1,3 +1,4 @@
+import { ShaderEditor } from './ShaderEditor';
 /**
  * The right panel for 3D projects: position (x, y, z in metres, y is up), turning, size, colour and shine,
  * models and their animations, real 3D physics and scripts — or the scene's sky and camera when nothing is selected.
@@ -160,6 +161,7 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
           </label>
           <details>
             <summary>Shader graph</summary>
+            <ShaderEditor key={o.id} initial={o.shaderGraph} apply={graph=>set(x=>{x.shaderGraph=graph},'shader')}/>
             <button onClick={()=>set(x=>{x.shaderGraph=starterGraph()},'shader')}>Use starter</button>
             {o.shaderGraph && <>
               <button onClick={()=>set(x=>{delete x.shaderGraph},'shader')}>Remove shader</button>

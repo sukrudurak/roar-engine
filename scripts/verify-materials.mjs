@@ -61,6 +61,28 @@ try {
         if(Math.abs(first.depth[k]-4.5)>.001||Math.abs(first.velocity[2*k])>.001||
           Math.abs(second.velocity[2*k]-dx)>.001||Math.abs(second.velocity[2*k+1]+dx/2)>.001||
           Math.abs(second.velocity[2*(k-20)])>.001)throw Error('Motion mismatch '+[motion.backend,first.depth[k],first.velocity[2*k],second.velocity[2*k],second.velocity[2*k+1],second.velocity[2*(k-20)],dx]);
+        box.obj.deformPose=p=>{for(let i=0;i<p.length;i+=3)p[i]-=.25};
+        const warped=await motion.capture(s);
+        if(Math.abs(warped.velocity[2*k]+dx)>.001)throw Error("Deformation motion mismatch");
+        delete box.obj.deformPose;
+        const {animateMesh: animateBox}=await import('/dist/studio.js');
+        const simulation=await animateBox(r,box.obj,{wgsl:'return vec4f(v.x+dt,v.yzw);',cpu(v,dt){v[0]+=dt}});
+        await simulation.advance(.125);
+        const computed=await motion.capture(s);
+        if(Math.abs(computed.velocity[2*k]-1.5*dx)>.001)throw Error('Compute motion mismatch '+computed.velocity[2*k]);
+        simulation.dispose();
+        motion.reset();
+        const mesh=box.obj, geometry=mesh.geometry;
+        geometry.joints=new Uint16Array(geometry.vertexCount*4);
+        geometry.weights=new Float32Array(geometry.vertexCount*4);
+        for(let i=0;i<geometry.weights.length;i+=4)geometry.weights[i]=1;
+        const bone=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+        mesh.skeleton={update(){},boneMatrices:bone};
+        await motion.capture(s);
+        bone[12]=-.25;
+        const posed=await motion.capture(s);
+        if(Math.abs(posed.velocity[2*k]+dx)>.001)throw Error('Bone motion mismatch');
+        delete geometry.joints;delete geometry.weights;delete mesh.skeleton;
         motion.dispose();box.destroy();wall.destroy();
         const probe = s.sphere(5, 0, 0, 0.5);
         probe.obj.geometry.normalUv = probe.obj.geometry.uv.map(x => 1 - x);
