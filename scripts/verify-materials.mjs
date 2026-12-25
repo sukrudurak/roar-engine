@@ -48,6 +48,20 @@ try {
           return [...out.slice(0, 3)];
         };
         const result = [g.rendererName];
+        if(g.rendererName==='webgpu'){
+          const {curveModifier,bezier,surface}=await import('/dist/geometry.js');
+          const path=bezier([{x:0,y:0},{x:1,y:3,z:2},{x:4,y:0}]);
+          const mod=curveModifier(path,{span:1});
+          const gpu=await mod.compute(r);
+          try {
+            if(gpu.backend!=='webgpu')throw Error('GPU curve fell back');
+            const source=surface((u,v)=>({x:u,y:v*.3,z:v*.1}),24,5);
+            for(const t of [0,.125,-.125]){
+              const a=mod.apply(source,t),b=await gpu.apply(source,t);
+              if(!b.position.every((v,i)=>Math.abs(v-a.position[i])<.00001)) throw Error('Curve displacement mismatch');
+            }
+          }finally{gpu.dispose()}
+        }
         const {gpuMotionPass}=await import('/dist/studio.js');
         const motion=await gpuMotionPass(r,65,65);
         if(motion.backend!==g.rendererName)throw Error('Unexpected motion backend');

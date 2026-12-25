@@ -632,3 +632,48 @@ test('offset projection keeps UVs within the texture and hull bounds reject outs
   assert.equal(region.contains({ x: 0.4, y: 0.4, z: 0.4 }), false);
   assert.throws(() => geo.boxGrid({ x: 1, y: 1, z: 1 }, [0, 1, 2]));
 });
+
+test('curve frames preserve sections, wrap negative offsets and never accumulate edits',async()=>{
+ const path=geo.bezier([{x:0,y:0},{x:3,y:0}]);
+ const mod=geo.curveModifier(path,{span:1});
+ const source=tri(),saved=source.position.slice();
+ const first=mod.apply(source);
+ assert.equal(first.position[3],3);
+ assert.equal(Math.hypot(...first.position.slice(6)),1);
+ assert.deepEqual(first.uv,source.uv);
+ assert.notEqual(first.uv,source.uv);
+ assert.deepEqual(source.position,saved);
+ const worker=await mod.compute();
+ try{
+ assert.equal(worker.backend,'cpu');
+ assert.deepEqual((await worker.apply(source,.25)).position,mod.apply(source,.25).position);
+ }finally{worker.dispose()}
+ await assert.rejects(worker.apply(source),/disposed/);
+ const circle=geo.curveModifier(geo.helix(1,0,1),{closed:true,span:1});
+ const p={x:0,y:.3,z:.2};
+ assert.ok(circle.point(p,-.25).distanceTo(circle.point(p,.75))<1e-6);
+ assert.throws(()=>geo.curveModifier(path,{closed:true}));
+ assert.throws(()=>geo.curveModifier(path,{span:0}));
+ assert.throws(()=>mod.apply(source,NaN));
+});
+
+test('edge reduction respects fixed boundaries, skin channels and winding',()=>{
+ const g=geo.surface((u,v)=>({x:u,y:v,z:0}),8,8);
+ g.joints=new Uint16Array(g.vertexCount*4);
+ g.weights=new Float32Array(g.vertexCount*4);
+ for(let i=0;i<g.vertexCount;i++){g.joints[4*i]=i;g.weights[4*i]=1}
+ g.normalUv=g.uv.map(x=>1-x);
+ const out=geo.reduceMesh(g,55);
+ assert.equal(out.vertexCount,55);
+ assert.equal(g.vertexCount,81);
+ const kept=new Set();
+ for(let i=0;i<out.vertexCount;i++){
+ const id=out.joints[4*i];kept.add(id);
+ assert.equal(out.weights[4*i],1);
+ assert.equal(out.normalUv[2*i],g.normalUv[id*2]);
+ assert.equal(out.normal[i*3+2],1);
+ }
+ for(let i=0;i<81;i++)if(i%9===0||i%9===8||i<9||i>=72)assert.ok(kept.has(i));
+ assert.throws(()=>geo.reduceMesh(g,2));
+ assert.equal(geo.reduceMesh(tri(),3).vertexCount,3);
+});

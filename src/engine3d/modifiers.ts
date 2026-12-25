@@ -35,7 +35,8 @@ function read(g: Geometry) {
   )
     throw RangeError('Expected finite triangle geometry');
   const ids = g.index ? Array.from(g.index) : Array.from({ length: n }, (_, i) => i);
-  if (!ids.length || ids.length % 3 || ids.some((i) => i >= n)) throw RangeError('Invalid triangle indices');
+  if (!ids.length || ids.length % 3 || ids.some((i) => i >= n))
+    throw RangeError('Invalid triangle indices');
   const rows = Array.from({ length: n }, (_, i) =>
     fields.flatMap((a, k) => (a ? Array.from(a.subarray(i * sizes[k], (i + 1) * sizes[k])) : [])),
   );
@@ -337,7 +338,8 @@ export function decal(source: Geometry, box: OrientedBox, offset = 0.001) {
     const start = positions.length / 3;
     polygon.forEach((p) => {
       positions.push(...p.map((x, j) => x + offset * n[j]));
-      for (const axis of [0, 1]) uv.push(Math.min(1, Math.max(0, 0.5 + 0.5 * local(p, axis) / box.half[axis])));
+      for (const axis of [0, 1])
+        uv.push(Math.min(1, Math.max(0, 0.5 + (0.5 * local(p, axis)) / box.half[axis])));
     });
     for (let j = 2; j < polygon.length; j++) indices.push(start, start + j - 1, start + j);
   }
@@ -453,7 +455,8 @@ export function cityBlocks(side: number, spacing = 5, seed = 1) {
 
 /** Reorder opaque triangles for vertex reuse. Keep input order if simulated LRU misses increase. */
 export function optimiseMesh(g: Geometry, cacheSize = 16) {
-  if (!Number.isInteger(cacheSize) || cacheSize < 3 || cacheSize > 64) throw RangeError('Invalid cache size');
+  if (!Number.isInteger(cacheSize) || cacheSize < 3 || cacheSize > 64)
+    throw RangeError('Invalid cache size');
   const { rows, ids } = read(g);
   const links = rows.map(() => [] as number[]);
   ids.forEach((v, i) => links[v].push(Math.floor(i / 3)));
@@ -544,4 +547,110 @@ export function closestTriangle(point: Point, a: Point, b: Point, c: Point) {
     consider(w);
   }
   return { position, weights, distance };
+}
+
+/** Reduce an indexed mesh by collapsing short, low-curvature edges. The target is a lower bound.
+ * Boundary vertices stay fixed unless explicitly unlocked. Attribute rows follow the retained endpoint. */
+export function reduceMesh(g: Geometry, targetVertices: number, lockBoundary = true) {
+  if (!g.index || !Number.isInteger(targetVertices) || targetVertices < 3 || targetVertices > g.vertexCount)
+    throw RangeError('Expected indexed geometry and a valid vertex budget');
+  const { rows, ids } = read(g);
+  let faces = Array.from({ length: ids.length / 3 }, (_, i) => ids.slice(3 * i, 3 * i + 3));
+  const direction = (f: number[]) => normal(rows[f[0]], rows[f[1]], rows[f[2]]);
+  const key = (f: number[]) =>
+    f
+      .slice()
+      .sort((a, b) => a - b)
+      .join('/');
+  while (true) {
+    const incident = new Map<number, number[]>(),
+      adjacent = new Map<number, Set<number>>();
+    const edges = new Map<number, { a: number; b: number; faces: number[] }>();
+    faces.forEach((face, i) =>
+      face.forEach((a, j) => {
+        const b = face[(j + 1) % 3];
+        if (!incident.has(a)) {
+          incident.set(a, []);
+          adjacent.set(a, new Set());
+        }
+        incident.get(a)!.push(i);
+        adjacent.get(a)!.add(b);
+        adjacent.get(a)!.add(face[(j + 2) % 3]);
+        const id = Math.min(a, b) * rows.length + Math.max(a, b);
+        if (!edges.has(id)) edges.set(id, { a, b, faces: [] });
+        edges.get(id)!.faces.push(i);
+      }),
+    );
+    let remaining = incident.size - targetVertices;
+    if (remaining <= 0) break;
+    const normals = faces.map(direction),
+      boundary = new Set<number>(),
+      fixed = new Set<number>();
+    for (const e of edges.values()) {
+      if (e.faces.length === 1) {
+        boundary.add(e.a);
+        boundary.add(e.b);
+      }
+      if (e.faces.length > 2) {
+        fixed.add(e.a);
+        fixed.add(e.b);
+      }
+    }
+    const candidates = [];
+    for (const e of edges.values()) {
+      const { a, b } = e;
+      if (fixed.has(a) || fixed.has(b) || (lockBoundary && (boundary.has(a) || boundary.has(b)))) continue;
+      if (boundary.has(a) && boundary.has(b) && e.faces.length !== 1) continue;
+      const delta = sub(rows[a], rows[b]);
+      for (const [from, to] of [
+        [a, b],
+        [b, a],
+      ]) {
+        if (boundary.has(from) && !boundary.has(to)) continue;
+        const error = incident.get(from)!.reduce((sum, i) => sum + dot(normals[i], delta) ** 2, 0);
+        candidates.push({ from, to, cost: error + dot(delta, delta) * 0.001, shared: e.faces.length });
+      }
+    }
+    candidates.sort((a, b) => a.cost - b.cost);
+    const blocked = new Set<number>(),
+      replace = new Map<number, number>();
+    for (const { from, to, shared } of candidates) {
+      if (!remaining) break;
+      if (blocked.has(from) || blocked.has(to)) continue;
+      const left = adjacent.get(from)!,
+        right = adjacent.get(to)!;
+      if ([...left].filter((i) => right.has(i)).length !== shared) continue;
+      const seen = new Set(incident.get(to)!.map((i) => key(faces[i])));
+      let valid = true,
+        survivors = 0;
+      for (const i of incident.get(from)!) {
+        if (faces[i].includes(to)) continue;
+        const next = faces[i].map((v) => (v === from ? to : v)),
+          id = key(next);
+        if (seen.has(id) || dot(direction(next), normals[i]) <= 0.01) {
+          valid = false;
+          break;
+        }
+        seen.add(id);
+        survivors++;
+      }
+      if (!valid || (!survivors && incident.get(to)!.length === shared)) continue;
+      replace.set(from, to);
+      remaining--;
+      for (const v of left) blocked.add(v);
+      for (const v of right) blocked.add(v);
+    }
+    if (!replace.size) break;
+    faces = faces.map((f) => f.map((i) => replace.get(i) ?? i)).filter((f) => new Set(f).size === 3);
+  }
+  const compact: number[][] = [],
+    map = new Map<number, number>();
+  const indices = faces.flat().map((i) => {
+    if (!map.has(i)) {
+      map.set(i, compact.length);
+      compact.push(rows[i]);
+    }
+    return map.get(i)!;
+  });
+  return write(g, compact, indices, true);
 }

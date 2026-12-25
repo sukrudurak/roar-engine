@@ -165,3 +165,116 @@ export function outlineText(
   return parts.length ? mergeMeshes(parts) : new Geometry(new Float32Array());
 }
 export { triangleOctree } from './engine3d/triangleTree';
+
+import { transport } from './engine3d/frames';
+import type { Path3D } from './engine3d/curves';
+import type { Kernel } from './engine3d/compute';
+
+export interface CurveSettings {
+  segments?: number;
+  closed?: boolean;
+  /** Local X corresponding to the beginning of the path. */
+  origin?: number;
+  /** Local X span covering one traversal. Defaults to the path length. */
+  span?: number;
+}
+
+/** Sample once by arc length. Offset is measured in turns along the path. */
+export function curveModifier(path: Path3D, options: CurveSettings = {}) {
+  const { segments = 256, closed = false, origin = 0, span = path.getLength() } = options;
+  if (
+    !Number.isInteger(segments) ||
+    segments < 3 ||
+    segments > 4096 ||
+    !Number.isFinite(origin) ||
+    !Number.isFinite(span) ||
+    span <= 0
+  )
+    throw RangeError('Invalid curve settings');
+  const centres = path.getSpacedPoints(segments);
+  if (closed && centres[0].distanceTo(centres[segments]) > 1e-6 * span)
+    throw RangeError('Expected a closed path');
+  const { axes } = transport(centres, closed);
+  const frames = new Float32Array((segments + 1) * 12);
+  centres.forEach((centre, i) => {
+    for (const [j, v] of [centre, ...axes[i]].entries()) frames.set([v.x, v.y, v.z], 12 * i + 4 * j);
+  });
+  function fraction(x: number, offset: number) {
+    const t = (x - origin) / span + offset;
+    if (!Number.isFinite(t)) throw RangeError('Invalid curve position');
+    return closed ? t - Math.floor(t) : Math.max(0, Math.min(1, t));
+  }
+  function point(p: Vec3Like, offset = 0) {
+    const t = fraction(p.x, offset) * segments,
+      i = Math.min(segments - 1, Math.floor(t)),
+      f = t - i;
+    function component(k: number) {
+      const j = i * 12 + k;
+      const a = frames[j] + p.y * frames[j + 4] + p.z * frames[j + 8];
+      const b = frames[j + 12] + p.y * frames[j + 16] + p.z * frames[j + 20];
+      return a + (b - a) * f;
+    }
+    return new Vec3(component(0), component(1), component(2));
+  }
+  function apply(source: Geometry, offset = 0) {
+    return deform(source, (p) => point(p, offset));
+  }
+  /** Reuse one compiled compute pipeline. Geometry is read back for bounds and normals. */
+  async function compute(renderer?: object) {
+    const { computeKernel } = await import('./engine3d/compute');
+    const kernel: Kernel = {
+      wgsl: `if(v.w<0.){return v;}
+ let t=v.w*${segments}.0;
+ let i=min(u32(t),${segments - 1}u);
+ let a=i*3u;
+ let p=src[a].xyz+v.y*src[a+1u].xyz+v.z*src[a+2u].xyz;
+ let q=src[a+3u].xyz+v.y*src[a+4u].xyz+v.z*src[a+5u].xyz;
+ return vec4f(mix(p,q,t-f32(i)),1.);`,
+      cpu() {
+        throw Error('GPU unavailable');
+      },
+    };
+    const runner = await computeKernel(
+      kernel,
+      undefined,
+      (renderer as { computeDevice?: object } | undefined)?.computeDevice,
+    );
+    let disposed = false;
+    return {
+      get backend() {
+        return runner.backend;
+      },
+      async apply(source: Geometry, offset = 0) {
+        if (disposed) throw Error('Curve modifier disposed');
+        if (runner.backend === 'cpu') return apply(source, offset);
+        const start = frames.length / 4;
+        if (source.vertexCount + start > 1048576) throw RangeError('Curve buffer too large');
+        const data = new Float32Array(frames.length + source.vertexCount * 4);
+        data.set(frames);
+        for (let i = 3; i < frames.length; i += 4) data[i] = -1;
+        for (let i = 0; i < source.vertexCount; i++) {
+          const j = i * 3;
+          data.set(
+            [
+              source.position[j],
+              source.position[j + 1],
+              source.position[j + 2],
+              fraction(source.position[j], offset),
+            ],
+            frames.length + i * 4,
+          );
+        }
+        const result = await runner.step(data, 0);
+        return deform(source, (_, i) => {
+          const j = frames.length + i * 4;
+          return { x: result[j], y: result[j + 1], z: result[j + 2] };
+        });
+      },
+      dispose() {
+        disposed = true;
+        runner.dispose();
+      },
+    };
+  }
+  return { point, apply, compute };
+}

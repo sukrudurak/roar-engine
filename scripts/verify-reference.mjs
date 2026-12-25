@@ -1,3 +1,4 @@
+import {compareModifiers} from './reference-modifiers.mjs';
 import { compareGeometry } from './reference-geometry.mjs';
 // Run against an external, trusted checkout. No reference code ships in the player.
 import assert from 'node:assert/strict';
@@ -25,7 +26,7 @@ for (const name of names) {
 async function check(name, fn) {
   const mod = await import(pathToFileURL(file(name)));
   const record = report.get(name);
-  fn(mod, (ok) => {
+  await fn(mod, (ok) => {
     assert.ok(ok, name + ' case ' + record.checks);
     record.checks++;
   });
@@ -181,13 +182,14 @@ for (const loader of ['HDRLoader', 'RGBELoader']) {
   });
 }
 await compareGeometry(T, check, file);
+await compareModifiers(T,check);
 // Keep the work queue tied to actual test executions. A sampled module can still differ.
 const order = ['curves', 'geometries', 'math', 'modifiers', 'generators', 'lines', 'objects'];
 const pending = [];
 for (const group of order) {
   const entries = names.filter((name) => name.startsWith(group + '/'));
   const missing = entries.filter((name) => !report.get(name).checks);
-  if (['curves', 'geometries', 'math'].includes(group)) {
+  if (['curves', 'geometries', 'math', 'modifiers'].includes(group)) {
     assert.deepEqual(missing, [], 'Missing geometry or maths reference checks');
   }
   console.log(group, entries.length - missing.length, 'sampled of', entries.length);
