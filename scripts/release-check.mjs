@@ -33,7 +33,7 @@ check(String(pkg.repository?.url ?? pkg.repository).includes(repo) && String(pkg
 check(['dist', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'sbom.cdx.json'].every((f) => pkg.files.includes(f)), 'files: dist, README, LICENSE, THIRD_PARTY_NOTICES.md and the SBOM');
 check(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'no runtime dependencies (one package; third-party code is bundled)');
 const exp = pkg.exports ?? {};
-check(['.', './3d', './motion', './kinetic', './animation', './landscape', './geometry'].every((k) => exp[k]?.import?.types && exp[k]?.require?.types?.endsWith('.d.cts')), 'every entry point has ES-module and CommonJS types');
+check(['.', './3d', './motion', './kinetic', './animation', './landscape', './geometry', './studio'].every((k) => exp[k]?.import?.types && exp[k]?.require?.types?.endsWith('.d.cts')), 'every entry point has ES-module and CommonJS types');
 
 console.log('Licences and notices');
 const licence = read('LICENSE');

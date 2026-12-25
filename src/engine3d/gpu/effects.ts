@@ -67,8 +67,17 @@ fn slope(p: vec3f,uv: vec2f,delta: vec2f) -> vec3f {
     if (min(edge.x,edge.y)<=0.0) { break; }
     let gap = hit.z-linearDepth(uv);
     if (gap>0.0 && prev<0.0 && gap<0.03+U.a*t/16.0) {
+      var lo=U.a*pow(f32(i-1)/32.0,2.0);
+      var hi=dist;
+      var refined=uv;
+      for(var j=0;j<4;j++){
+        let mid=(lo+hi)*0.5;
+        let probe=p+ray*mid;
+        let coord=(probe.xy*U.c.xy/probe.z+1.0)*0.5;
+        if(probe.z>linearDepth(coord)){hi=mid;refined=coord;}else{lo=mid;}
+      }
       let fade = smoothstep(0.0,0.08,min(edge.x,edge.y))*(1.0-t*t);
-      return vec4f(mix(original.rgb,tex(uv),U.strength*fade),1.0);
+      return vec4f(mix(original.rgb,tex(refined),U.strength*fade),1.0);
     }
     prev = gap;
   }
@@ -161,6 +170,7 @@ fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
   let lM = luma(rgbM);
   let lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
   let lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if(lMax-lMin<max(0.03125,lMax*0.125)){return vec4f(rgbM,1.0);}
   var dir = vec2f(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
   let reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
   let rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);

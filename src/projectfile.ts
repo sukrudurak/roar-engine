@@ -76,6 +76,10 @@ export interface ProjectObject {
   depth?: number;
   /** 3D: 0 = plastic, 1 = metal. */
   metal?: number;
+  /** A validated node graph for standard 3D primitives. */
+  shaderGraph?: import('./engine3d/shaderGraph').ShaderGraph;
+  /** Packed ORM image asset ID. */
+  ormAsset?: string;
   /** 3D: 0 = shiny, 1 = matte. */
   rough?: number;
   /** 3D: real physics. */

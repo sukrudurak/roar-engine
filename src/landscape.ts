@@ -135,3 +135,5 @@ export async function createLandscape(scene: Scene3D, options: LandscapeOptions 
   };
 }
 export type Landscape = Awaited<ReturnType<typeof createLandscape>>;
+export * from './landscape/district';
+export {treeSites} from './landscape/vegetation';

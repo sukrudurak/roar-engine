@@ -1,9 +1,11 @@
+import { ShaderEditor } from './ShaderEditor';
 /**
  * The right panel for 3D projects: position (x, y, z in metres, y is up), turning, size, colour and shine,
  * models and their animations, real 3D physics and scripts — or the scene's sky and camera when nothing is selected.
  */
 import type { ProjectObject } from 'roar-engine';
 import type { Editor } from './store';
+import { graphMaterial, starterGraph } from '../../src/engine3d/shaderGraph';
 import { CodeBox } from './CodeBox';
 import { Colour, Num } from './fields';
 
@@ -151,6 +153,38 @@ export function ObjectInspector3D({ ed, o }: { ed: Editor; o: ProjectObject }) {
       ) : light || parts ? null : (
         <>
           <h3>Look</h3>
+          <label className="field wide"><span>ORM texture</span>
+            <select value={o.ormAsset ?? ''} onChange={e=>set(x=>{x.ormAsset=e.target.value || undefined},'orm')}>
+              <option value="">None</option>
+              {ed.project!.assets.filter(a=>a.type==='image').map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <details>
+            <summary>Shader graph</summary>
+            <ShaderEditor key={o.id} initial={o.shaderGraph} apply={graph=>set(x=>{x.shaderGraph=graph},'shader')}/>
+            <button onClick={()=>set(x=>{x.shaderGraph=starterGraph()},'shader')}>Use starter</button>
+            {o.shaderGraph && <>
+              <button onClick={()=>set(x=>{delete x.shaderGraph},'shader')}>Remove shader</button>
+              <label className="field wide"><span>Graph output</span>
+                <select value={o.shaderGraph.output} onChange={e=>set(x=>{x.shaderGraph={...x.shaderGraph!,output:e.target.value}},'output')}>
+                  {o.shaderGraph.nodes.map(n=><option key={n.id} value={n.id}>{n.id} · {n.kind}</option>)}
+                </select>
+              </label>
+            </>}
+            <label>Import Shader Studio graph
+              <input type="file" accept=".json" onChange={async e=>{
+                const f=e.target.files?.[0];
+                e.target.value='';
+                if(!f)return;
+                try{
+                  if(f.size>100000)throw Error('Choose a graph under 100 KB');
+                  const {graph}=JSON.parse(await f.text());
+                  graphMaterial(graph);
+                  set(x=>{x.shaderGraph=graph},'shader');
+                }catch(error){window.alert(String(error))}
+              }}/>
+            </label>
+          </details>
           <Colour label="Colour" value={o.color} onChange={(v) => set((x) => { x.color = v; }, 'color')} />
           <div className="grid2">
             <Num label="Metal (0–1)" keyName="metal" step={0.1} min={0} value={o.metal ?? 0} onChange={(v) => set((x) => { x.metal = Math.min(1, Math.max(0, v)); }, 'metal')} />

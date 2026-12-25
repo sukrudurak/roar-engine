@@ -3,6 +3,8 @@
  * a camera, real 3D physics and Roar.js scripts. The editor's 3D view builds its objects with buildObject3D too,
  * so what you see while editing is what you get when you press Play.
  */
+import {graphMaterial} from '../engine3d/shaderGraph';
+import { Mesh } from '../engine3d/scene';
 import { Game3D } from './Game3D';
 import { Scene3D } from './Scene3D';
 import type { Actor3D } from './Actor3D';
@@ -16,7 +18,8 @@ let eventsModule: Promise<typeof import('../events')> | undefined;
 
 /** @internal Build one 3D object of a project into a scene (used by the player and by the editor's 3D view). */
 export async function buildObject3D(scene: Scene3D, o: ProjectObject, assets: ProjectAsset[]): Promise<Actor3D | null> {
-  const look = { color: hex(o.color, '#3ee6b0'), metal: o.metal ?? 0, rough: o.rough ?? 0.6 };
+  const ormMap = o.ormAsset ? assets.find(a=>a.id===o.ormAsset && a.type==='image')?.url : undefined;
+  const look = { ormMap, color: hex(o.color, '#3ee6b0'), metal: o.metal ?? 0, rough: o.rough ?? 0.6 };
   const z = o.z ?? 0;
   let a: Actor3D;
   switch (o.kind) {
@@ -87,6 +90,10 @@ export async function buildObject3D(scene: Scene3D, o: ProjectObject, assets: Pr
     }
     default:
       return null;
+  }
+  if (o.shaderGraph && a.obj instanceof Mesh && o.kind !== 'model') {
+    try { a.obj.material.meshShader = graphMaterial(o.shaderGraph); }
+    catch (e) { console.warn('Invalid shader graph', e); }
   }
   if (o.kind !== 'ground') {
     a.rx = o.rx ?? 0;

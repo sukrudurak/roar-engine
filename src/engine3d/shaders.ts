@@ -70,6 +70,7 @@ out float vViewDepth;
 void main() {
   vec4 pos = vec4(aPosition, 1.0);
   vec3 nor = aNormal;
+  /*roarVertex*/
 #ifdef SKINNED
   mat4 skin = aWeights.x * boneMatrix(aJoints.x) + aWeights.y * boneMatrix(aJoints.y)
             + aWeights.z * boneMatrix(aJoints.z) + aWeights.w * boneMatrix(aJoints.w);
@@ -125,6 +126,7 @@ out vec4 outColor;
 
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform sampler2D uOrm;
 uniform float uMetalness;
 uniform float uRoughness;
 #ifdef PHYSICAL
@@ -153,6 +155,7 @@ uniform int uNumDir;
 uniform vec3 uDirDir[${MAX_DIR}];
 uniform vec3 uDirColor[${MAX_DIR}];
 uniform int uNumPoint;
+uniform vec3 uPanels[${MAX_POINT*2}];
 uniform vec3 uPointPos[${MAX_POINT}];
 uniform vec3 uPointColor[${MAX_POINT}];
 uniform float uPointRange[${MAX_POINT}];
@@ -226,6 +229,7 @@ float wFbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += 
 uniform int uShadowLight;
 uniform sampler2DShadow uShadowMap;
 uniform vec2 uShadowTexel;
+uniform vec4 uTiles[4];
 uniform float uShadowBias, uShadowStrength;
 
 uniform vec3 uFogColor;
@@ -240,10 +244,21 @@ float distanceFade(float d, float range) {
 float shadowAmount() {
   vec3 p = vShadowPos.xyz / vShadowPos.w * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  vec2 lower=vec2(0.), upper=vec2(1.);
+#ifdef CASCADES
+  if(uTiles[3].w>0. && vViewDepth>uTiles[3].w)return 1.;
+  int level=vViewDepth<uTiles[0].w?0:(vViewDepth<uTiles[1].w?1:(vViewDepth<uTiles[2].w?2:3));
+  vec2 centre=(p.xy-0.5)*uTiles[level].x+uTiles[level].yz*0.5;
+  if(any(greaterThan(abs(centre),vec2(.5))))return 1.;
+  vec2 tile=vec2(float(level%2),float(level/2))*0.5;
+  vec2 margin=vec2(0.5)/vec2(textureSize(uShadowMap,0));
+  lower=tile+margin;upper=tile+0.5-margin;
+  p.xy=tile+0.25+centre*0.5;
+#endif
   float lit = 0.0;
   for (int x = -1; x <= 1; x++)
     for (int y = -1; y <= 1; y++)
-      lit += texture(uShadowMap, vec3(p.xy + vec2(x, y) * uShadowTexel, p.z + uShadowBias));
+      lit += texture(uShadowMap, vec3(clamp(p.xy + vec2(x, y) * uShadowTexel, lower, upper), p.z + uShadowBias));
   return mix(1.0,lit / 9.0,uShadowStrength);
 }
 
@@ -289,11 +304,13 @@ vec3 surfaceLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 diffuse, vec3 f0, 
 #endif
 }
 
+/*roarFunctions*/
 void main() {
   vec4 base = vec4(uColor, uOpacity) * vColor;
 #ifdef USE_MAP
   base *= texture(uMap, vUv.xy);
 #endif
+  /*roarSurface*/
 #ifdef PHYSICAL
   vec3 px = dFdx(vWorldPos);
   vec3 py = dFdy(vWorldPos);
@@ -330,8 +347,12 @@ void main() {
   if (dot(T,T) > 1e-10) { T = normalize(T); }
 #endif
   vec3 V = normalize(uCameraPos - vWorldPos);
-  float rough = clamp(uRoughness, 0.04, 1.0);
-  float metal = uMetalness;
+  vec3 orm = vec3(1.);
+#ifdef ORM
+  orm = texture(uOrm,vUv.xy).rgb;
+#endif
+  float rough = clamp(uRoughness*orm.g, 0.04, 1.0);
+  float metal = uMetalness*orm.b;
 #ifdef WEATHER
   // Rust: brown patches that are rough and no longer metal.
   float rustMask = smoothstep(1.0 - uRust * 0.85, 1.15 - uRust * 0.85, wFbm(vWorldPos * 1.7));
@@ -382,7 +403,18 @@ void main() {
   for (int i = 0; i < ${MAX_POINT}; i++) {
     if (i >= uNumPoint) break;
     vec3 toL = uPointPos[i] - vWorldPos;
-    float d = length(toL);
+    vec3 U=uPanels[i*2], W=uPanels[i*2+1];
+    vec3 axis=cross(U,W);
+    if(dot(axis,axis)>0.0){
+      for(int j=0;j<16;j++){
+        vec3 delta=toL+U*((float(j%4)+0.5)*0.25-0.5)+W*((float(j/4)+0.5)*0.25-0.5);
+        float d=max(length(delta),0.0001);
+        float weight=max(0.0,-dot(axis,delta)/d)*distanceFade(d,uPointRange[i])/(16.0*max(d*d,0.0001));
+        color+=surfaceLight(N,V,delta/d,uPointColor[i]*weight,diffuse,f0,a,T);
+      }
+      continue;
+    }
+    float d = max(length(toL),0.0001);
     vec3 rad = uPointColor[i] * distanceFade(d, uPointRange[i]) / max(d * d, 0.01);
 #ifdef POINT_SHADOW
     if (i == uPointShadowIndex) rad *= pointShadow(uPointPos[i]);
@@ -401,7 +433,7 @@ void main() {
 
   // Soft light from the sky above and the ground below.
   vec3 irradiance = mix(uHemiGround, uHemiSky, N.y * 0.5 + 0.5) + uAmbient;
-  color += irradiance * diffuse / PI;
+  color += irradiance * diffuse * orm.r / PI;
 
   // Simple "room" reflections: a soft bright surround.
   if (uEnvStrength > 0.0) {
@@ -437,9 +469,9 @@ void main() {
     }
 #endif
 #endif
-    color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*uSurface.y + envDiffuse*diffuse*(1.0-coatF);
+    color += (env*(f0*ab.x+ab.y)*(1.0-coatF)+coatEnv*coatF)*uSurface.y + orm.r*envDiffuse*diffuse*(1.0-coatF);
 #else
-    color += env * (f0 * ab.x + ab.y) + envDiffuse * diffuse;
+    color += env * (f0 * ab.x + ab.y) + orm.r * envDiffuse * diffuse;
 #endif
   }
 #endif
