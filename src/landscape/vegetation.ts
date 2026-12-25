@@ -18,6 +18,7 @@ export function treeSites(
   snow: number,
   where?: VegetationOptions['where'],
 ) {
+  if (!Number.isInteger(count) || count < 0 || count > 1000000) throw RangeError("Invalid forest size");
   const random = randomSource(field.seed ^ 0x3e411);
   const sites: { x: number; y: number; z: number; height: number; color: string }[] = [];
   const cells = new Set<number>();

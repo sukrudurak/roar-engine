@@ -1149,3 +1149,14 @@ For a WebGPU renderer, create `const worker = await path.compute(game.renderer)`
 `reduceMesh(indexedGeometry, targetVertexCount)` collapses short edges with a penalty for deviation from neighbouring face planes. It retains endpoint attributes and rebuilds normals. It locks open boundaries by default. A third argument of false permits boundary simplification. Inspect the returned vertex count because protected edges and face orientation can prevent further reduction. The earlier cell-based `simplify` remains available.
 
 The comparison checkout used for these additions is upstream r187 revision f5438f1ad4aa0ac8eb35f1358f0643dffa67faae. Curve tests compare arc length, offsets and sampled centreline positions against both reference textures. Reduction tests compare surface area, winding and attribute mapping. These do not guarantee identical triangulation or GPU shading.
+
+### Procedural districts
+
+Import `districtPlan`, `streetModel`, `streetBatch` and `createDistrict` from
+`roar-engine/landscape`. In a running 3D scene use
+`const town = createDistrict(this, { seed: 7, blocksX: 2, blocksZ: 3 })`.
+Call `town.dispose()` to remove its actors and release their geometry.
+The plan groups placements by model. Yaw is in degrees. Models use Roar's own
+low-poly shapes and vertex colours. Reference checks sample layout dimensions,
+placement transforms and selected bounds. They do not establish identical
+silhouettes, animated crowds or matching terrain noise.

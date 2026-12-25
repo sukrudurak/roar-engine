@@ -677,3 +677,32 @@ test('edge reduction respects fixed boundaries, skin channels and winding',()=>{
  assert.throws(()=>geo.reduceMesh(g,2));
  assert.equal(geo.reduceMesh(tri(),3).vertexCount,3);
 });
+
+import { districtPlan, createDistrict, streetBatch, treeSites } from '../dist/landscape.js';
+test('district layout is reproducible and rejects impossible dimensions', () => {
+  const a = districtPlan({ seed: 99 });
+  assert.deepEqual(a, districtPlan({ seed: 99 }));
+  assert.notDeepEqual(a, districtPlan({ seed: 98 }));
+  assert.equal(a.batches.get('tower').length, 24);
+  assert.throws(() => districtPlan({ blocksX: 0 }), RangeError);
+  assert.throws(() => treeSites({}, -1, 0, 1), RangeError);
+  assert.throws(() => streetBatch('bench', [{ x: 0, y: 0, z: 2, width: -1 }]), RangeError);
+});
+test('district owns one coloured indexed mesh per family and releases it once', () => {
+  const scene = new Scene3D(), released = [];
+  scene.game = { renderer: { disposeGeometry: g => released.push(g) } };
+  const district = createDistrict(scene);
+  assert.equal(district.actors.size, 11);
+  for (const actor of district.actors.values()) {
+    const g = actor.obj.geometry;
+    assert.ok(g.index.every(i => i < g.position.length / 3));
+    assert.equal(g.normal.length, g.position.length);
+    assert.equal(g.color.length, g.position.length);
+    assert.equal(g.uv.length * 3, g.position.length * 2);
+    assert.ok(g.position.every(Number.isFinite));
+  }
+  district.dispose();
+  district.dispose();
+  assert.equal(scene.actors.length, 0);
+  assert.equal(released.length, 11);
+});
