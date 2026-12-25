@@ -706,3 +706,17 @@ test('district owns one coloured indexed mesh per family and releases it once', 
   assert.equal(scene.actors.length, 0);
   assert.equal(released.length, 11);
 });
+test('stroke distances count only visible paths between pairs and retain continuous dash phase', () => {
+  const p = [0, 3, 10, 14].map(x => ({ x, y: 0, z: 0 }));
+  const s = geo.strokeMesh(p, { pairs: true, dash: 2, gap: 2 });
+  assert.equal(s.length, 7);
+  assert.equal(s.segments[1].from, 3);
+  assert.deepEqual([...new Set(s.geometry.position.filter((_, i) => i % 3 === 0))], [0, 2, 11, 13]);
+  assert.equal(geo.strokeMesh([p[0], p[0]]).geometry.position.length, 0);
+  assert.throws(() => geo.strokeMesh(p.slice(1), { pairs: true }), RangeError);
+  assert.throws(() => geo.strokeMesh(p, { dash: 0 }), RangeError);
+});
+test('wire edges deduplicate coincident unindexed triangle seams', () => {
+  const g = new geo.Geometry(Float32Array.from([0,0,0, 1,0,0, 0,1,0, 0,1,0, 1,0,0, 1,1,0]));
+  assert.equal(geo.wirePairs(g).length, 10);
+});

@@ -278,3 +278,98 @@ export function curveModifier(path: Path3D, options: CurveSettings = {}) {
   }
   return { point, apply, compute };
 }
+
+/** Unique triangle edges as endpoint pairs. Coincident vertices at UV seams share an edge. */
+export function wirePairs(mesh: Geometry) {
+  const p = mesh.position,
+    n = mesh.index?.length ?? p.length / 3;
+  if (n % 3 || p.length % 3 || !p.every(Number.isFinite)) throw RangeError('Invalid triangle mesh');
+  const edges = new Set<string>(),
+    result: Vec3[] = [];
+  for (let i = 0; i < n; i += 3) {
+    const tri = [0, 1, 2].map((j) => {
+      const k = (mesh.index?.[i + j] ?? i + j) * 3;
+      if (k >= p.length) throw RangeError('Invalid triangle index');
+      return new Vec3(p[k], p[k + 1], p[k + 2]);
+    });
+    for (let j = 0; j < 3; j++) {
+      const a = tri[j],
+        b = tri[(j + 1) % 3],
+        key = (v: Vec3) => [v.x, v.y, v.z].join(',');
+      const x = key(a),
+        y = key(b),
+        id = x < y ? x + '|' + y : y + '|' + x;
+      if (x !== y && !edges.has(id)) {
+        edges.add(id);
+        result.push(a, b);
+      }
+    }
+  }
+  return result;
+}
+
+/** Independent round strokes in world units. Dash phase continues over disconnected segments. */
+export function strokeMesh(
+  points: readonly Vec3Like[],
+  options: {
+    pairs?: boolean;
+    width?: number;
+    sides?: number;
+    dash?: number;
+    gap?: number;
+    offset?: number;
+  } = {},
+) {
+  const { pairs = false, width = 0.1, sides = 8, dash = 1, gap = 0, offset = 0 } = options;
+  if (
+    (pairs && points.length % 2) ||
+    ![width, dash, gap, offset, dash + gap].every(Number.isFinite) ||
+    width <= 0 ||
+    dash <= 0 ||
+    gap < 0 ||
+    !Number.isInteger(sides) ||
+    sides < 3 ||
+    sides > 128
+  )
+    throw RangeError('Invalid stroke');
+  const vertices = points.map(({ x, y, z }) => {
+    if (![x, y, z].every(Number.isFinite)) throw RangeError('Invalid point');
+    return new Vec3(x, y, z);
+  });
+  const parts: Geometry[] = [],
+    segments: { start: Vec3; end: Vec3; from: number; to: number }[] = [];
+  let total = 0;
+  for (let i = 1; i < vertices.length; i += pairs ? 2 : 1) {
+    const start = vertices[i - 1],
+      end = vertices[i],
+      dx = end.x - start.x,
+      dy = end.y - start.y,
+      dz = end.z - start.z,
+      length = Math.hypot(dx, dy, dz);
+    const from = total;
+    total += length;
+    if (!Number.isFinite(total)) throw RangeError('Invalid length');
+    segments.push({ start, end, from, to: total });
+    if (!length) continue;
+    const point = (s: number) =>
+      new Vec3(start.x + dx * (s / length), start.y + dy * (s / length), start.z + dz * (s / length));
+    const period = dash + gap,
+      phase = ((((from % period) + (offset % period)) % period) + period) % period;
+    if (gap && length / period > 500000 / ((sides + 1) * 2)) throw RangeError('Stroke too dense');
+    for (let t = gap ? -phase : 0; t < length; t += period) {
+      const a = Math.max(0, t),
+        b = gap ? Math.min(length, t + dash) : length;
+      if (b > a) {
+        if ((parts.length + 1) * (sides + 1) * 2 > 500000) throw RangeError('Stroke too dense');
+        parts.push(thickLine([point(a), point(b)], width, sides));
+      }
+      if (!gap) break;
+      if (t + period <= t) throw RangeError('Dash interval below precision');
+    }
+  }
+  return {
+    segments,
+    length: total,
+    geometry: parts.length ? mergeMeshes(parts) : new Geometry(new Float32Array()),
+  };
+}

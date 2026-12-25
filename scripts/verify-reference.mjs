@@ -1,3 +1,4 @@
+import {compareLines} from './reference-lines.mjs';
 import {compareGenerators} from './reference-generators.mjs';
 import {compareModifiers} from './reference-modifiers.mjs';
 import { compareGeometry } from './reference-geometry.mjs';
@@ -185,13 +186,14 @@ for (const loader of ['HDRLoader', 'RGBELoader']) {
 await compareGeometry(T, check, file);
 await compareModifiers(T,check);
 await compareGenerators(T,check);
+await compareLines(T,check);
 // Keep the work queue tied to actual test executions. A sampled module can still differ.
 const order = ['curves', 'geometries', 'math', 'modifiers', 'generators', 'lines', 'objects'];
 const pending = [];
 for (const group of order) {
   const entries = names.filter((name) => name.startsWith(group + '/'));
   const missing = entries.filter((name) => !report.get(name).checks);
-  if (['curves', 'geometries', 'math', 'modifiers', 'generators'].includes(group)) {
+  if (['curves', 'geometries', 'math', 'modifiers', 'generators', 'lines'].includes(group)) {
     assert.deepEqual(missing, [], 'Missing geometry or maths reference checks');
   }
   console.log(group, entries.length - missing.length, 'sampled of', entries.length);

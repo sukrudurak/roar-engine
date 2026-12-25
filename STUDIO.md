@@ -1160,3 +1160,12 @@ The plan groups placements by model. Yaw is in degrees. Models use Roar's own
 low-poly shapes and vertex colours. Reference checks sample layout dimensions,
 placement transforms and selected bounds. They do not establish identical
 silhouettes, animated crowds or matching terrain noise.
+
+### World-space strokes
+
+Use `strokeMesh(points, { width: 0.1, dash: 2, gap: 1 })` from
+`roar-engine/geometry`. The result contains triangle geometry, the full path
+length and cumulative start and end distances per segment. Use
+`strokeMesh(wirePairs(mesh), { pairs: true })` for triangle edges.
+Each segment is an uncapped tube. Width changes on screen with distance.
+For a continuous solid tube with joined bends use `thickLine`.
